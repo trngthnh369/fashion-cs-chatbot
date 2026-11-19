@@ -1,0 +1,45 @@
+# Keyless CI: lint, typecheck, unit and integration tests. No API key is configured;
+# tests use FakeLLM and a stubbed HTTP transport. Local file only: no remote exists yet.
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_USER: fashioncs
+          POSTGRES_HOST_AUTH_METHOD: trust
+          POSTGRES_DB: fashioncs
+        ports:
+          - 55432:5432
+        options: >-
+          --health-cmd "pg_isready -U fashioncs -d fashioncs"
+          --health-interval 2s --health-timeout 3s --health-retries 30
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 56379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 2s --health-timeout 3s --health-retries 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.12"
+      - run: uv sync --frozen
+      - run: uv run fashioncs lint
+      - run: uv run fashioncs typecheck
+      - run: uv run fashioncs migrate
+      - run: uv run fashioncs test

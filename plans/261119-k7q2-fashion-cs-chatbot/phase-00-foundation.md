@@ -1,6 +1,6 @@
 ---
 phase_id: phase-00-foundation
-status: pending
+status: done
 effort: small
 ---
 
@@ -42,3 +42,30 @@ A runnable, empty skeleton with the conventions every later phase follows, and a
 ## Risks
 
 - Library behavior differs from prior knowledge: the verification step above runs before Phase 6 depends on it; arq falls back to Redis Streams with consumer groups.
+
+## Implementation record (2026-11-19)
+
+Deviations are logged in `.claude/artifacts/phase0-foundation/implementation-notes.md` (local, gitignored); the ones that matter downstream:
+
+- `LLMRequest.timeout_s` is a total deadline (SDK retries included), `Usage.model` is the requested model id (the price-table key), and `LLMClient` has `aclose()`.
+- Runtime dependencies cover Phase 0 imports only; arq, LangGraph and the embedding stack are pinned in the phase that first imports them.
+- The embedding-model footprint is measured in Phase 3, not here (`docs/dev-environment.md` holds the compose stack numbers).
+- No server-side refusal `fallbacks` on the strong tier: it only retries `cyber`/`frontier_llm` declines and needs the beta namespace; Haiku 5.5 has none.
+
+Library findings for later phases (details in `docs/code-standards.md`):
+
+- Phase 6: arq ignores a duplicate `_job_id` (first deferral wins, it is never extended) and keeps the id taken while the result is kept, so the sliding 800 ms to 3 s debounce needs its own mechanism; `Worker.close()` fails on Windows.
+- Phase 4: the LangGraph Postgres checkpointer uses psycopg 3, and `AsyncPostgresSaver` fails on the default Windows `ProactorEventLoop` (works on `SelectorEventLoop`).
+
+## Review findings deferred (LOW, one review pass, owner policy)
+
+- CI: pin `actions/checkout` and `astral-sh/setup-uv` to commit SHAs and enable Dependabot before the first push.
+- `fashioncs migrate <revision>` and `fashioncs test <args>` pass arguments through unvalidated (developer-only surface).
+- Redis has no password; it is loopback-bound, add `--requirepass` before any shared host.
+- `Settings.prices_path` and `configure_logging` are not wired to a caller yet (Phase 4 app startup); until then the PII mask covers only code that configures logging.
+- The compose Postgres user and database names are fixed while `Settings` allows overriding them.
+- 401/403 map to non-retryable `LLMBadRequest`; a distinct auth error that skips the provider and alerts may be worth adding with the second provider.
+- The phone mask is a stub: dict keys are not masked and stdlib loggers bypass it (full redaction in Phase 5).
+- `FakeLLM.Recording.content` is typed `Any` (JSON content).
+- `fashioncs migrate` runs in a subprocess that inherits `FASHIONCS_*`, while tests strip those variables: a developer with a custom `FASHIONCS_POSTGRES_PORT` migrates one database and tests another.
+- The phone mask still masks a `dd-mm-yyyy hh` run without minutes; `/` dates and `hh:mm` times are excluded.

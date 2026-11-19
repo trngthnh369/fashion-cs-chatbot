@@ -61,7 +61,7 @@ State contracts and the typed-claim design: `phase-04-conversation-engine.md`.
 | 8 | Observability, cost, ops, rollout | medium | 6, 7 | `phase-08-ops-rollout.md` |
 
 Progress (hints only; `/cook` artifact gates are the real gate):
-- [ ] Phase 0
+- [x] Phase 0
 - [ ] Phase 1
 - [ ] Phase 2
 - [ ] Phase 3

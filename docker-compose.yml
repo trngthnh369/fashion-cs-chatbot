@@ -1,0 +1,40 @@
+# Local development stack. Both services bind to 127.0.0.1 only, on non-default
+# host ports so they never clash with another local Postgres or Redis.
+# Postgres uses trust auth: the port is reachable from this machine only, and no
+# credential is kept in the repo. Never reuse this service definition on a
+# shared host; production sets FASHIONCS_POSTGRES_PASSWORD (config.py enforces it).
+name: fashioncs
+
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_USER: fashioncs
+      POSTGRES_HOST_AUTH_METHOD: trust
+      POSTGRES_DB: fashioncs
+    ports:
+      - "127.0.0.1:55432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U fashioncs -d fashioncs"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--appendonly", "yes"]
+    ports:
+      - "127.0.0.1:56379:6379"
+    volumes:
+      - redisdata:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+volumes:
+  pgdata:
+  redisdata:
