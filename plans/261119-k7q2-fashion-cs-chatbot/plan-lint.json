@@ -1,0 +1,19 @@
+{
+  "schema_version": 1,
+  "status": "full",
+  "ok": true,
+  "plan_sha256": "71b8c33b4b6cfe5108f9720eb9fc7ab2b4a8bdc2b9e55ce2c4bafb671f925841",
+  "checked": [
+    "scope",
+    "spec-elements",
+    "phases"
+  ],
+  "counts": {
+    "errors": 0,
+    "phases": 9
+  },
+  "layout": "split",
+  "errors": [],
+  "plan": "plans/261119-k7q2-fashion-cs-chatbot/plan.md",
+  "at": "2026-11-19T14:34:07.342Z"
+}
