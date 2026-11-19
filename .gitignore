@@ -1,0 +1,8 @@
+.env
+.env.*
+!.env.example
+.handoff/
+.herd-done/
+__pycache__/
+.venv/
+*.log
