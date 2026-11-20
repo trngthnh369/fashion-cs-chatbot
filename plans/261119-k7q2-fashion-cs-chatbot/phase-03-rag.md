@@ -324,6 +324,36 @@ Independent agents only; every change came from an agent proposal, applied mecha
 - Accent restoration by guessing was ruled out by the coordinator; the owner-approved path that restores accents is the Phase 4 understanding call (paid API, waiting for keys).
 - Open owner decision: `max_price` compares the list price; under the promotion price on `as_of`, 1 of 8 price-filtered items changes (pc-082 gains OT007, discounted below 800k).
 
+### Language mode and paid-price filter (2026-11-21, after commit de4d833)
+
+- **English mode**: an unaccented query whose words are at least 34% non-Vietnamese syllables (folded syllable shape: onset, one to three vowels, final; loanwords such as "size", "sale", "polo", words of two letters or fewer and teencode keys ignored) is `english`, with its own fusion weights. Dev and test: 98.8% of English variants and 0.3% of no-accent variants land in it. Tuning groups rows by mode, so the unaccented weights can never take English along again; a unit test on the golden variants guards it.
+- **Paid price**: `max_price` compares the price the customer pays (promotions applied; loyalty-tier discounts are personal and stay with `get_price`, so the filter means the same for every caller) through the shared `domain.promotions.lowest_price`, in SQL search, the fake, the eval filter and the contract test. pc-082 gained OT007 (989k list, 791k paid on 2026-11-20); the frozen test checksum was re-recorded with that note. Showing the list price beside the paid one is a reply rule for Phase 4 (`get_price` returns both).
+
+Dev after both changes, re-tuned (row 4; kb recall@5 / MRR):
+
+| accented | no_accent | teencode | typo | english (not gated) |
+|---|---|---|---|---|
+| 0.911 / 0.755 | 0.598 / 0.424 | 0.890 / 0.739 | 0.920 / 0.743 | 0.903 / 0.802 |
+
+Gate failures left: no_accent recall, MRR and gap; teencode recall 0.890 and MRR 0.739; typo MRR 0.743. Every error budget holds; English false-abstain stays 0.35 (the zero-coverage rule, not gated).
+
+### Reranker bake-off: on hold
+
+Disk: C: 1.2 GB free, D: 1.1 GB free, against the 2.5 GB floor the download guard keeps; nothing is downloaded or deleted until the owner frees space (coordinator decision 2026-11-21). Candidates when space allows: mMiniLM-L12 qint8 119 MB, gte-multilingual-reranker int8 341 MB, bge-reranker-v2-m3 int8 571 MB (Apache-2.0); variants accented, unaccented, teencode, typo, English; recall@5, MRR and p95 added latency per candidate.
+
+### Proposal (not applied): end-to-end unaccented gate
+
+Proposed by the coordinator on 2026-11-21, to apply only if the reranker bake-off still leaves unaccented queries well short.
+- Reason: accent restoration belongs to the Phase 4 understanding step by design (plan 3.3: `recorded_normalized_query`), and guessing accents in retrieval is ruled out; the deterministic path cannot read unaccented Vietnamese well enough (lexical 0.59 to 0.66, dense 0.32).
+- Change: the unaccented (and teencode) gate is measured end to end, after the understanding step, with the SAME thresholds (recall@5 ≥ 0.90, MRR ≥ 0.75, gap ≤ 5 points); the deterministic number stays in every report as a floor.
+- Consequence: Phase 4 may start; Phase 4 is not done until the end-to-end unaccented gate passes, which needs the owner's API keys.
+- When applied, the same text goes into `plan.md` with its date.
+
+### Label suggestions recorded, not applied (coordinator decision 7)
+
+Low-confidence proposals from the sweeps and the census that were not applied (details in `.claude/artifacts/phase3x/*-applied.json`): `pa-072` alternatives, `pa-095` alternatives, `pa-096` alternatives, `pa-097` alternatives, `pa-130` english, `pa-136` alternatives, `pa-166` action, `pa-166` evidence, `pa-166` kind, `pa-166` subtype, `pb-037` query, `pb-047` query, `pb-069` action, `pb-070` action, `pb-163` alternatives, `pb-172` alternatives, `pc-042` query, `pc-043` filters, `pc-066` query, `pc-111` subtype, `pc-128` subtype, `pc-233` subtype.
+Owner questions from the audits: whether a list without "only" is exhaustive (pb-186, pb-187, pb-192, pb-193); whether "chị"/"anh" states gender for the filter; catalog style names that contradict their fit (PL003, BZ003, JN002, DR006).
+
 ### Changed golden items since 0376f47 (owner spot-check)
 
 - [ ] `pa-013` (metric): query reworded

@@ -76,7 +76,7 @@ class DenseIndex:
             and in_force(c, item.as_of)
             and (
                 c.doc_type is not DocType.PRODUCT
-                or ctx.passes_filters(c.clause_id, item.filters)
+                or ctx.passes_filters(c.clause_id, item.filters, item.as_of)
             )
         ]
         if not allowed:

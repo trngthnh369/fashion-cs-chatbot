@@ -19,6 +19,7 @@ from fashioncs.domain.promotions import (
     RuleType,
     ScopeKind,
     Stacking,
+    lowest_price,
 )
 from fashioncs.domain.shipping import Method, ShippingRule, find_rule, quote
 from fashioncs.knowledge.sources import KnowledgeBase
@@ -99,6 +100,19 @@ class Catalog:
         if len(matches) != 1:
             raise LookupError(f"{sku}: {len(matches)} prices at {at.isoformat()}")
         return matches[0].list_price
+
+    def paid_floor(
+        self, style_code: str, at: datetime, tier: str | None = None
+    ) -> int | None:
+        """Lowest price paid for any SKU of the style at ``at`` (promotions applied)."""
+        priced = [
+            (self.item(sku), w.list_price)
+            for sku, v in self.variants.items()
+            if v["style_code"] == style_code
+            for w in self.price_windows(sku)
+            if w.covers(at)
+        ]
+        return lowest_price(priced, self.promotions, at=at, tier=tier)
 
     def is_sale(self, resolution: PriceResolution) -> bool:
         """A line is a sale item when an exclusive (sale) promotion priced it.

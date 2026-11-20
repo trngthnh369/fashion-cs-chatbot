@@ -43,7 +43,7 @@ class Fusion:
     fuzzy: float = 1.0
 
 
-MODES = ("accented", "unaccented")
+MODES = ("accented", "unaccented", "english")
 # Routes the retriever serves; each needs tuned thresholds and fusion weights.
 SERVED_ROUTES = ("policy", "policy_faq", "product")
 

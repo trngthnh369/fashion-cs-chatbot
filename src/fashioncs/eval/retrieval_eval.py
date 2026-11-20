@@ -19,10 +19,10 @@ from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import asdict, dataclass, replace
 from datetime import datetime, time
 from typing import Any
-from zoneinfo import ZoneInfo
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from fashioncs.eval.context import VN
 from fashioncs.eval.golden import GoldenItem, Kind, canonical_ids
 from fashioncs.eval.metrics import (
     cluster_bootstrap,
@@ -30,7 +30,7 @@ from fashioncs.eval.metrics import (
     recall_at,
     reciprocal_rank,
 )
-from fashioncs.retrieval.generations import Fusion, Thresholds
+from fashioncs.retrieval.generations import MODES, Fusion, Thresholds
 from fashioncs.retrieval.search import (
     TOP_CLAUSES,
     Pin,
@@ -40,11 +40,9 @@ from fashioncs.retrieval.search import (
     Signals,
     decide,
     fused_order,
-    query_mode,
 )
 from fashioncs.tools.ports import Decision
 
-VN = ZoneInfo("Asia/Ho_Chi_Minh")
 GATED_VARIANTS = ("accented", "no_accent", "teencode", "typo")
 ALL_VARIANTS = (*GATED_VARIANTS, "english")
 NO_EVIDENCE = "not_covered"
@@ -159,7 +157,7 @@ async def collect(
                     subtype=item.subtype,
                     variant=variant,
                     route=route,
-                    mode=query_mode(query),
+                    mode=retriever.mode(query),
                     evidence=tuple(canonical_ids(item.evidence)),
                     alternatives=tuple(
                         tuple(canonical_ids(group)) for group in item.alternatives
@@ -196,10 +194,14 @@ FUSION_GRID = [
 
 
 def tune_fusion(records: Sequence[Record]) -> tuple[dict[str, Fusion], dict[str, Any]]:
-    """Per route and mode: the weights with the best MRR, then recall@5 (dev)."""
+    """Per route and mode: the weights with the best MRR, then recall@5 (dev).
+
+    Rows are grouped by the mode of the query text, so the English variants tune
+    the English weights and never the unaccented ones.
+    """
     chosen: dict[str, Fusion] = {}
     report: dict[str, Any] = {}
-    rows = [r for r in records if r.variant in GATED_VARIANTS and r.evidence]
+    rows = [r for r in records if r.evidence]
     for key in sorted({f"{r.route}:{r.mode}" for r in rows}):
         group = [r for r in rows if f"{r.route}:{r.mode}" == key]
         best: tuple[tuple[float, float], Fusion] | None = None
@@ -218,7 +220,7 @@ def tune_fusion(records: Sequence[Record]) -> tuple[dict[str, Fusion], dict[str,
             "dev_recall5": round(best[0][1], 4),
             "n": len(group),
         }
-    for mode in ("accented", "unaccented"):
+    for mode in MODES:
         if f"policy_faq:{mode}" in chosen:
             chosen[f"policy:{mode}"] = chosen[f"policy_faq:{mode}"]
     return chosen, report

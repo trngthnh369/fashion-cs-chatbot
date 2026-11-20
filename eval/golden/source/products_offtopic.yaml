@@ -898,7 +898,7 @@
   english: Which men's jackets are under 800k?
   as_of: 2026-11-20
   action: answer
-  evidence: [OT001, OT005]
+  evidence: [OT001, OT005, OT007]
   filters: {category: OT, gender: men, color: null, size: null, max_price: 800000, occasion: null}
 - id: pc-083
   group: prod-f-women-shirt-rose-xs

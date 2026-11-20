@@ -28,10 +28,12 @@ from typing import Any
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from fashioncs.db.catalog import paid_floors
 from fashioncs.knowledge.normalize import (
     STOPWORDS,
     QueryText,
     Teencode,
+    foreign_share,
     has_accents,
     lexical_terms,
     prepare_query,
@@ -93,6 +95,8 @@ class ProductFilters:
     gender: str | None = None
     color: str | None = None
     size: str | None = None
+    # Compared with the sale price (promotions applied, no loyalty tier): one
+    # definition for every caller; get_price quotes a member's own tier price.
     max_price: int | None = None
     occasion: str | None = None
 
@@ -181,9 +185,22 @@ def _cosine(accented: float | None, plain: float | None, unaccented: bool) -> fl
     return float(accented)
 
 
-def query_mode(query: str) -> str:
-    """``accented`` or ``unaccented``: which doc vectors a query is compared with."""
-    return "accented" if has_accents(query) else "unaccented"
+# Unaccented text with at least this share of non-Vietnamese words is English.
+# Dev and test: 98.8% of English variants, 0.3% of no-accent variants.
+FOREIGN_SHARE_MIN = 0.34
+
+
+def query_mode(query: str, neutral: frozenset[str] = frozenset()) -> str:
+    """``accented``, ``unaccented`` (Vietnamese typed without accents) or ``english``.
+
+    Each mode has its own fusion weights, so tuning for unaccented Vietnamese can
+    never take English along with it (they share the absence of accents only).
+    """
+    if has_accents(query):
+        return "accented"
+    if foreign_share(query, neutral) >= FOREIGN_SHARE_MIN:
+        return "english"
+    return "unaccented"
 
 
 def decide(signals: Signals, thresholds: Thresholds) -> Decision:
@@ -329,10 +346,8 @@ _PRODUCT_FILTER = """
           WHERE v.style_code = c.clause_id AND v.color_code = :color))
       AND (CAST(:size AS text) IS NULL OR EXISTS (
           SELECT 1 FROM variants v WHERE v.style_code = c.clause_id AND v.size = :size))
-      AND (CAST(:max_price AS bigint) IS NULL OR (
-          SELECT min(p.list_price) FROM variants v JOIN prices p ON p.sku = v.sku
-          WHERE v.style_code = c.clause_id AND p.valid_from <= :price_at
-            AND (p.valid_to IS NULL OR :price_at < p.valid_to)) <= :max_price)
+      AND (CAST(:price_styles AS text[]) IS NULL
+           OR c.clause_id = ANY(CAST(:price_styles AS text[])))
 """
 
 _POINTER = """
@@ -347,6 +362,16 @@ async def read_pin(session: AsyncSession) -> Pin:
     if row is None:
         raise IndexNotReady("no published knowledge index; run `fashioncs index`")
     return Pin(row.build_id, row.generation_id, row.source_hash, row.catalog_hash)
+
+
+async def _within_price(
+    session: AsyncSession, filters: ProductFilters
+) -> list[str] | None:
+    """Styles whose lowest paid price (promotions applied) meets ``max_price``."""
+    if filters.max_price is None:
+        return None
+    floors = await paid_floors(session, filters.at)
+    return sorted(code for code, price in floors.items() if price <= filters.max_price)
 
 
 class Retriever:
@@ -368,6 +393,9 @@ class Retriever:
         # A thread semaphore, not an asyncio one: it is taken inside the worker
         # thread, so it binds to no event loop and caps the threads themselves.
         self._encode_slots = threading.BoundedSemaphore(ENCODE_CONCURRENCY)
+
+    def mode(self, query: str) -> str:
+        return query_mode(query, frozenset(self.teencode.entries))
 
     def prepare(self, query: str) -> QueryText:
         return prepare_query(_check_length(query), self.teencode, self.known_codes)
@@ -402,7 +430,7 @@ class Retriever:
             filters=filters,
             normalized_query=normalized_query,
         )
-        mode = query_mode(normalized_query or query)
+        mode = self.mode(normalized_query or query)
         signals = self.signals(rows, judged)
         decision = decide(signals, thresholds or self.generation.thresholds_for(route))
         if (
@@ -461,7 +489,7 @@ class Retriever:
             raw=prepared.folded_tokens,
             normalized=norm_tokens,
             vector=vector_literal(vector),
-            unaccented=query_mode(embedded.raw) == "unaccented",
+            unaccented=self.mode(embedded.raw) != "accented",
         )
         # The decision signals judge the text that was embedded: a raw English
         # message with a Vietnamese normalized query shares words with the corpus.
@@ -518,9 +546,8 @@ class Retriever:
                 gender=filters.gender,
                 color=filters.color,
                 size=filters.size,
-                max_price=filters.max_price,
                 occasion=filters.occasion,
-                price_at=filters.at,
+                price_styles=await _within_price(session, filters),
             )
         result = await session.execute(text(sql), params)
         return [

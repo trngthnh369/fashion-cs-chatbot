@@ -58,3 +58,17 @@ def test_seed_loads_and_truncates_exactly_the_mapped_tables() -> None:
     assert not set(LOADED_TABLES) & set(INDEX_TABLES)  # a load never wipes the index
     assert set(LOADED_TABLES) | set(INDEX_TABLES) == set(Base.metadata.tables)
     assert tuple(SEEDED_TABLES) == TABLE_ORDER  # parents before children
+
+
+def test_the_price_filter_compares_the_sale_price(dataset: Dataset) -> None:
+    # OT007 lists at 989k; P-WINTER26 (20% off jackets) sells it under 800k.
+    catalog = Catalog(dataset.tables)
+    at = datetime(2026, 11, 20, 5, tzinfo=UTC)
+    paid = catalog.paid_floor("OT007", at)
+    listed = min(
+        catalog.list_price(sku, at)
+        for sku, v in catalog.variants.items()
+        if v["style_code"] == "OT007"
+    )
+    assert paid is not None
+    assert paid < 800_000 < listed

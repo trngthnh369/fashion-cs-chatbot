@@ -370,3 +370,54 @@ def test_the_retriever_refuses_a_query_past_the_cap() -> None:
     retriever.prepare("a" * MAX_QUERY_CHARS)
     with pytest.raises(QueryTooLong):
         retriever.prepare("a" * (MAX_QUERY_CHARS + 1))
+
+
+def test_english_has_its_own_mode() -> None:
+    assert query_mode("Can I still return the jacket?") == "english"
+    assert query_mode("tra hang duoc khong shop") == "unaccented"
+    assert query_mode("ao polo size M con khong") == "unaccented"  # loanwords
+    assert query_mode("trả hàng được không") == "accented"
+
+
+def test_the_golden_variants_land_in_their_own_modes() -> None:
+    # Guard against tuning unaccented Vietnamese and English as one mode again
+    # (English kb recall once fell from 0.78 to 0.20 that way).
+    from fashioncs.eval.context import load_context
+
+    items = load_context(ROOT).golden.items
+    english = [query_mode(i.variants["english"]) for i in items]
+    plain = [query_mode(i.variants["no_accent"]) for i in items]
+    assert english.count("english") / len(items) >= 0.95
+    assert plain.count("english") / len(items) <= 0.02
+
+
+def test_fusion_is_tuned_per_mode() -> None:
+    from fashioncs.eval.retrieval_eval import Record, tune_fusion
+
+    def record(i: int, mode: str, variant: str) -> Record:
+        hit, miss = ("d", "EV", 1), ("d", "X", 1)
+        lists = (
+            RankLists((hit,), (miss,), (), ())
+            if mode == "english"
+            else RankLists((miss,), (hit,), (), ())
+        )
+        return Record(
+            query_id=f"q{i}",
+            group="g",
+            kind="answerable",
+            subtype=None,
+            variant=variant,
+            route="policy_faq",
+            mode=mode,
+            evidence=("EV",),
+            lists=lists,
+            signals=Signals(0.5, 0.0, 0.0),
+        )
+
+    records = [record(i, "unaccented", "no_accent") for i in range(5)]
+    records += [record(10 + i, "english", "english") for i in range(5)]
+    chosen, _ = tune_fusion(records)
+
+    assert chosen["policy_faq:english"].dense > 0  # English keeps dense
+    assert chosen["policy_faq:unaccented"].lexical > 0
+    assert chosen["policy:english"] == chosen["policy_faq:english"]

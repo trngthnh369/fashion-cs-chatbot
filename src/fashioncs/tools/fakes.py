@@ -7,7 +7,9 @@ from __future__ import annotations
 
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
+from datetime import datetime
 
+from fashioncs.data.catalog import Catalog
 from fashioncs.data.dataset import Dataset
 from fashioncs.knowledge.normalize import tokens
 from fashioncs.knowledge.snapshot import snapshot_at
@@ -61,8 +63,13 @@ class ProductDoc:
 class FakeProductSearch:
     """Keyword search over styles; filters first, inactive styles never returned."""
 
-    def __init__(self, docs: Sequence[ProductDoc]) -> None:
+    def __init__(
+        self, docs: Sequence[ProductDoc], catalog: Catalog | None = None
+    ) -> None:
         self.docs = tuple(docs)
+        # With a catalog, max_price compares the price paid now (promotions
+        # applied), like the real port; without one, the docs' list price.
+        self.catalog = catalog
 
     @classmethod
     def from_dataset(cls, dataset: Dataset) -> FakeProductSearch:
@@ -101,17 +108,23 @@ class FakeProductSearch:
                     words=tuple(tokens(text)),
                 )
             )
-        return cls(docs)
+        return cls(docs, Catalog(tables))
 
-    def _passes(self, doc: ProductDoc, inp: SearchInput) -> bool:
+    def _price(self, doc: ProductDoc, at: datetime) -> int | None:
+        if self.catalog is None:
+            return doc.min_price
+        return self.catalog.paid_floor(doc.style_code, at)
+
+    def _passes(self, doc: ProductDoc, inp: SearchInput, at: datetime) -> bool:
         f = inp.filters
+        price = self._price(doc, at) if f.max_price is not None else None
         return (
             doc.active
             and (f.category is None or doc.category == f.category)
             and (f.gender is None or doc.gender in (f.gender, "unisex"))
             and (f.color is None or f.color in doc.colors)
             and (f.size is None or f.size in doc.sizes)
-            and (f.max_price is None or doc.min_price <= f.max_price)
+            and (f.max_price is None or (price is not None and price <= f.max_price))
             and (f.occasion is None or f.occasion in doc.occasions)
         )
 
@@ -121,7 +134,7 @@ class FakeProductSearch:
             (
                 (overlap(query, doc.words), doc)
                 for doc in self.docs
-                if self._passes(doc, inp)
+                if self._passes(doc, inp, ctx.now())
             ),
             key=lambda pair: (-pair[0], pair[1].style_code),
         )

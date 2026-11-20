@@ -5,10 +5,13 @@ from __future__ import annotations
 import json
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from datetime import date, datetime, time
 from functools import cached_property
 from pathlib import Path
 from typing import Any
+from zoneinfo import ZoneInfo
 
+from fashioncs.data.catalog import Catalog
 from fashioncs.data.dataset import Dataset
 from fashioncs.data.generate import generate
 from fashioncs.eval.golden import (
@@ -30,6 +33,7 @@ from fashioncs.knowledge.sources import KnowledgeBase, load_knowledge
 from fashioncs.retrieval.catalog_docs import style_facts
 
 GOLDEN_SOURCE = Path("eval/golden/source")
+VN = ZoneInfo("Asia/Ho_Chi_Minh")
 # Group -> split, fixed when the split was first drawn (2026-11-21, 0376f47).
 SPLIT_ASSIGNMENT = "split-assignment.json"
 
@@ -75,17 +79,17 @@ class EvalContext:
         return frozenset(self.styles)
 
     @cached_property
-    def current_prices(self) -> Mapping[str, int]:
-        return {
-            p["sku"]: p["list_price"]
-            for p in self.dataset.tables["prices"]
-            if p["valid_to"] is None
-        }
+    def catalog(self) -> Catalog:
+        return Catalog(self.dataset.tables)
 
     def passes_filters(
-        self, style_code: str, filters: Mapping[str, Any] | None
+        self, style_code: str, filters: Mapping[str, Any] | None, as_of: date
     ) -> bool:
-        """The SQL product filters, in memory (active styles only)."""
+        """The SQL product filters, in memory (active styles only).
+
+        ``max_price`` compares the price paid on ``as_of`` (noon, Vietnam time),
+        promotions applied, no loyalty tier: what a guest is quoted.
+        """
         style = self.styles[style_code]
         if not style["active"]:
             return False
@@ -97,7 +101,7 @@ class EvalContext:
         for key, value in filters.items():
             if value is None:
                 continue
-            if not self._passes(key, value, style, variants):
+            if not self._passes(key, value, style, variants, as_of):
                 return False
         return True
 
@@ -107,6 +111,7 @@ class EvalContext:
         value: Any,
         style: Mapping[str, Any],
         variants: Sequence[Mapping[str, Any]],
+        as_of: date,
     ) -> bool:
         match key:
             case "category":
@@ -120,9 +125,9 @@ class EvalContext:
             case "occasion":
                 return value in style["occasion_tags"]
             case "max_price":
-                return bool(
-                    min(self.current_prices[x["sku"]] for x in variants) <= value
-                )
+                at = datetime.combine(as_of, time(12), tzinfo=VN)
+                floor = self.catalog.paid_floor(style["style_code"], at)
+                return floor is not None and floor <= value
         raise KeyError(f"unknown product filter {key!r}")
 
 

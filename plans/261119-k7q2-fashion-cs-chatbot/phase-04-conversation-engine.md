@@ -95,3 +95,8 @@ The numbers, dates and clause numbers above are illustrative synthetic values, n
 - Replies feel templated: phrase banks and templates per register, composite claims, free short transitions, owner review of golden renders, and the Phase 7 tone and avoidable-fallback metrics.
 - The screen over-rejects or under-detects: dropping a chat segment costs little, the grader's independent extractor measures leaks on every Tier 2 reply, and each leak becomes a lexicon entry or a claim type.
 - A pilot in Phase 7 measures **writer-free replies** for fully specified transactional turns (stock, price, order status): code composes the reply without the writer call, which saves about 1 s at p50 if tone holds.
+
+## Carried from Phase 3.x (2026-11-21)
+
+- Product price filters compare the price the customer pays; when `get_price` returns a `final_price` below the `list_price`, the reply shows both (coordinator decision).
+- Accent restoration is this phase's job: the unaccented retrieval gate may be redefined end to end after this step (proposal in phase-03-rag.md); the live encoder and `generation.require_tuned()` are checked at startup.

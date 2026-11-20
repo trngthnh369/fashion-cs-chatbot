@@ -52,5 +52,5 @@ Base queries were written by agents in this repository, standing in for the loca
   All three expect `abstain`, which for chit-chat means a short polite reply without policy content, not a staff handoff.
 - Product items set `filters` whenever the query states category, gender, color, size, price or occasion, so code can check the evidence; material is not a filter and stays in the query text only.
 - A question with two branches ("refund or warranty?", "return or exchange?") lists the evidence of every branch that can apply on `as_of`, not only the one the customer leans to.
-- `max_price` compares the **list price** (the SQL filter and `passes_filters` both do); whether it should compare the promotion price on `as_of` is an open owner decision (2026-11-21).
+- `max_price` compares the **price the customer pays** on `as_of`: promotions applied, no loyalty tier (coordinator decision 2026-11-21; the SQL filter, `passes_filters`, the fake and `get_price` share `domain.promotions`).
 

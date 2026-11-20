@@ -3,8 +3,6 @@
  "dev_items": 338,
  "dropped_by_overlap": 37,
  "frozen": true,
- "frozen_after": "acceptance audit .claude/artifacts/phase3x/audit-report-4.json (1 error of 30, fixed)",
- "frozen_on": "2026-11-21",
- "test_checksum": "d01c6c6d21e5c1a488ed94816b625f86777d3eac0f09dde29fd752defff2bcdc",
+ "test_checksum": "2da5bba42ecd5c5845705671e3e947c4239d3d8bbc18fb72b462e14313780aac",
  "test_items": 330
 }

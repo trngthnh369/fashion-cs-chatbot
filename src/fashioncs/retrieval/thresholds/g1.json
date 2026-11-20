@@ -1,33 +1,48 @@
 {
- "dev_checksum": "92411cfa26f2582a3066fabc8078bf5dd70ea921f58a6f0cb8bec0aa8147525e",
+ "dev_checksum": "3719707434f2b53a33f5271a4b18c9e8f29ff1ca62012fdef67916dd5d94e62b",
  "fusion": {
   "policy:accented": {
-   "dense": 1.0,
+   "dense": 0.25,
    "fuzzy": 0.0,
+   "lexical": 0.0
+  },
+  "policy:english": {
+   "dense": 0.25,
+   "fuzzy": 0.5,
    "lexical": 0.0
   },
   "policy:unaccented": {
-   "dense": 1.0,
+   "dense": 0.0,
    "fuzzy": 0.0,
-   "lexical": 1.0
+   "lexical": 0.25
   },
   "policy_faq:accented": {
-   "dense": 1.0,
+   "dense": 0.25,
    "fuzzy": 0.0,
    "lexical": 0.0
   },
+  "policy_faq:english": {
+   "dense": 0.25,
+   "fuzzy": 0.5,
+   "lexical": 0.0
+  },
   "policy_faq:unaccented": {
-   "dense": 1.0,
+   "dense": 0.0,
    "fuzzy": 0.0,
-   "lexical": 1.0
+   "lexical": 0.25
   },
   "product:accented": {
-   "dense": 1.0,
+   "dense": 0.25,
+   "fuzzy": 0.0,
+   "lexical": 0.0
+  },
+  "product:english": {
+   "dense": 0.25,
    "fuzzy": 0.0,
    "lexical": 0.0
   },
   "product:unaccented": {
-   "dense": 1.0,
+   "dense": 0.25,
    "fuzzy": 0.0,
    "lexical": 1.0
   }
@@ -36,41 +51,61 @@
  "report": {
   "fusion": {
    "policy_faq:accented": {
-    "dev_mrr": 0.7044,
-    "dev_recall5": 0.8635,
-    "n": 531,
+    "dev_mrr": 0.7396,
+    "dev_recall5": 0.8892,
+    "n": 537,
     "weights": {
-     "dense": 1.0,
+     "dense": 0.25,
      "fuzzy": 0.0,
      "lexical": 0.0
     }
    },
-   "policy_faq:unaccented": {
-    "dev_mrr": 0.34,
-    "dev_recall5": 0.4661,
-    "n": 177,
+   "policy_faq:english": {
+    "dev_mrr": 0.7586,
+    "dev_recall5": 0.8855,
+    "n": 179,
     "weights": {
-     "dense": 1.0,
+     "dense": 0.25,
+     "fuzzy": 0.5,
+     "lexical": 0.0
+    }
+   },
+   "policy_faq:unaccented": {
+    "dev_mrr": 0.4109,
+    "dev_recall5": 0.5847,
+    "n": 179,
+    "weights": {
+     "dense": 0.0,
      "fuzzy": 0.0,
-     "lexical": 1.0
+     "lexical": 0.25
     }
    },
    "product:accented": {
-    "dev_mrr": 0.8902,
-    "dev_recall5": 0.9226,
+    "dev_mrr": 0.9464,
+    "dev_recall5": 0.9763,
     "n": 135,
     "weights": {
-     "dense": 1.0,
+     "dense": 0.25,
+     "fuzzy": 0.0,
+     "lexical": 0.0
+    }
+   },
+   "product:english": {
+    "dev_mrr": 0.9394,
+    "dev_recall5": 0.9318,
+    "n": 44,
+    "weights": {
+     "dense": 0.25,
      "fuzzy": 0.0,
      "lexical": 0.0
     }
    },
    "product:unaccented": {
-    "dev_mrr": 0.7313,
-    "dev_recall5": 0.8233,
-    "n": 45,
+    "dev_mrr": 0.8667,
+    "dev_recall5": 0.9239,
+    "n": 46,
     "weights": {
-     "dense": 1.0,
+     "dense": 0.25,
      "fuzzy": 0.0,
      "lexical": 1.0
     }
@@ -79,9 +114,9 @@
   "thresholds": {
    "policy_faq": {
     "dev": {
-     "answer_rate": 0.1455,
+     "answer_rate": 0.155,
      "false_abstain": 0.0056,
-     "hard_negative_wrong": 0.093,
+     "hard_negative_wrong": 0.0824,
      "off_topic_wrong": 0.0
     },
     "feasible": true,
@@ -89,13 +124,13 @@
      "dense_answer": 0.66,
      "dense_clarify": 0.43,
      "dense_floor": 0.43,
-     "lexical_answer": 1.0,
+     "lexical_answer": 0.8,
      "lexical_clarify": 1.0
     }
    },
    "product": {
     "dev": {
-     "answer_rate": 0.5111,
+     "answer_rate": 0.4833,
      "false_abstain": 0.0222,
      "hard_negative_wrong": 0.0,
      "off_topic_wrong": 0.0222
@@ -116,14 +151,14 @@
    "dense_answer": 0.66,
    "dense_clarify": 0.43,
    "dense_floor": 0.43,
-   "lexical_answer": 1.0,
+   "lexical_answer": 0.8,
    "lexical_clarify": 1.0
   },
   "policy_faq": {
    "dense_answer": 0.66,
    "dense_clarify": 0.43,
    "dense_floor": 0.43,
-   "lexical_answer": 1.0,
+   "lexical_answer": 0.8,
    "lexical_clarify": 1.0
   },
   "product": {

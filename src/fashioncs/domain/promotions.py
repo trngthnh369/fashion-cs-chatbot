@@ -217,3 +217,23 @@ def resolve_price(
         applied=tuple(applied),
         ambiguous=ambiguous,
     )
+
+
+def lowest_price(
+    priced: Iterable[tuple[Item, int]],
+    promotions: Iterable[Promotion],
+    *,
+    at: datetime,
+    tier: str | None = None,
+) -> int | None:
+    """The lowest unit price a customer pays for any of ``priced`` at ``at``.
+
+    ``priced`` holds ``(item, list price at at)`` pairs, e.g. a style's SKUs; the
+    product price filter compares this price, the one the customer pays.
+    """
+    promos = tuple(promotions)
+    prices = [
+        resolve_price(price, promos, at=at, item=item, tier=tier).final_price
+        for item, price in priced
+    ]
+    return min(prices, default=None)

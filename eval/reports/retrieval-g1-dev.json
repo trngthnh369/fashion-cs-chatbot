@@ -1,5 +1,5 @@
 {
- "build_id": "b-3ba30bdf9abd85565c1a",
+ "build_id": "b-fdfd86d07f722dbfc490",
  "encoder": "cache",
  "failures": [
   "no_accent.kb_recall5",
@@ -76,9 +76,9 @@
      "n": 224
     },
     "hard_negative_evidence_recall5": {
-     "high": 0.7903,
-     "low": 0.5645,
-     "mean": 0.6803,
+     "high": 0.9454,
+     "low": 0.7869,
+     "mean": 0.8689,
      "n": 61
     },
     "hard_negative_wrong": {
@@ -88,21 +88,21 @@
      "n": 85
     },
     "kb_mrr": {
-     "high": 0.579,
-     "low": 0.4494,
-     "mean": 0.517,
+     "high": 0.8587,
+     "low": 0.7372,
+     "mean": 0.8023,
      "n": 118
     },
     "kb_ndcg10": {
-     "high": 0.6545,
-     "low": 0.5361,
-     "mean": 0.5984,
+     "high": 0.8823,
+     "low": 0.7763,
+     "mean": 0.8328,
      "n": 118
     },
     "kb_recall5": {
-     "high": 0.8525,
-     "low": 0.7125,
-     "mean": 0.7839,
+     "high": 0.95,
+     "low": 0.8414,
+     "mean": 0.9025,
      "n": 118
     },
     "off_topic_wrong": {
@@ -132,33 +132,33 @@
      "n": 224
     },
     "hard_negative_evidence_recall5": {
-     "high": 0.5902,
-     "low": 0.3413,
-     "mean": 0.4645,
+     "high": 0.6582,
+     "low": 0.4207,
+     "mean": 0.5437,
      "n": 61
     },
     "hard_negative_wrong": {
-     "high": 0.1647,
-     "low": 0.0353,
-     "mean": 0.0941,
+     "high": 0.1429,
+     "low": 0.0238,
+     "mean": 0.0824,
      "n": 85
     },
     "kb_mrr": {
-     "high": 0.4198,
-     "low": 0.2811,
-     "mean": 0.3473,
+     "high": 0.4949,
+     "low": 0.3477,
+     "mean": 0.4237,
      "n": 118
     },
     "kb_ndcg10": {
-     "high": 0.478,
-     "low": 0.3393,
-     "mean": 0.4051,
+     "high": 0.567,
+     "low": 0.4264,
+     "mean": 0.4958,
      "n": 118
     },
     "kb_recall5": {
-     "high": 0.5913,
-     "low": 0.4144,
-     "mean": 0.5042,
+     "high": 0.6875,
+     "low": 0.5127,
+     "mean": 0.5975,
      "n": 118
     },
     "off_topic_wrong": {
@@ -174,9 +174,9 @@
      "n": 90
     },
     "product_recall5": {
-     "high": 0.9911,
-     "low": 0.8666,
-     "mean": 0.94,
+     "high": 0.9889,
+     "low": 0.8444,
+     "mean": 0.9222,
      "n": 45
     }
    },
@@ -300,14 +300,14 @@
    "dense_answer": 0.66,
    "dense_clarify": 0.43,
    "dense_floor": 0.43,
-   "lexical_answer": 1.0,
+   "lexical_answer": 0.8,
    "lexical_clarify": 1.0
   },
   "policy_faq": {
    "dense_answer": 0.66,
    "dense_clarify": 0.43,
    "dense_floor": 0.43,
-   "lexical_answer": 1.0,
+   "lexical_answer": 0.8,
    "lexical_clarify": 1.0
   },
   "product": {

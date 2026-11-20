@@ -26,6 +26,7 @@ from fashioncs.domain.promotions import (
     RuleType,
     ScopeKind,
     Stacking,
+    lowest_price,
 )
 from fashioncs.domain.shipping import Method, ShippingRule
 
@@ -191,3 +192,36 @@ async def size_charts(
         )
     )
     return {r.size: r for r in rows}
+
+
+async def paid_floors(
+    session: AsyncSession, at: datetime, tier: str | None = None
+) -> dict[str, int]:
+    """Per active style, the lowest price a customer pays at ``at``.
+
+    One query for the SKUs with their list price in force, then the shared
+    promotion rules (``domain.promotions``), so search filters on the same price
+    ``get_price`` quotes.
+    """
+    rows = await session.execute(
+        select(Variant, Style, Price)
+        .join(Style, Style.style_code == Variant.style_code)
+        .join(Price, Price.sku == Variant.sku)
+        .where(
+            Style.active.is_(True),
+            Price.valid_from <= at,
+            (Price.valid_to.is_(None)) | (Price.valid_to > at),
+        )
+    )
+    by_style: dict[str, list[tuple[Item, int]]] = {}
+    for variant, style, price in rows:
+        by_style.setdefault(style.style_code, []).append(
+            (item_of(variant, style), price.list_price)
+        )
+    promos = await promotions(session)
+    floors: dict[str, int] = {}
+    for code, priced in by_style.items():
+        floor = lowest_price(priced, promos, at=at, tier=tier)
+        if floor is not None:
+            floors[code] = floor
+    return floors

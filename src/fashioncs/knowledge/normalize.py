@@ -94,6 +94,73 @@ def tokens(text: str) -> list[str]:
     return fold(text).split()
 
 
+# A folded Vietnamese syllable: optional onset, one to three vowels, optional
+# final consonant. English words rarely fit ("return", "free", "delivery").
+_VN_SYLLABLE = re.compile(
+    r"(?:ngh|ng|nh|ch|gh|gi|kh|ph|qu|th|tr|[bcdghklmnprstvx])?"
+    r"[aeiouy]{1,3}(?:ch|ng|nh|[cmnpt])?"
+)
+# Loanwords Vietnamese customers type in Latin spelling; they say nothing about
+# the language of the message.
+LOANWORDS = frozenset(
+    {
+        "bill",
+        "blazer",
+        "check",
+        "cotton",
+        "denim",
+        "email",
+        "fanpage",
+        "form",
+        "freeship",
+        "hello",
+        "hi",
+        "hotline",
+        "inbox",
+        "jean",
+        "jeans",
+        "link",
+        "mail",
+        "ok",
+        "okay",
+        "oke",
+        "online",
+        "order",
+        "outfit",
+        "oversize",
+        "polo",
+        "sale",
+        "set",
+        "ship",
+        "shipper",
+        "shop",
+        "size",
+        "slim",
+        "style",
+        "sz",
+        "top",
+        "trendy",
+        "unisex",
+        "voucher",
+        "web",
+        "website",
+    }
+)
+
+
+def foreign_share(text: str, neutral: frozenset[str] = frozenset()) -> float:
+    """Share of words that cannot be a Vietnamese syllable, ignoring loanwords,
+    words of two letters or fewer and ``neutral`` (e.g. teencode keys)."""
+    words = [
+        t
+        for t in tokens(text)
+        if t.isalpha() and len(t) > 2 and t not in LOANWORDS and t not in neutral
+    ]
+    if not words:
+        return 0.0
+    return sum(1 for w in words if not _VN_SYLLABLE.fullmatch(w)) / len(words)
+
+
 def lexical_terms(folded: list[str] | tuple[str, ...]) -> list[str]:
     """Syllables plus adjacent-syllable bigrams (``tra hang`` -> ``trahang``).
 

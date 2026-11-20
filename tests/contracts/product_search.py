@@ -12,6 +12,7 @@ from typing import Any
 
 import pytest
 
+from fashioncs.data.catalog import Catalog
 from fashioncs.data.dataset import Dataset
 from fashioncs.tools.base import Ok, ToolContext
 from fashioncs.tools.ports import (
@@ -108,12 +109,12 @@ class ProductSearchContract:
             if "occasion" in filters:
                 assert filters["occasion"] in style["occasion_tags"]
             if "max_price" in filters:
-                current = {
-                    p["sku"]: p["list_price"]
-                    for p in catalog.tables["prices"]
-                    if p["valid_to"] is None
-                }
-                assert min(current[v["sku"]] for v in variants) <= filters["max_price"]
+                # The price the customer pays now, promotions applied.
+                paid = Catalog(catalog.tables).paid_floor(
+                    candidate.style_code, search_ctx.now()
+                )
+                assert paid is not None
+                assert paid <= filters["max_price"]
 
     async def test_an_unrelated_query_abstains_with_no_candidates(
         self, search_ctx: ToolContext
