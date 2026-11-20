@@ -221,6 +221,7 @@ class ToolLimits:
     lookup_alert_failures: int
     lookup_failure_window_hours: int
     lookup_order_alert_failures: int
+    lookup_order_failure_budget: int
 
     @classmethod
     def from_settings(cls, settings: Settings) -> ToolLimits:
@@ -235,6 +236,7 @@ class ToolLimits:
             lookup_alert_failures=settings.order_lookup_alert_failures,
             lookup_failure_window_hours=settings.order_lookup_failure_window_hours,
             lookup_order_alert_failures=settings.order_lookup_order_alert_failures,
+            lookup_order_failure_budget=settings.order_lookup_order_failure_budget,
         )
 
 

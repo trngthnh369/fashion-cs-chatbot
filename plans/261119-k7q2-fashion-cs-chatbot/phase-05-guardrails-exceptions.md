@@ -48,7 +48,7 @@ The injection guard has a configurable action (`log`, `warn`, `block`), default 
 | 9 | Off-topic | intent | One short redirect; repeated off-topic stops engaging | |
 | 10 | Abuse or harassment | lexicon plus intent | One template warning, then silence and staff flag; no LLM call | |
 | 11 | PII shared | entity extraction | Stored only in `DraftOrder`; masked in logs, traces and echoes; asked only when needed | PII leak checks (0) |
-| 12 | Order status without identity | order not owned by the verified caller and missing or wrong `phone_last4` | Ask for it; `FORBIDDEN` reveals nothing; a `staff_notified` detail (3rd failure of the requester) hands off; the requester is rate-limited after 5 failures in 24 h; an order is never locked (owner decision M4) | staff alerts per day |
+| 12 | Order status without identity | order not owned by the verified caller and missing or wrong `phone_last4` | Ask for it; `FORBIDDEN` reveals nothing; a `staff_notified` detail (3rd failure of the requester) hands off; the requester is rate-limited after 5 failures in 24 h; after 5 failures on one order across requesters, phone verification for that order goes to staff (`staff_handoff`), the account owner keeps access (owner decision M4 and follow-up) | staff alerts and suspended orders per day |
 | 13 | LLM 429, overloaded, 5xx | typed errors | SDK retries with backoff (bounded), circuit breaker per provider, template "shop sẽ phản hồi sớm" plus queue for staff | fallback rate |
 | 14 | LLM timeout | per-call timeout | Same as 13 within the turn budget | |
 | 15 | Model refusal stop reason | stop reason | Template plus handoff | |

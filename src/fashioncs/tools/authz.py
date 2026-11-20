@@ -1,19 +1,22 @@
 """Tool-level authorization against the verified caller.
 
-Order access: the verified owner of an order always has access. Anyone else must
-give the last four digits of the order's recipient phone (order status only;
-returns are owner-only). Every such check is recorded in its own committed
-transaction, serialised per requester and per order id. Limits apply to the
-requester, never to the order, so a stranger's guesses cannot lock the owner out
-(owner decision M4, 2026-11-20):
+Order access: the verified owner of an order (by account) always has access.
+Anyone else must give the last four digits of the order's recipient phone (order
+status only; returns are owner-only). Every such check is recorded in its own
+committed transaction, serialised per requester and per order id (owner decision
+M4, 2026-11-20, and its follow-up the same day):
 
 - a requester gets a bounded number of checks per window and of failures per
   failure window; past either, it gets ``RATE_LIMITED``;
+- an order has a failure budget across all requesters; once it is spent, phone
+  verification for that order is suspended for the rest of the window and every
+  requester, the real owner included, gets ``FORBIDDEN`` with ``staff_handoff``
+  (staff verify by other means), so guessing gains nothing and the owner is
+  routed, never locked out; the account owner keeps direct access;
 - repeated failures raise a staff alert about the requester (once per window)
-  and about the order (at the threshold, then at each doubling: 5, 10, 20, ...),
-  because the order alert is the only control against many identities;
+  and about the order (at the threshold, then at each doubling);
 - an unknown order id and wrong digits return the same ``FORBIDDEN`` message, so
-  the response never reveals existence.
+  the response never reveals existence (unknown ids have a budget too).
 """
 
 from __future__ import annotations
@@ -54,6 +57,8 @@ NOT_YOUR_CONVERSATION = "conversation not accessible"
 TOO_MANY_CHECKS = "too many order checks, try later"
 OWNER_ONLY_ISSUE = "owner_only"
 STAFF_NOTIFIED = "staff_notified"
+VERIFY_SUSPENDED = "order verification is handled by staff for this order"
+STAFF_HANDOFF = "staff_handoff"
 
 
 async def caller_customer(session: AsyncSession, ctx: ToolContext) -> Customer | None:
@@ -145,6 +150,14 @@ async def _check_phone_tail(
             or caller_failures >= limits.lookup_max_failures
         ):
             raise ToolError(ErrorCode.RATE_LIMITED, TOO_MANY_CHECKS)
+        order_failures = await order_failures_since(session, order_id, failure_since)
+        if order_failures >= limits.lookup_order_failure_budget:
+            # The digits are not even compared: a guess can no longer succeed.
+            raise ToolError(
+                ErrorCode.FORBIDDEN,
+                VERIFY_SUSPENDED,
+                details=[ErrorDetail(field="order_id", issue=STAFF_HANDOFF)],
+            )
         tail = (
             order.recipient_phone[-PHONE_TAIL:].encode("utf-8")
             if order is not None
@@ -156,9 +169,6 @@ async def _check_phone_tail(
         verified = order is not None and matches
         outcome = LookupOutcome.OK if verified else LookupOutcome.WRONG
         if not verified:
-            order_failures = await order_failures_since(
-                session, order_id, failure_since
-            )
             requester_failures = caller_failures + 1
             if requester_failures >= limits.lookup_alert_failures:
                 notified = await _alert_once(

@@ -1,6 +1,6 @@
 """Customer and order tools: authorization by verified caller, phone check,
-per-requester limits and staff alerts (never an order lock), and owner-only
-return eligibility from the order's policy snapshot.
+per-requester limits, a per-order failure budget that routes to staff, staff
+alerts, and owner-only return eligibility from the order's policy snapshot.
 """
 
 from __future__ import annotations
@@ -142,25 +142,75 @@ async def test_unknown_and_wrong_look_the_same(make_ctx: ContextFactory) -> None
     assert unknown_no_tail == real_no_tail
 
 
-async def test_failures_from_many_requesters_never_lock_the_order(
+async def test_failures_below_the_order_budget_leave_verification_open(
     make_ctx: ContextFactory,
 ) -> None:
-    for n in range(8):
+    for n in range(4):
         await _wrong_guesses(make_ctx, f"9{n:015d}", 1)
 
     stranger = await get_order_status(
         _status("LS-90003", OWNER_TAIL), make_ctx(psid=STRANGER)
     )
-    owner = await get_order_status(_status("LS-90003"), make_ctx())
 
     assert _ok(stranger).status == "shipped"
-    assert _ok(owner).status == "shipped"
+
+
+async def test_a_spent_order_budget_sends_every_requester_to_staff(
+    make_ctx: ContextFactory, seeded_engine: AsyncEngine
+) -> None:
+    for n in range(5):  # distributed guessing: one failure per identity
+        await _wrong_guesses(make_ctx, f"9{n:015d}", 1)
+
+    # The real owner on an unlinked identity, with the right digits.
+    right_digits = _err(
+        await get_order_status(_status("LS-90003", OWNER_TAIL), make_ctx(psid=STRANGER))
+    )
+    wrong_digits = _err(
+        await get_order_status(
+            _status("LS-90003", "0000"), make_ctx(psid=OTHER_STRANGER)
+        )
+    )
+    account_owner = await get_order_status(_status("LS-90003"), make_ctx())
+    later = WORLD_NOW + timedelta(hours=24, minutes=1)
+    reopened = await get_order_status(
+        _status("LS-90003", OWNER_TAIL), make_ctx(psid=STRANGER, now=later)
+    )
+
+    assert right_digits == wrong_digits  # guessing gains nothing
+    assert right_digits.code is ErrorCode.FORBIDDEN
+    assert [d.issue for d in right_digits.details] == ["staff_handoff"]
+    assert _ok(account_owner).status == "shipped"  # never locked out
+    assert _ok(reopened).status == "shipped"
+    async with seeded_engine.connect() as conn:
+        failures = await conn.scalar(
+            select(func.count(OrderLookupAttempt.attempt_id)).where(
+                OrderLookupAttempt.outcome == LookupOutcome.WRONG.value
+            )
+        )
+    assert failures == 5  # suspended attempts are not recorded as guesses
+
+
+async def test_an_unknown_order_id_has_the_same_budget(
+    make_ctx: ContextFactory,
+) -> None:
+    for n in range(5):
+        await _wrong_guesses(make_ctx, f"9{n:015d}", 1, order_id="LS-99999")
+
+    unknown = _err(
+        await get_order_status(_status("LS-99999", "1234"), make_ctx(psid=STRANGER))
+    )
+
+    assert [d.issue for d in unknown.details] == ["staff_handoff"]
 
 
 async def test_a_requester_is_refused_after_five_failures_until_they_age_out(
     make_ctx: ContextFactory,
 ) -> None:
-    await _wrong_guesses(make_ctx, STRANGER, 5)
+    # Spread over unknown ids, so only the requester limit, not an order budget,
+    # is reached.
+    ctx = make_ctx(psid=STRANGER)
+    for n in range(5):
+        await get_order_status(_status(f"LS-9999{n}", "0000"), ctx)
 
     refused = await get_order_status(
         _status("LS-90003", OWNER_TAIL), make_ctx(psid=STRANGER)
@@ -195,7 +245,7 @@ async def test_repeated_failures_alert_staff_once_per_requester(
 async def test_failures_on_one_order_alert_staff_about_the_order_silently(
     make_ctx: ContextFactory, seeded_engine: AsyncEngine
 ) -> None:
-    errors = [(await _wrong_guesses(make_ctx, f"9{n:015d}", 1))[0] for n in range(6)]
+    errors = [(await _wrong_guesses(make_ctx, f"9{n:015d}", 1))[0] for n in range(5)]
 
     assert not any(e.details for e in errors)
     assert len({(e.code, e.message) for e in errors}) == 1
@@ -541,18 +591,31 @@ async def test_the_simulator_channel_never_resolves_a_customer_in_prod(
     assert (customer is not None) is found
 
 
-async def test_parallel_probes_of_one_order_escalate_the_alert_exactly(
+async def test_parallel_probes_never_overspend_the_order_budget(
     make_ctx: ContextFactory, seeded_engine: AsyncEngine
 ) -> None:
     callers = [make_ctx(psid=f"8{n:015d}", timeout_s=30) for n in range(12)]
 
-    await asyncio.gather(
-        *(get_order_status(_status("LS-90003", "0000"), c) for c in callers)
+    results = await asyncio.gather(
+        *(get_order_status(_status("LS-90003", OWNER_TAIL), c) for c in callers[:1]),
+        *(get_order_status(_status("LS-90003", "0000"), c) for c in callers[1:]),
     )
 
+    async with seeded_engine.connect() as conn:
+        failures = await conn.scalar(
+            select(func.count(OrderLookupAttempt.attempt_id)).where(
+                OrderLookupAttempt.outcome == LookupOutcome.WRONG.value
+            )
+        )
+    assert failures == 5  # the order lock keeps the budget exact
+    suspended = [
+        r
+        for r in results
+        if isinstance(r, Err) and [d.issue for d in r.details] == ["staff_handoff"]
+    ]
+    assert len(suspended) == 12 - 5 - sum(isinstance(r, Ok) for r in results)
     assert await _alerts(seeded_engine) == [
-        (AlertKind.ORDER_FAILURES.value, "LS-90003", 5),
-        (AlertKind.ORDER_FAILURES.value, "LS-90003", 10),
+        (AlertKind.ORDER_FAILURES.value, "LS-90003", 5)
     ]
 
 

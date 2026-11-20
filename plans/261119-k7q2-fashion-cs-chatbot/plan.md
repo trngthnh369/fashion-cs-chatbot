@@ -147,7 +147,7 @@ Local real-model eval: the embedding bake-off; a **full-context arm** (the whole
 | High-value customer | Greet, collect the request, hand off with summary |
 | Prompt injection, direct or inside retrieved content | Configurable guard (default warn and flag); user and retrieved text never become instructions; tool arguments only from validated entities |
 | Off-topic, abuse | Short redirect; abuse gets one template warning, then silence and staff flag, no LLM call |
-| Order status for someone else's order | Order id plus last 4 phone digits; per-requester limits and staff alerts, never an order lock (owner decision M4) |
+| Order status for someone else's order | Order id plus last 4 phone digits; per-requester limits; a per-order failure budget routes every phone check to staff, the account owner keeps access (owner decision M4) |
 | LLM error, 429, timeout, refusal, bad structured output | Bounded retries, provider fallback with cooldown, template reply plus handoff; never invent a fact |
 | Tool or DB timeout | Retry idempotent reads once; otherwise state nothing factual and hand off |
 | Cost cap per conversation (USD 0.05) | Worst-case cost reserved before every call; a refused reservation hands off |

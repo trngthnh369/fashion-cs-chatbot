@@ -93,6 +93,9 @@ class Settings(BaseSettings):
     order_lookup_alert_failures: int = Field(default=3, ge=1)
     order_lookup_failure_window_hours: int = Field(default=24, ge=1)
     order_lookup_order_alert_failures: int = Field(default=5, ge=1)
+    # Failures on one order across requesters before phone verification for that
+    # order is suspended for the window and every requester goes to staff.
+    order_lookup_order_failure_budget: int = Field(default=5, ge=1)
 
     @field_validator("knowledge_dir")
     @classmethod
@@ -118,6 +121,14 @@ class Settings(BaseSettings):
         if self.order_lookup_alert_failures > self.order_lookup_max_failures:
             raise ValueError(
                 "order_lookup_alert_failures must not exceed order_lookup_max_failures"
+            )
+        if (
+            self.order_lookup_order_alert_failures
+            > self.order_lookup_order_failure_budget
+        ):
+            raise ValueError(
+                "order_lookup_order_alert_failures must not exceed "
+                "order_lookup_order_failure_budget"
             )
         return self
 

@@ -121,3 +121,12 @@ def test_staff_are_alerted_before_a_requester_is_refused() -> None:
             order_lookup_alert_failures=6,
             order_lookup_max_failures=5,
         )
+
+
+def test_staff_are_alerted_before_an_order_budget_is_spent() -> None:
+    with pytest.raises(ValidationError, match="order_lookup_order_failure_budget"):
+        Settings(
+            _env_file=None,
+            order_lookup_order_alert_failures=6,
+            order_lookup_order_failure_budget=5,
+        )
