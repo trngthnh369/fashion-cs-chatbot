@@ -62,7 +62,7 @@ State contracts and the typed-claim design: `phase-04-conversation-engine.md`.
 
 Progress (hints only; `/cook` artifact gates are the real gate):
 - [x] Phase 0
-- [ ] Phase 1
+- [x] Phase 1
 - [ ] Phase 2
 - [ ] Phase 3
 - [ ] Phase 4

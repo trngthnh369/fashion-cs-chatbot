@@ -8,20 +8,26 @@ from logging.config import fileConfig
 from alembic import context
 from sqlalchemy.engine import Connection
 
-from fashioncs.config import get_settings
+from fashioncs.config import Settings, get_settings
 from fashioncs.db.engine import create_engine
+from fashioncs.db.models import Base
 
 config = context.config
 if config.config_file_name is not None:
     fileConfig(config.config_file_name, disable_existing_loggers=False)
 
-# Models register their tables on this metadata from Phase 1 on.
-target_metadata = None
+target_metadata = Base.metadata
+
+
+def _settings() -> Settings:
+    """Settings passed in by a caller (the test fixture), else the process settings."""
+    given = config.attributes.get("settings")
+    return given if isinstance(given, Settings) else get_settings()
 
 
 def run_migrations_offline() -> None:
     """Emit SQL to stdout without connecting."""
-    url = get_settings().database_url().render_as_string(hide_password=True)
+    url = _settings().database_url().render_as_string(hide_password=True)
     context.configure(url=url, target_metadata=target_metadata, literal_binds=True)
     with context.begin_transaction():
         context.run_migrations()
@@ -35,7 +41,7 @@ def _run_sync(connection: Connection) -> None:
 
 async def run_migrations_online() -> None:
     """Run migrations over an async connection."""
-    engine = create_engine(get_settings())
+    engine = create_engine(_settings())
     try:
         async with engine.connect() as connection:
             await connection.run_sync(_run_sync)

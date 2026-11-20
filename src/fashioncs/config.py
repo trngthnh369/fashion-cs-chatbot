@@ -20,6 +20,8 @@ AppMode = Literal["dev", "test", "prod"]
 LogLevel = Literal["DEBUG", "INFO", "WARNING", "ERROR"]
 
 ANTHROPIC_API_HOST = "api.anthropic.com"
+# src layout, editable install: <repo>/src/fashioncs/config.py -> <repo>.
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
 _LOOPBACK_HOSTS = frozenset({"127.0.0.1", "localhost", "::1"})
 
 
@@ -65,6 +67,16 @@ class Settings(BaseSettings):
     llm_fallback_cooldown_s: float = Field(default=60.0, gt=0)
 
     prices_path: Path | None = None
+
+    # Synthetic world (Phase 1): authored knowledge files and the generator seed.
+    # A relative value is resolved against the repo root, not the working directory.
+    knowledge_dir: Path = PROJECT_ROOT / "knowledge"
+    data_seed: int = 20261120
+
+    @field_validator("knowledge_dir")
+    @classmethod
+    def _anchor_knowledge_dir(cls, value: Path) -> Path:
+        return value if value.is_absolute() else PROJECT_ROOT / value
 
     @field_validator("anthropic_base_url")
     @classmethod
