@@ -99,7 +99,14 @@ class IndexedPolicyLookup:
         if pin.knowledge_hash != self.knowledge_hash:
             raise ToolError(ErrorCode.UNAVAILABLE, STALE)
         result = await _retrieve(
-            self.retriever, ctx, pin, "policy", inp.query, as_of=day, topic=inp.topic
+            self.retriever,
+            ctx,
+            pin,
+            "policy",
+            inp.query,
+            as_of=day,
+            topic=inp.topic,
+            normalized_query=inp.restored_query,
         )
         clauses = tuple(
             _from_snapshot(snapshot, c.clause_id, c.revision) for c in result.clauses
@@ -180,6 +187,7 @@ class IndexedProductSearch:
             as_of=today,
             filters=filters,
             limit=inp.limit,
+            normalized_query=inp.restored_query,
         )
         candidates = tuple(
             SearchCandidate(

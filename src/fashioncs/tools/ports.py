@@ -8,14 +8,37 @@ from __future__ import annotations
 
 from datetime import date
 from enum import StrEnum
-from typing import Protocol
+from typing import Protocol, Self
 
-from pydantic import Field
+from pydantic import Field, model_validator
 
+from fashioncs.knowledge.restore import is_restoration
 from fashioncs.tools.base import Ok, Schema, ToolContext, ToolKind, tool
 from fashioncs.tools.fields import SizeCode
 
 MAX_SEARCH_LIMIT = 10
+RESTORED_NOT_SAME_WORDS = "restored_query must be the same words as query with accents"
+
+
+class RestorableQuery(Schema):
+    """A customer query plus, optionally, its accent restoration.
+
+    ``restored_query`` is the same words with diacritics added (Phase 4's
+    understanding step); retrieval embeds it while lexical search keeps the typed
+    words. Anything that is not a pure accent restoration is rejected here, so no
+    caller, a model-driven tool loop included, can steer retrieval with a rewrite.
+    """
+
+    query: str
+    restored_query: str | None = None
+
+    @model_validator(mode="after")
+    def _restoration_only(self) -> Self:
+        if self.restored_query is not None and not is_restoration(
+            self.query, self.restored_query
+        ):
+            raise ValueError(RESTORED_NOT_SAME_WORDS)
+        return self
 
 
 class Decision(StrEnum):
@@ -38,8 +61,9 @@ class SearchFilters(Schema):
     occasion: str | None = Field(default=None, max_length=16)
 
 
-class SearchInput(Schema):
+class SearchInput(RestorableQuery):
     query: str = Field(min_length=1, max_length=200)
+    restored_query: str | None = Field(default=None, min_length=1, max_length=200)
     filters: SearchFilters = SearchFilters()
     limit: int = Field(default=5, ge=1, le=MAX_SEARCH_LIMIT)
 
@@ -70,8 +94,9 @@ async def search_products(inp: SearchInput, ctx: ToolContext) -> Ok[SearchResult
 # --- lookup_policy ------------------------------------------------------------------
 
 
-class PolicyQuery(Schema):
+class PolicyQuery(RestorableQuery):
     query: str = Field(min_length=1, max_length=300)
+    restored_query: str | None = Field(default=None, min_length=1, max_length=300)
     topic: str | None = Field(default=None, pattern=r"^[a-z_]{2,32}$")
     as_of: date | None = None  # Vietnam-local date; default is the context's today
 

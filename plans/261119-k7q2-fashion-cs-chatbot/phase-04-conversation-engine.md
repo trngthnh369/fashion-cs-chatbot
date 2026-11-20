@@ -1,6 +1,6 @@
 ---
 phase_id: phase-04-conversation-engine
-status: pending
+status: in_progress
 effort: large
 ---
 
@@ -100,3 +100,51 @@ The numbers, dates and clause numbers above are illustrative synthetic values, n
 
 - Product price filters compare the price the customer pays; when `get_price` returns a `final_price` below the `list_price`, the reply shows both (coordinator decision).
 - Accent restoration is this phase's job: the unaccented retrieval gate may be redefined end to end after this step (proposal in phase-03-rag.md); the live encoder and `generation.require_tuned()` are checked at startup.
+
+## Slice 1: understanding, controller, price rule (2026-11-21, offline)
+
+Coordinator decision of 2026-11-21: Phase 4 starts while the reranker bake-off waits for disk space, offline only, on the scripted `FakeLLM`; no paid API call, no download, no delete.
+
+### Built
+
+- `engine/understanding.py`: the `understand` node; one structured call (`UnderstandingOutput`, prompt `llm/prompts/understand.md`, customer text and history in escaped `<customer_message>` / `<history>` blocks after the cached prefix) validated by code into `Understanding`.
+  Entities in a bad shape or range are dropped and named in `dropped`, never clamped; intents are range-checked, de-duplicated and capped at four; the query mode comes from `query_mode` on the typed text, never from the model; accented text is answered in Vietnamese whatever the model says.
+  A model error gives a `fallback` understanding with no intents and no restoration.
+- Accent restoration as a typed output: `knowledge/restore.py` keeps a proposed word only when, in NFC, it has the typed word's length, every changed character is a Vietnamese letter, and removing the accents gives the typed word back exactly (case and punctuation included); any other word falls back to the typed one (abbreviations such as "ko" stay as typed), a different word count is rejected whole, and it applies only in `unaccented` mode.
+  `SearchInput` and `PolicyQuery` gained `restored_query`, validated as a pure restoration of `query` on the schema itself, so no caller (a model tool loop included) can steer retrieval with a rewrite; the indexed adapters pass it to the retriever as `normalized_query` (embedded), lexical search keeps the typed words.
+  An accepted restoration folds to the typed tokens, so the retriever's raw-vs-restored negation check cannot flip on it (unit-tested); sizes can differ on purpose, since the size keyword "cỡ" is accent-sensitive.
+- Entities that steer a tool or reach a reply (size, color, product codes, order id, phone tail, negations) must occur in the customer's own words (this message or their earlier turns), so a hallucinated or injected "size XL" cannot pick the priced SKU; free-text entities have length and count bounds.
+- The prompt carries customer text only escaped and bounded (1,000 characters for the message, 500 per history turn), each history turn in its own `<turn role>` element written by code.
+- `engine/register.py` (default `mình / bạn`, sticky `em / anh`, `em / chị`; the pair table still needs the owner), `engine/routing.py` (no confident intent or a model failure asks to rephrase, small talk next to a request is dropped, at most two flows, the rest become one `more_topics` ask), `engine/flows.py` (`product_info`: search, product, variant choice with `which_size` / `which_color` asks and refused colors excluded, price claim; `policy_faq`: clause claim; a price no claim can state truthfully makes the flow `unavailable`; a `ToolGateway` with `RegistryTools` over the registered tools), `engine/render.py` (code-rendered price, policy and ask segments in both languages and every register), `engine/controller.py` (understand, route, flows, render; statuses `replied`, `partial` (with `pending` flows not built yet and `failed` flows whose tools failed), `not_built`, `unavailable`).
+- Price rule: when `get_price` returns a `final_price` below `list_price` the reply shows both ("đang có giá 791.000đ, giá gốc 989.000đ (promotion label)"); a member-tier discount counts the same, since the claim renders what `get_price` returned for this caller.
+
+### Tests
+
+`tests/unit/test_restore.py` and `tests/unit/test_engine.py` (keyless): restoration rules, port validation, both indexed adapters handing the restoration to the retriever, entity and intent validation, the prompt's escaping and stable prefix, the SDK schema transform, routing, rendering, register.
+The required fake-LLM test `test_an_unaccented_question_reaches_retrieval_restored` proves the unaccented path goes through restoration before retrieval: the search port receives the typed words as `query`, the accepted restoration as `restored_query`, and exactly one model call (understanding) has happened when it is called; the policy path, accented, English, a word-changing restoration and a model error are covered next to it.
+`tests/integration/test_engine_flow.py`: the controller over the real tools on the seeded world shows OT007's sale and list price.
+
+### Phase review (2026-11-21)
+
+One review at the end of the slice: code-reviewer, python-reviewer and security-reviewer in parallel; no CRITICAL finding.
+Fixed: padded or re-cased restorations accepted by the fold check (now the strict NFC rule above, on the port too), the crash paths (a tool input that failed validation, an impossible price), model entities not grounded in the customer's text, the variant cap asking for a size already given or never saying a color is missing, unused negations, substring color matching, reply language taken from the model where code knows it, unbounded and partly escaped prompt text with forgeable history roles, a failed or unbuilt flow vanishing behind `replied`, empty choice asks, run-on authored texts, and the untested branches (clipping, clarify/abstain, color and size asks, price failures, policy non-answers).
+Not fixed, recorded (three review items):
+- `injection_suspected` (security MEDIUM) is carried but acted on only by the Phase 5 guards; the model output can pick intents, grounded entities and a restoration, never customer-facing text.
+- More than six matching variants with no size given still asks for a size (code-review HIGH, partly fixed: the size-already-given and missing-color cases are fixed), even when every price is identical; pricing every variant first was not done, a size question being natural there. A test pins this behaviour.
+- Prices are fetched one variant at a time (at most six, python-review MEDIUM) until the session's concurrency is checked.
+
+Also noted: "Dạ" before a capitalised product name is kept for the owner's render review; a message over 1,000 characters is cut in the prompt, so the model's restoration no longer pairs with the full text and is dropped (safe, no restoration); the SDK schema transform is tested, live API acceptance of `UnderstandingOutput` is the first check once keys exist.
+
+### Deviations (logged, conservative choice)
+
+- No LangGraph yet: it is not in `uv.lock`. An offline install from the local uv cache resolves (`uv pip install --offline --dry-run langgraph==1.2.23 langgraph-checkpoint-postgres==3.2.1`, 2026-11-21, nothing installed), but adding a dependency is its own reviewed step and both disks are nearly full, so it is the next slice.
+  The nodes are plain async functions over typed values sequenced by `Controller`, so a graph runtime and the Postgres checkpointer can wrap them unchanged; the first step below stays open.
+- `Understanding.normalized_query` of the state contract is `accent_restored` (model proposal) and `restored` (code-accepted), restricted to diacritics only; the rewrite the plan allowed is ruled out by the "no lossy guessing" decision.
+- English replies cite Vietnamese clause texts as they are until English renderings exist.
+- Not in this slice: `load_state` and persistence, `resolve_policy_context`, every other flow, the phrase bank and `chat` segments, the screen, `write_reply`, `post_check`, `render_and_send`, the image path, the real handoff for `not_built` and `unavailable` turns.
+
+### Open criteria (Phase 4 is NOT done until both hold)
+
+- [ ] **End-to-end unaccented gate**: unaccented (and teencode) retrieval measured after the understanding step meets the same thresholds (recall@5 ≥ 0.90, MRR ≥ 0.75, gap ≤ 5 points), once the owner provides API keys; the gate re-spec stays a proposal in `phase-03-rag.md` until the reranker bake-off result exists.
+- [ ] Every step and success criterion above.
+
