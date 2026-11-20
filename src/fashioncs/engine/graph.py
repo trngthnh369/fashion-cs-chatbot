@@ -26,8 +26,8 @@ from langgraph.graph.state import CompiledStateGraph
 from langsmith.run_helpers import tracing_context
 
 from fashioncs.engine.controller import Controller, TurnInput, TurnOutcome, assemble
-from fashioncs.engine.flows import FlowResult
-from fashioncs.engine.register import DEFAULT, Register
+from fashioncs.engine.gateway import FlowResult
+from fashioncs.engine.memory import EMPTY, Memory
 from fashioncs.engine.routing import RouteDecision, route
 from fashioncs.engine.understanding import Understanding
 
@@ -45,7 +45,7 @@ class TurnState(TypedDict, total=False):
     """What the nodes read and write; the caller gives the two required keys."""
 
     turn: Required[TurnInput]
-    register: Required[Register]
+    memory: Required[Memory]
     understanding: Understanding
     decision: RouteDecision
     results: tuple[FlowResult | None, ...]
@@ -71,16 +71,18 @@ def _build_graph(controller: Controller) -> _Compiled:
         return {"understanding": await controller.understand_step(state["turn"])}
 
     def route_node(state: TurnState) -> TurnUpdate:
-        return {"decision": route(state["understanding"])}
+        return {"decision": route(state["understanding"], state["memory"].pending)}
 
     async def flows_node(state: TurnState) -> TurnUpdate:
-        results = await controller.flows_step(state["understanding"], state["decision"])
+        results = await controller.flows_step(
+            state["understanding"], state["decision"], state["memory"]
+        )
         return {"results": results}
 
     def assemble_node(state: TurnState) -> TurnUpdate:
         outcome = assemble(
             state["understanding"],
-            state["register"],
+            state["memory"],
             state["decision"],
             state["results"],
         )
@@ -106,13 +108,11 @@ class TurnGraph:
         self.controller = controller
         self._graph = _build_graph(controller)
 
-    async def handle(
-        self, turn: TurnInput, register: Register = DEFAULT
-    ) -> TurnOutcome:
+    async def handle(self, turn: TurnInput, memory: Memory = EMPTY) -> TurnOutcome:
         if tracing_v2_callback_var.get() is not None:
             raise TracerInstalled("refusing to run a turn under a LangSmith tracer")
         with tracing_context(enabled=False):
-            final = await self._graph.ainvoke({"turn": turn, "register": register})
+            final = await self._graph.ainvoke({"turn": turn, "memory": memory})
         outcome = final.get("outcome")
         if not isinstance(outcome, TurnOutcome):
             raise RuntimeError("the turn graph ended without an outcome")

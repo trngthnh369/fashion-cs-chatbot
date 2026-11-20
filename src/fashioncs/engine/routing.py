@@ -6,7 +6,10 @@ Rules:
   rephrase rather than guess a flow;
 - small talk next to a real request is dropped (the request is the answer);
 - at most ``MAX_FLOWS`` flows per reply, best first; the rest become one
-  ``MORE_TOPICS`` ask so nothing the customer asked is silently ignored.
+  ``MORE_TOPICS`` ask so nothing the customer asked is silently ignored;
+- a message with no confident request that answers the question a flow just
+  asked (a size, a color, an order id, a phone tail, a measurement) goes back to
+  that flow: the model need not re-read the intent of a one-word reply.
 """
 
 from __future__ import annotations
@@ -14,6 +17,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from enum import StrEnum
 
+from fashioncs.engine.memory import Pending
 from fashioncs.engine.render import Ask, AskKind
 from fashioncs.engine.understanding import Intent, Understanding
 
@@ -48,6 +52,24 @@ FLOW_OF: dict[Intent, Flow] = {
 _CHATTER = frozenset({Intent.SMALLTALK, Intent.OTHER})
 
 
+def _answers(ask: str, u: Understanding) -> bool:
+    """Whether this message answers a pending question of kind ``ask``."""
+    e = u.entities
+    checks = {
+        AskKind.WHICH_SIZE: e.size is not None,
+        AskKind.WHICH_COLOR: e.color is not None,
+        AskKind.WHICH_PRODUCT: u.names_product,
+        AskKind.DESCRIBE_PRODUCT: u.names_product,
+        AskKind.ORDER_ID: e.order_id is not None,
+        AskKind.PHONE_LAST4: e.phone_last4 is not None,
+        AskKind.ORDER_NOT_VERIFIED: e.order_id is not None or e.phone_last4 is not None,
+        AskKind.BODY_MEASURES: any(
+            v is not None for v in (e.height_cm, e.weight_kg, e.usual_size, e.size)
+        ),
+    }
+    return checks.get(AskKind(ask), False)
+
+
 @dataclass(frozen=True, slots=True)
 class RouteDecision:
     flows: tuple[Flow, ...]
@@ -55,10 +77,14 @@ class RouteDecision:
     reason: str
 
 
-def route(u: Understanding) -> RouteDecision:
+def route(u: Understanding, pending: Pending | None = None) -> RouteDecision:
     if u.source == "fallback":
         return RouteDecision((), (Ask(AskKind.REPHRASE),), "understanding_failed")
     confident = [i.name for i in u.intents if i.confidence >= MIN_CONFIDENCE]
+    requests_now = [i for i in confident if i not in _CHATTER]
+    if not requests_now and pending is not None and _answers(pending.ask, u):
+        answered = tuple(Flow(f) for f in pending.flows)[:MAX_FLOWS]
+        return RouteDecision(answered, (), "answers_pending")
     if not confident:
         return RouteDecision((), (Ask(AskKind.REPHRASE),), "low_confidence")
     requests = [i for i in confident if i not in _CHATTER] or confident[:1]

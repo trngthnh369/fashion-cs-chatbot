@@ -193,7 +193,7 @@ The full suite (601 tests) passed on the re-locked environment, the tracing test
 
 ### Built
 
-- `engine/graph.py`: a private `_build_graph` compiles a `StateGraph` over `TurnState` (`turn` and `register` required) with four nodes, `understand` -> `route` -> `flows` -> `assemble`, each wrapping one existing step unchanged and returning only its own key; `TurnGraph.handle` has `Controller.handle`'s contract and is the only way to run the graph.
+- `engine/graph.py`: a private `_build_graph` compiles a `StateGraph` over `TurnState` (`turn` and `register` required; `memory` replaces `register` in slice 3) with four nodes, `understand` -> `route` -> `flows` -> `assemble`, each wrapping one existing step unchanged and returning only its own key; `TurnGraph.handle` has `Controller.handle`'s contract and is the only way to run the graph.
 - Tracing guard: every run is inside `tracing_context(enabled=False)`, and a run refuses to start (`TracerInstalled`) under a tracer the caller installed with `tracing_v2_enabled`, since that one is checked before the switch (`langchain_core/tracers/context.py` `_tracing_v2_is_enabled`).
 - `engine/controller.py`: `handle` now calls the same named steps (`understand_step`, `route`, `flows_step`, the pure `assemble`), so the plain run and the graph share every line of logic.
 - No checkpointer yet: `langgraph-checkpoint-postgres` (psycopg 3, `SelectorEventLoop` on Windows, `library-notes.md`) comes with `load_state` and persistence.
@@ -214,3 +214,67 @@ Recorded, not changed:
 - A stray `LANGCHAIN_TRACING=true` (the removed v1 tracer) makes `langchain_core` raise on every run; that is its behaviour with or without the guard.
 - The security reviewer could not read `.venv` (blocked by a local ignore rule); the licence table was taken from the installed package metadata (`importlib.metadata`) in this session, and the tracing precedence was read in the installed sources by the python reviewer.
 
+## Slice 3: read-only flows and turn memory (2026-11-21, offline)
+
+Coordinator decision of 2026-11-21: continue with the remaining flows that need no paid API, no download and no delete.
+
+### Built
+
+- `stock_check`: the variant's stock by status only (in stock, low, out) online and per store; a quantity never reaches a claim; without a size it asks for one.
+- `size_advice`: `recommend_size` with the customer's height, weight, usual size and fit preference; the recommended size with its chart values (`size_with_chart`), its alternatives, and the customer's measures echoed back; too few measures ask for the missing ones (`ask_slot`).
+- `order_status`: asks for an order id when there is none; branches only on what `get_order_status` exposes (verification required asks for the phone tail; a failed verification, whether the order is unknown or the tail wrong, gets one "not verified" reply; a rate limit, a suspended check or an outage is left to staff as `unavailable`); status, ETA (while the order is moving) and carrier with tracking code (while shipped) are rendered from labels for every status and event in the world.
+- `smalltalk_offtopic`: a greeting gets the phrase-bank greeting, anything off topic the scope line (`engine/service_claims.py` holds the phrase bank).
+- Shared product resolution (`product_info`, `stock_check`, `size_advice`): a message that names a product is searched; one that names none is about the product in focus.
+- Turn memory (`engine/memory.py`): a turn takes `Memory` (register, product in focus, pending question, remembered slots) and returns the next one, the way persisted state will; a reply with no confident request that answers the pending question ("M", "1234") goes back to every flow that asked it (see the slice review).
+- `TurnCache`: the flows of one turn share each identical read (price and stock together read the product once); `get_order_status` is never cached, each call is a verification attempt. Equal asks from two flows are asked once.
+- Grounding extended: height and weight count only when the customer wrote the number (cm, kg or "1m65"); the fit preference is mapped to the size tool's enum by code from the customer's words; a new `usual_size` entity; the phone tail is taken from the current message only, so a tail from an earlier turn is never re-sent and never spends the order's failure budget.
+
+### Not built in this slice, with the dependency each one waits for
+
+- `order_capture`: `create_draft_order` needs `confirmed_by_customer` and the commit point (Phase 6: inbound high-water mark and `DraftOrder` version checked with the write), so the draft must live in persisted state across turns (`load_state` / `persist`, the Postgres checkpointer).
+- `return_exchange`: `create_return_request` is a write, owner-only, with conditions (used, tags) the customer must confirm over several turns; same persisted-state and commit-point dependency, plus `resolve_policy_context` for the order's revision.
+- `complaint`: `handoff_to_staff` is a write that needs a `transcript_ref` (a persisted transcript) and the Phase 5 takeover and budget rules.
+- `general_fallback`: a scoped model tool loop needs tool use on the `LLMClient` port (today `structured` and `text` only), a port extension to design and review first.
+
+### Tests
+
+`tests/unit/test_engine_flows.py` (keyless): each new flow's answers and asks, measures the customer never wrote not sent, the fit mapping, every verification branch, a label for every order status and event in the dataset, a one-word reply answering the pending size question from the focus (one search over two turns), a new product named next to a focus searched again, the phone tail from the current message only, price and stock in one message reading the product once with one ask.
+`tests/unit/test_engine_graph.py`: four more graph-equals-plain cases (a pending answer, size advice, order status, a greeting).
+`tests/integration/test_engine_flow.py`: stock matches `check_stock` on the seeded world, size advice on the seeded world, the owner sees an order while a stranger is asked for the phone tail.
+Shared test doubles moved to `tests/engine_support.py`.
+
+
+### Slice review (2026-11-21)
+
+Lead item for the commit: the cooldown deviation of slice 2 (13 pre-existing packages capped per package at their locked upload time instead of the plain 2026-11-14 cutoff) is already committed in `cb75262`; this slice changes no dependency.
+Code reviewer and security reviewer in parallel; no CRITICAL. The code reviewer's sixth MEDIUM (phone tail by substring) is the security HIGH below, so five MEDIUM fixes are listed.
+Fixed:
+- HIGH (security): the phone tail and the order id were grounded by substring, so "2345" inside "LS-12345" or inside a longer number counted as typed. Now a tail is a standalone run of four digits or the end of a full mobile number, and an order id must be one the normalizer reads exactly in the customer's text.
+- HIGH: a low-confidence size was stated as a fit. `SizeClaim` now carries the tool's confidence and reason: a low-confidence size is rendered as the nearest size with a "check before you choose" line, a one-size style says so, and only a confident size is "là vừa".
+- MEDIUM: the pending question named one flow, so "M" after price and stock both asked the size answered only one of them. `Pending.flows` now lists every flow that asked, and the answer goes back to all of them (capped at `MAX_FLOWS`).
+- MEDIUM: a product in focus survived a message that named a product search could not resolve. A naming message that ends in "describe it" or "which one" now clears the focus.
+- MEDIUM: whether a message names a product depended on the model filling `style_refs`. Code now decides (`_names_product`): a typed code names one, a deictic ("áo này", "it") points at the focus, a garment noun or a grounded description names one; every word list is matched on accented words (or the accepted restoration), never folded ones, since folded "do" is also "đỏ", "vay" also "vậy", "tui" also "tui" (I) and "quan" also "quận"; a deictic wins only when it sits right next to a bare garment noun, so "áo khoác bomber đó" still names the bomber. The pending-answer check uses the same signal. (This rule was tightened after the review, on an advisor pass; it was not re-reviewed.)
+- MEDIUM: stock size options came from every variant, refused colors included. They now come from the color- and negation-filtered pool, and two asks of one kind merge into one with the options both flows can serve.
+- MEDIUM: values given one turn earlier were lost (an order id before the tail, a height before the weight). `Memory.slots` carries order id, height, weight, usual size and fit as validated, grounded values; the flows see them where the message says nothing, the outcome's `understanding` stays what the message said, and the phone tail is never kept.
+- LOW (cheap): with all three body fields missing the ask says at least two are needed; a test holds the rendered body fields equal to the size tool's signals.
+
+Recorded, not changed:
+- Security M1: tail guessing spread across many orders stays inside each order's budget; a global or per-page budget belongs in the tool layer with persistence (Phase 5/6).
+- Security M2: anyone with an order id can use up its verification budget and suspend checks; an accepted owner decision, kept.
+- Security L1: the tracking code is shown after tail-only verification; acceptable for a synthetic world, revisit before real data.
+- Security L3/L4: history and checkpointer redaction, idempotent writes, and retention for lookup-attempt rows come with persistence.
+- LOW: English template tests beyond the shared ones, and `stock_check` on a single-size product with many colors (asks the color through the cap, untested); label suggestions recorded, not applied.
+
+Tests after the fixes: `tests/unit/test_engine_flows.py` adds the hedged and one-size renders, a reply answering both asking flows, the focus cleared by an unresolved product, a deictic using the focus while the model lists it, code-decided naming (fourteen cases: "áo đỏ", "vậy", "tui", "quận", a name beside a deictic), the focus kept or searched past on those messages, stock sizes of the wanted color only, merged asks, an order id from the previous turn verified with a tail, body measures over two turns, and the two-of-three ask.
+Not re-reviewed: the review fixes themselves, including the slot carry that changes the order-verification path (the order id may now come from the previous turn; the tail still only from the current message).
+Full suite 663 passed at that point; ruff, ruff format, mypy --strict, alembic check and `fashioncs validate` clean.
+
+### Targeted security review of the order carry-over (coordinator decision, 2026-11-21)
+
+Scope: only the post-review fixes that touch order verification (slots carried across turns, pending answers routed to every asking flow, the order flow); authz changes always get a security read.
+No CRITICAL or HIGH; the carry gives an attacker nothing a single message did not already give (the tail still only from the current message, every attempt counted per order and per requester, `get_order_status` never cached, one call per turn).
+Fixed:
+- MEDIUM: the model could pick an order id from an earlier turn while the current message names another, so a tail typed for one order was tried against the other. Code now takes the current message's id when it names exactly one, requires the model's choice to be among them when it names several, and never falls back to the remembered id on a message that names an order.
+- MEDIUM: a stray run of four digits (a price, a year) became a tail and was tried against the remembered order, spending its budget. Four digits now count as a tail only when the message says it is a phone number ("4 số cuối", "sđt", "đuôi số"), gives a full mobile, names the order, or is little more than the digits.
+- LOW: the order id is forgotten once the order was answered; a lone id or tail re-triggering a counted attempt is covered by the tail rule above.
+Tests: the current id winning over a historical one, no fallback when the message names orders, six tail cases (bare, with filler, cued, with the order id, a price, a year), a stray number on a pending tail ask not sent, the id forgotten after an answer. Full suite 673 passed; ruff, ruff format, mypy --strict, alembic check and `fashioncs validate` clean.

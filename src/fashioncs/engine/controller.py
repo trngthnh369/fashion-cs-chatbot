@@ -7,10 +7,16 @@ are async methods, ``route`` and ``assemble`` pure functions); ``handle`` runs t
 in order, and ``engine.graph`` runs the same steps as LangGraph nodes, with a test
 holding both runs equal.
 
+A turn takes the previous ``Memory`` (register, product in focus, pending question,
+slots) and returns the next one in its outcome. The flows see this message's
+entities with the remembered slots filled in where the message says nothing, so
+an order id or a height given one turn earlier still counts; ``understanding`` in
+the outcome stays what this message said.
+
 ``status`` of a turn:
 
 - ``replied``: ``reply`` answers everything that was routed;
-- ``partial``: ``reply`` answers part of it; ``pending`` lists routed flows not
+- ``partial``: ``reply`` answers part of it; ``unbuilt`` lists routed flows not
   built yet and ``failed`` the ones whose tools failed, so the caller can add an
   apology or a handoff instead of letting a request vanish;
 - ``not_built``: nothing to say because every routed flow is unbuilt;
@@ -22,14 +28,26 @@ controller never invents a reply for them.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Literal
 
-from fashioncs.engine.flows import BUILT, FlowResult, ToolGateway
-from fashioncs.engine.register import DEFAULT, Register
-from fashioncs.engine.render import Segment, render
+from fashioncs.engine.flows import BUILT
+from fashioncs.engine.gateway import FlowResult, ToolGateway, TurnCache
+from fashioncs.engine.memory import (
+    EMPTY,
+    SLOT_FIELDS,
+    Memory,
+    Pending,
+    Slots,
+)
+from fashioncs.engine.register import Register
+from fashioncs.engine.render import Ask, Segment, render
 from fashioncs.engine.routing import Flow, RouteDecision, route
-from fashioncs.engine.understanding import Understanding, understand
+from fashioncs.engine.understanding import (
+    Understanding,
+    order_ids_in,
+    understand,
+)
 from fashioncs.knowledge.normalize import Teencode
 from fashioncs.llm.port import LLMClient, Message
 
@@ -48,12 +66,16 @@ class TurnOutcome:
     understanding: Understanding
     decision: RouteDecision
     results: tuple[FlowResult, ...]
-    register: Register
+    memory: Memory
     segments: tuple[Segment, ...]
     reply: str | None
     status: TurnStatus
-    pending: tuple[Flow, ...]
+    unbuilt: tuple[Flow, ...]
     failed: tuple[Flow, ...]
+
+    @property
+    def register(self) -> Register:
+        return self.memory.register
 
 
 @dataclass(frozen=True, slots=True)
@@ -62,14 +84,12 @@ class Controller:
     tools: ToolGateway
     teencode: Teencode
 
-    async def handle(
-        self, turn: TurnInput, register: Register = DEFAULT
-    ) -> TurnOutcome:
+    async def handle(self, turn: TurnInput, memory: Memory = EMPTY) -> TurnOutcome:
         """The plain run: the same steps, in the same order, as ``engine.graph``."""
         u = await self.understand_step(turn)
-        decision = route(u)
-        results = await self.flows_step(u, decision)
-        return assemble(u, register, decision, results)
+        decision = route(u, memory.pending)
+        results = await self.flows_step(u, decision, memory)
+        return assemble(u, memory, decision, results)
 
     async def understand_step(self, turn: TurnInput) -> Understanding:
         text = turn.text.strip()
@@ -84,44 +104,132 @@ class Controller:
         )
 
     async def flows_step(
-        self, u: Understanding, decision: RouteDecision
+        self, u: Understanding, decision: RouteDecision, memory: Memory
     ) -> tuple[FlowResult | None, ...]:
-        """One result per routed flow, in order; ``None`` for a flow not built."""
-        return tuple([await self._run(flow, u) for flow in decision.flows])
+        """One result per routed flow, in order; ``None`` for a flow not built.
 
-    async def _run(self, flow: Flow, u: Understanding) -> FlowResult | None:
-        node = BUILT.get(flow)
-        return await node(u, self.tools) if node is not None else None
+        The flows share one ``TurnCache``, so price and stock in one message read
+        the product once, and see the entities with the remembered slots.
+        """
+        tools = TurnCache(self.tools)
+        seen = with_slots(u, memory.slots)
+        results = []
+        for flow in decision.flows:
+            node = BUILT.get(flow)
+            result = await node(seen, tools, memory.focus) if node else None
+            results.append(result)
+        return tuple(results)
+
+
+def _slots(u: Understanding, slots: Slots) -> Slots:
+    """This message's values, the remembered ones where it gives none.
+
+    A message that names an order id never falls back to the remembered one, even
+    when its own id was dropped: a tail typed for that order must not be tried
+    against another.
+    """
+    e = u.entities
+    merged = {
+        name: v if (v := getattr(e, name)) is not None else getattr(slots, name)
+        for name in SLOT_FIELDS
+    }
+    if order_ids_in(u.text):
+        merged["order_id"] = e.order_id
+    return Slots(**merged)
+
+
+def with_slots(u: Understanding, slots: Slots) -> Understanding:
+    """``u`` with the remembered slots filled in; the phone tail is never one."""
+    merged = _slots(u, slots)
+    fields = {name: getattr(merged, name) for name in SLOT_FIELDS}
+    return replace(u, entities=replace(u.entities, **fields))
+
+
+def _merged(first: Ask, others: list[Ask]) -> Ask:
+    """One ask of a kind; its options are the ones every asking flow can serve."""
+    if not first.options:
+        return first
+    common = tuple(o for o in first.options if all(o in a.options for a in others))
+    return replace(first, options=common or first.options)
+
+
+def _unique(segments: list[Segment]) -> tuple[Segment, ...]:
+    """Two flows asking one kind (price and stock both asking the size) ask once."""
+    asks: dict[str, list[Ask]] = {}
+    for segment in segments:
+        if isinstance(segment, Ask):
+            asks.setdefault(segment.kind.value, []).append(segment)
+    kept: list[Segment] = []
+    done: set[str] = set()
+    for segment in segments:
+        if not isinstance(segment, Ask):
+            kept.append(segment)
+        elif segment.kind.value not in done:
+            done.add(segment.kind.value)
+            kept.append(_merged(segment, asks[segment.kind.value][1:]))
+    return tuple(kept)
+
+
+def _next_memory(
+    memory: Memory, u: Understanding, built: tuple[FlowResult, ...]
+) -> Memory:
+    focus = memory.focus
+    for r in built:
+        if r.focus is not None:
+            focus = r.focus
+        elif r.drop_focus:
+            focus = None
+    kind = next(
+        (s.kind.value for r in built for s in r.segments if isinstance(s, Ask)), None
+    )
+    asked = None
+    if kind is not None:
+        flows = tuple(
+            r.flow.value
+            for r in built
+            if any(isinstance(s, Ask) and s.kind.value == kind for s in r.segments)
+        )
+        asked = Pending(flows=flows, ask=kind)
+    slots = _slots(u, memory.slots)
+    if any(r.flow is Flow.ORDER_STATUS and r.status == "answered" for r in built):
+        # Verified and answered: the id is not kept for a later, unrelated turn.
+        slots = replace(slots, order_id=None)
+    return Memory(
+        register=memory.register.follow(u.address_form),
+        focus=focus,
+        pending=asked,
+        slots=slots,
+    )
 
 
 def assemble(
     u: Understanding,
-    register: Register,
+    memory: Memory,
     decision: RouteDecision,
     results: tuple[FlowResult | None, ...],
 ) -> TurnOutcome:
     """The turn's outcome from its steps; pure, so both runs share it."""
-    reg = register.follow(u.address_form)
     built = tuple(r for r in results if r is not None)
-    segments = (*(s for r in built for s in r.segments), *decision.asks)
-    pending = tuple(
+    segments = _unique([*(s for r in built for s in r.segments), *decision.asks])
+    unbuilt = tuple(
         f for f, r in zip(decision.flows, results, strict=True) if r is None
     )
     failed = tuple(r.flow for r in built if r.status == "unavailable")
     status: TurnStatus = "replied"
     if not segments:
         status = "unavailable" if failed else "not_built"
-    elif pending or failed:
+    elif unbuilt or failed:
         status = "partial"
-    reply = render(segments, reg, u.language) if segments else None
+    after = _next_memory(memory, u, built)
+    reply = render(segments, after.register, u.language) if segments else None
     return TurnOutcome(
         understanding=u,
         decision=decision,
         results=built,
-        register=reg,
+        memory=after,
         segments=segments,
         reply=reply,
         status=status,
-        pending=pending,
+        unbuilt=unbuilt,
         failed=failed,
     )

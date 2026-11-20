@@ -25,6 +25,8 @@ asks the customer to rephrase instead of guessing a flow.
 
 from __future__ import annotations
 
+import re
+import unicodedata
 from dataclasses import dataclass
 from enum import StrEnum
 from functools import cache
@@ -34,7 +36,13 @@ from typing import Literal, cast, get_args
 import structlog
 from pydantic import BaseModel, ConfigDict, TypeAdapter, ValidationError
 
-from fashioncs.knowledge.normalize import Teencode, extract_constraints, tokens
+from fashioncs.domain.sizing import FitPref
+from fashioncs.knowledge.normalize import (
+    Teencode,
+    extract_constraints,
+    fold,
+    tokens,
+)
 from fashioncs.knowledge.restore import restore_accents
 from fashioncs.llm.port import LLMClient, LLMError, LLMRequest, Message, Tier
 from fashioncs.retrieval.search import query_mode
@@ -95,6 +103,7 @@ class EntitiesOutput(_ModelOutput):
     product_codes: list[str] = []
     style_refs: list[str] = []
     size: str | None = None
+    usual_size: str | None = None
     color: str | None = None
     height_cm: int | None = None
     weight_kg: int | None = None
@@ -134,10 +143,11 @@ class Entities:
     product_codes: tuple[str, ...] = ()
     style_refs: tuple[str, ...] = ()
     size: str | None = None
+    usual_size: str | None = None
     color: str | None = None
     height_cm: int | None = None
     weight_kg: int | None = None
-    fit_pref: str | None = None
+    fit_pref: FitPref | None = None
     name: str | None = None
     phone: str | None = None
     address: str | None = None
@@ -169,6 +179,9 @@ class Understanding:
     source: Literal["model", "fallback"]
     dropped: tuple[str, ...] = ()
     error: str | None = None
+    # The message itself names a product (a description or a code), as opposed
+    # to referring to the one already in focus.
+    names_product: bool = False
 
 
 @cache
@@ -275,8 +288,84 @@ def _grounded_code(value: str | None, sources: tuple[str, ...]) -> str | None:
     return value if found else None
 
 
+# A tail is a standalone run of four digits, or the end of a full mobile number;
+# never four digits inside an order id, a price or a longer number.
+_TAIL = re.compile(r"(?<![0-9])([0-9]{4})(?![0-9])")
+_MOBILE = re.compile(r"(?<![0-9])(0[0-9]{9})(?![0-9])")
+
+
+def _tails(text: str) -> set[str]:
+    found = {m.group(1) for m in _TAIL.finditer(text)}
+    return found | {m.group(1)[-4:] for m in _MOBILE.finditer(text)}
+
+
+# Folded words that say the digits are a phone number ("4 số cuối", "sđt").
+TAIL_CUES = ("so cuoi", "duoi so", "sdt", "so dien thoai", "dien thoai", "phone")
+# Folded words a bare tail may come with ("1234 nha shop", "dạ 1234 ạ").
+TAIL_FILLER = frozenset(
+    {"a", "da", "nha", "nhe", "ne", "shop", "oi", "em", "e", "la", "day", "vang",
+     "ok", "of", "is", "it", "my", "the", "last", "digits", "4", "so", "cuoi"}
+)  # fmt: skip
+
+
+def order_ids_in(text: str) -> frozenset[str]:
+    """Order ids the normalizer reads in ``text``, exactly."""
+    return frozenset(extract_constraints(text, frozenset()).order_ids)
+
+
+def _tail_meant(current: str) -> bool:
+    """Whether four digits in this message are meant as the phone tail.
+
+    A stray run of four digits ("size M, 1500", a year) is not: the message must
+    say it is a phone number, give a full mobile, name the order, or be little
+    more than the digits themselves.
+    """
+    folded = f" {fold(current)} "
+    if any(f" {cue} " in folded for cue in TAIL_CUES) or _MOBILE.search(current):
+        return True
+    if order_ids_in(current):
+        return True
+    rest = [w for w in folded.split() if not (len(w) == 4 and w.isdigit())]
+    return all(w in TAIL_FILLER for w in rest)
+
+
+def _grounded_tail(value: str | None, current: str) -> str | None:
+    """The phone tail, only as the customer typed it in the current message."""
+    if value is None or value not in _tails(current):
+        return None
+    return value if _tail_meant(current) else None
+
+
+def _grounded_order(
+    value: str | None, sources: tuple[str, ...], current: str
+) -> str | None:
+    """An order id the customer typed exactly; this message's own id wins.
+
+    When the current message names exactly one order, that is the order, whatever
+    the model proposed (it may have picked one from an earlier turn); when it names
+    several, the model's choice must be one of them.
+    """
+    now = order_ids_in(current)
+    if len(now) == 1:
+        return next(iter(now))
+    if now:
+        return value if value in now else None
+    if value is None:
+        return None
+    typed = {o for s in sources for o in order_ids_in(s)}
+    return value if value in typed else None
+
+
+def _grounded_phone(value: str | None, sources: tuple[str, ...]) -> str | None:
+    if value is None:
+        return None
+    typed = {m.group(1) for s in sources for m in _MOBILE.finditer(s)}
+    return value if value in typed else None
+
+
 _SCALARS = (
     "size",
+    "usual_size",
     "color",
     "height_cm",
     "weight_kg",
@@ -291,8 +380,127 @@ _SCALARS = (
 _LISTS = ("product_codes", "style_refs", "negations", "dates")
 
 
+# "1m65", "1m6", "1.65m", "1,65 m": a height written in metres.
+_METRES = re.compile(r"(?<![0-9])([12])\s?(?:m|[.,])\s?([0-9]{1,2})(?![0-9])")
+_INTEGER = re.compile(r"(?<![0-9])([0-9]{2,3})(?![0-9])")
+
+
+def _numbers(text: str) -> set[int]:
+    """Whole numbers the customer wrote, heights in metres converted to cm."""
+    lowered = text.lower()
+    found = set()
+    for m in _METRES.finditer(lowered):
+        found.add(int(m.group(1)) * 100 + int(m.group(2).ljust(2, "0")))
+    # The "65" of "1m65" is part of a height, not a separate number.
+    rest = _METRES.sub(" ", lowered)
+    return found | {int(m.group(1)) for m in _INTEGER.finditer(rest)}
+
+
+def _grounded_number(value: int | None, sources: tuple[str, ...]) -> int | None:
+    """A number counts only if the customer wrote it (in cm, kg or metres)."""
+    if value is None:
+        return None
+    return value if any(value in _numbers(s) for s in sources) else None
+
+
+# Folded words that name a fit preference; the size tool takes the enum only.
+FIT_WORDS: dict[FitPref, frozenset[str]] = {
+    FitPref.SNUG: frozenset({"om", "bo", "sat", "slim", "tight", "fitted", "snug"}),
+    FitPref.LOOSE: frozenset(
+        {"rong", "thoai", "oversize", "oversized", "loose", "baggy", "relaxed"}
+    ),
+    FitPref.REGULAR: frozenset({"vua", "regular", "standard"}),
+}
+
+
+def _fit(value: str | None, sources: tuple[str, ...]) -> FitPref | None:
+    """The fit preference the customer's own words name, decided by code."""
+    grounded = _grounded(_free(value), sources)
+    if grounded is None:
+        return None
+    words = set(tokens(grounded))
+    named = [fit for fit, keys in FIT_WORDS.items() if words & keys]
+    return named[0] if len(named) == 1 else None
+
+
+# Every word list below is matched on accented words (of the text, or of the
+# accepted restoration), never on folded ones: folded "do" is also "đỏ" (red),
+# "vay" also "vậy", "tui" also "tui" (I), "quan" also "quận" (district).
+# Words that point at the product already in focus ("áo này", "is it in M").
+DEICTICS = frozenset(
+    {"này", "đó", "kia", "ấy", "đấy", "nãy", "this", "that", "it", "these", "those"}
+)
+# Nouns for a kind of garment.
+PRODUCT_NOUNS = frozenset(
+    {
+        "áo", "quần", "váy", "đầm", "khoác", "giày", "túi",
+        "jacket", "shirt", "dress", "pants", "jeans", "skirt", "coat",
+        "hoodie", "polo", "blazer", "sweater", "tshirt", "tee", "shorts",
+    }
+)  # fmt: skip
+# Words that pick out no product on their own ("cái", "mẫu", "the").
+CLASSIFIERS = frozenset(
+    {"cái", "chiếc", "mẫu", "con", "bộ", "món", "sản", "phẩm", "the", "a", "one"}
+)
+_BARE = DEICTICS | PRODUCT_NOUNS | CLASSIFIERS
+_WORD = re.compile(r"\w+")
+
+
+def _accented_words(text: str) -> list[str]:
+    return _WORD.findall(unicodedata.normalize("NFC", text.lower()))
+
+
+def _bound_to_deictic(words: list[str]) -> bool:
+    """Every garment noun in ``words`` sits right next to a deictic ("áo khoác này").
+
+    Only then does the deictic win: "áo khoác bomber đó" names the bomber, since
+    "bomber" follows the noun, and "the bomber jacket, is it in M" names it too.
+    """
+    runs: list[tuple[int, int]] = []
+    for i, word in enumerate(words):
+        if word in PRODUCT_NOUNS:
+            if runs and runs[-1][1] == i:
+                runs[-1] = (runs[-1][0], i + 1)
+            else:
+                runs.append((i, i + 1))
+    if not runs:
+        return True
+
+    def next_to_deictic(start: int, stop: int) -> bool:
+        before = words[start - 1] if start > 0 else None
+        after = words[stop] if stop < len(words) else None
+        return before in DEICTICS or after in DEICTICS
+
+    return all(next_to_deictic(a, b) for a, b in runs)
+
+
+def _names_product(
+    text: str, restored: str | None, refs: list[str], codes: tuple[str, ...]
+) -> bool:
+    """Whether the message itself names a product, rather than the one in focus.
+
+    Decided by code, not by whether the model filled ``style_refs``: a code the
+    customer typed names one; so does a grounded description with a word beyond
+    nouns, classifiers and deictics ("mẫu bomber đó"); a deictic bound to a bare
+    noun ("áo này") points at the focus; any other garment noun names one.
+    Unaccented text without an accepted restoration matches no noun or deictic:
+    only a code or a description names a product there.
+    """
+    if any(_grounded_code(c, (text,)) for c in codes):
+        return True
+    for ref in refs:
+        grounded = _grounded(_free(ref), (text,))
+        if grounded is not None and set(_accented_words(grounded)) - _BARE:
+            return True
+    words = _accented_words(restored or text)
+    has_noun = any(w in PRODUCT_NOUNS for w in words)
+    if any(w in DEICTICS for w in words):
+        return has_noun and not _bound_to_deictic(words)
+    return has_noun
+
+
 def _entities(
-    raw: EntitiesOutput, sources: tuple[str, ...]
+    raw: EntitiesOutput, sources: tuple[str, ...], current: str
 ) -> tuple[Entities, tuple[str, ...]]:
     codes = (_checked(_CODE, v) for v in raw.product_codes[:MAX_LIST])
     entities = Entities(
@@ -301,15 +509,18 @@ def _entities(
         ),
         style_refs=tuple(v for v in raw.style_refs[:MAX_LIST] if _free(v)),
         size=_grounded_size(_optional(_SIZE, raw.size), sources),
+        usual_size=_grounded_size(_optional(_SIZE, raw.usual_size), sources),
         color=_grounded(_free(raw.color), sources),
-        height_cm=_in_range(raw.height_cm, HEIGHT_CM),
-        weight_kg=_in_range(raw.weight_kg, WEIGHT_KG),
-        fit_pref=_free(raw.fit_pref),
-        name=_free(raw.name),
-        phone=_optional(_PHONE, raw.phone),
-        address=_free(raw.address, MAX_ADDRESS),
-        order_id=_grounded_code(_optional(_ORDER_ID, raw.order_id), sources),
-        phone_last4=_grounded_code(_optional(_LAST4, raw.phone_last4), sources),
+        height_cm=_grounded_number(_in_range(raw.height_cm, HEIGHT_CM), sources),
+        weight_kg=_grounded_number(_in_range(raw.weight_kg, WEIGHT_KG), sources),
+        fit_pref=_fit(raw.fit_pref, sources),
+        name=_grounded(_free(raw.name), sources),
+        phone=_grounded_phone(_optional(_PHONE, raw.phone), sources),
+        address=_grounded(_free(raw.address, MAX_ADDRESS), sources),
+        order_id=_grounded_order(_optional(_ORDER_ID, raw.order_id), sources, current),
+        # The current message only: a tail from an earlier turn must not be
+        # re-sent on every later turn and spend the order's failure budget.
+        phone_last4=_grounded_tail(_optional(_LAST4, raw.phone_last4), current),
         quantity=_in_range(raw.quantity, QUANTITY),
         negations=tuple(
             v for v in raw.negations[:MAX_LIST] if _grounded(_free(v), sources)
@@ -370,7 +581,10 @@ def validate_output(
     proposal = out.accent_restored
     restored = restore_accents(text, proposal) if mode == "unaccented" else None
     sources = (text, *(m.content for m in history if m.role == "user"))
-    entities, dropped = _entities(out.entities, sources)
+    entities, dropped = _entities(out.entities, sources, text)
+    names_product = _names_product(
+        text, restored, out.entities.style_refs, entities.product_codes
+    )
     if proposal is not None and restored is None and proposal.split() != text.split():
         dropped = tuple(sorted((*dropped, "accent_restored")))
     return Understanding(
@@ -386,6 +600,7 @@ def validate_output(
         image_present=image_present,
         source="model",
         dropped=dropped,
+        names_product=names_product,
     )
 
 

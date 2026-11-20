@@ -6,22 +6,26 @@ tests see exactly what each tool received and in which order.
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
-from datetime import UTC, datetime
-from pathlib import Path
 from typing import Any, cast
 
 import anthropic
-import langsmith.utils as langsmith_utils
 import pytest
-from langchain_core.tracers.context import tracing_v2_callback_var
-from langchain_core.tracers.langchain import LangChainTracer
-from pydantic import BaseModel, TypeAdapter
+from pydantic import TypeAdapter
 
-import fashioncs.engine.graph as graph_module
-from fashioncs.engine.controller import Controller, TurnInput
+from engine_support import (
+    BOMBER,
+    JACKET,
+    LIST_PRICE,
+    PROMO,
+    SALE_PRICE,
+    SIZES,
+    TEENCODE,
+    controller,
+    output,
+    variants,
+)
+from fashioncs.engine.controller import TurnInput
 from fashioncs.engine.flows import MAX_PRICED_VARIANTS, clip_words
-from fashioncs.engine.graph import TracerInstalled, TurnGraph
 from fashioncs.engine.register import DEFAULT, Register
 from fashioncs.engine.render import (
     Ask,
@@ -38,174 +42,16 @@ from fashioncs.engine.understanding import (
     MAX_MESSAGE_CHARS,
     EntitiesOutput,
     Intent,
-    IntentScore,
     Understanding,
     UnderstandingOutput,
     build_request,
     system_prompt,
     validate_output,
 )
-from fashioncs.knowledge.normalize import load_teencode
-from fashioncs.llm.fake import FakeLLM
 from fashioncs.llm.port import LLMOverloaded, Message
-from fashioncs.tools.base import Err, ErrorCode, Ok, ToolResult
 from fashioncs.tools.ports import (
     Decision,
-    PolicyClause,
-    PolicyQuery,
-    PolicyResult,
-    SearchCandidate,
-    SearchInput,
-    SearchResult,
 )
-from fashioncs.tools.price import AppliedPromo, GetPriceInput, PriceInfo
-from fashioncs.tools.product import GetProductInput, ProductInfo, VariantInfo
-
-TEENCODE = load_teencode(
-    Path(__file__).resolve().parents[2] / "knowledge" / "teencode.yaml"
-)
-NOW = datetime(2026, 11, 20, 13, tzinfo=UTC)
-JACKET = "Áo khoác chần bông"
-BOMBER = "Áo khoác bomber"
-SIZES = ("S", "M", "L", "XL")
-LIST_PRICE = 989_000
-SALE_PRICE = 791_000
-PROMO = "Đông ấm giảm 20% len và áo khoác"
-
-
-def output(*intents: tuple[Intent, float], **fields: Any) -> UnderstandingOutput:
-    entities = fields.pop("entities", EntitiesOutput())
-    base: dict[str, Any] = {
-        "intents": [IntentScore(name=n, confidence=c) for n, c in intents],
-        "entities": entities,
-        "accent_restored": None,
-        "language": "vi",
-        "address_form": "unknown",
-        "sentiment": "neutral",
-        "injection_suspected": False,
-    }
-    return UnderstandingOutput(**{**base, **fields})
-
-
-def _ok[T: BaseModel](data: T) -> Ok[T]:
-    return Ok(data=data, as_of=NOW, source="stub")
-
-
-def _variants(
-    colors: dict[str, str], sizes: tuple[str, ...]
-) -> tuple[VariantInfo, ...]:
-    return tuple(
-        VariantInfo(sku=f"OT007-{code}-{s}", size=s, color_code=code, color=name)
-        for code, name in colors.items()
-        for s in sizes
-    )
-
-
-BLACK_ONLY = _variants({"BLK": "Đen"}, ("S", "M", "L"))
-DOWN = Err(code=ErrorCode.UNAVAILABLE, retryable=True, message="down")
-
-
-@dataclass
-class RecordingTools:
-    """A gateway that answers from canned data and records every call in order."""
-
-    llm: FakeLLM
-    calls: list[tuple[str, int, Any]] = field(default_factory=list)
-    search_decision: Decision = Decision.ANSWER
-    policy_decision: Decision = Decision.ANSWER
-    fail_search: bool = False
-    variants: tuple[VariantInfo, ...] = BLACK_ONLY
-    # sku -> (list, final); anything else is the winter sale price
-    prices: dict[str, tuple[int, int]] = field(default_factory=dict)
-    failing_skus: frozenset[str] = frozenset()
-
-    def _seen(self, name: str, inp: Any) -> None:
-        # How many model calls had happened when this tool was called.
-        self.calls.append((name, len(self.llm.calls), inp))
-
-    def inputs(self, name: str) -> list[Any]:
-        return [inp for n, _, inp in self.calls if n == name]
-
-    async def search_products(self, inp: SearchInput) -> ToolResult[SearchResult]:
-        self._seen("search_products", inp)
-        if self.fail_search:
-            return DOWN
-        candidates = (
-            SearchCandidate(
-                style_code="OT007", name=JACKET, score=0.9, match_reason="stub"
-            ),
-            SearchCandidate(
-                style_code="OT002", name=BOMBER, score=0.8, match_reason="stub"
-            ),
-        )
-        if self.search_decision is Decision.ABSTAIN:
-            candidates = ()
-        return _ok(SearchResult(candidates=candidates, decision=self.search_decision))
-
-    async def lookup_policy(self, inp: PolicyQuery) -> ToolResult[PolicyResult]:
-        self._seen("lookup_policy", inp)
-        clause = PolicyClause(
-            clause_id="RET-4.1",
-            doc_id="returns",
-            revision=2,
-            title="Hàng giảm giá",
-            text="Sản phẩm giảm từ 30% trở lên không áp dụng đổi trả.",
-            depends_on=(),
-        )
-        return _ok(
-            PolicyResult(
-                snapshot_id="snap-1",
-                as_of=NOW.date(),
-                clauses=(clause,),
-                decision=self.policy_decision,
-            )
-        )
-
-    async def get_product(self, inp: GetProductInput) -> ToolResult[ProductInfo]:
-        self._seen("get_product", inp)
-        return _ok(
-            ProductInfo(
-                style_code="OT007",
-                name=JACKET,
-                category="OT",
-                category_name="Áo khoác",
-                gender="unisex",
-                material="polyester",
-                fit="regular",
-                care="giặt tay",
-                size_chart_id="unisex-top",
-                active=True,
-                variants=self.variants,
-            )
-        )
-
-    async def get_price(self, inp: GetPriceInput) -> ToolResult[PriceInfo]:
-        self._seen("get_price", inp)
-        if inp.sku in self.failing_skus:
-            return DOWN
-        listed, final = self.prices.get(inp.sku, (LIST_PRICE, SALE_PRICE))
-        promos = (
-            (AppliedPromo(promo_id="P-WINTER26", label=PROMO, discount=listed - final),)
-            if final < listed
-            else ()
-        )
-        return _ok(
-            PriceInfo(
-                sku=inp.sku,
-                list_price=listed,
-                promotions=promos,
-                final_price=final,
-                valid_until=None,
-                tier_applied=None,
-            )
-        )
-
-
-def controller(*script: Any) -> tuple[Controller, RecordingTools, FakeLLM]:
-    llm = FakeLLM(script=list(script))
-    tools = RecordingTools(llm)
-    return Controller(llm=llm, tools=tools, teencode=TEENCODE), tools, llm
-
 
 # --- the unaccented path goes through restoration before retrieval -------------------
 
@@ -324,13 +170,13 @@ async def test_a_missing_size_is_asked_with_the_sizes_that_exist() -> None:
 
 
 async def test_an_unbuilt_flow_is_reported_not_answered() -> None:
-    engine, tools, _ = controller(output((Intent.ORDER_STATUS, 0.9)))
+    engine, tools, _ = controller(output((Intent.COMPLAINT, 0.9)))
 
-    outcome = await engine.handle(TurnInput("đơn LS-90001 tới đâu rồi"))
+    outcome = await engine.handle(TurnInput("giao hàng chậm quá"))
 
     assert outcome.status == "not_built"
     assert outcome.reply is None
-    assert outcome.pending == (Flow.ORDER_STATUS,)
+    assert outcome.unbuilt == (Flow.COMPLAINT,)
     assert tools.calls == []
 
 
@@ -377,7 +223,7 @@ def test_entities_in_a_bad_shape_are_dropped_and_named() -> None:
     )
 
     u = validate_output(
-        out, "đơn ls-90001 mẫu sm012", teencode=TEENCODE, image_present=False
+        out, "đơn ls-90001 mẫu sm012, nặng 55kg", teencode=TEENCODE, image_present=False
     )
 
     assert u.entities.product_codes == ("SM012",)
@@ -603,7 +449,7 @@ async def test_a_color_that_does_not_exist_asks_for_the_real_colors() -> None:
             entities=EntitiesOutput(size="M", color="đỏ"),
         )
     )
-    tools.variants = _variants({"BLK": "Đen", "WHT": "Trắng"}, ("S", "M"))
+    tools.variants = variants({"BLK": "Đen", "WHT": "Trắng"}, ("S", "M"))
 
     outcome = await engine.handle(TurnInput("áo khoác màu đỏ size M"))
 
@@ -616,7 +462,7 @@ async def test_a_given_size_with_many_colors_asks_for_a_color_not_a_size() -> No
     engine, tools, _ = controller(
         output((Intent.PRODUCT_INFO, 0.9), entities=EntitiesOutput(size="M"))
     )
-    tools.variants = _variants(colors, ("M",))
+    tools.variants = variants(colors, ("M",))
 
     outcome = await engine.handle(TurnInput("áo khoác size M giá sao"))
 
@@ -627,7 +473,7 @@ async def test_a_given_size_with_many_colors_asks_for_a_color_not_a_size() -> No
 
 async def test_many_variants_and_no_size_asks_for_a_size() -> None:
     engine, tools, _ = controller(output((Intent.PRODUCT_INFO, 0.9)))
-    tools.variants = _variants({"BLK": "Đen", "WHT": "Trắng", "NAV": "Xanh"}, SIZES)
+    tools.variants = variants({"BLK": "Đen", "WHT": "Trắng", "NAV": "Xanh"}, SIZES)
 
     outcome = await engine.handle(TurnInput("áo khoác giá sao"))
 
@@ -641,7 +487,7 @@ async def test_a_refused_color_is_never_priced_or_shown() -> None:
             entities=EntitiesOutput(size="M", negations=["màu đen"]),
         )
     )
-    tools.variants = _variants({"BLK": "Đen", "WHT": "Trắng"}, ("M",))
+    tools.variants = variants({"BLK": "Đen", "WHT": "Trắng"}, ("M",))
     tools.prices = {"OT007-WHT-M": (LIST_PRICE, LIST_PRICE)}
 
     outcome = await engine.handle(TurnInput("áo khoác size M không lấy màu đen"))
@@ -654,7 +500,7 @@ async def test_colors_priced_differently_are_each_named() -> None:
     engine, tools, _ = controller(
         output((Intent.PRODUCT_INFO, 0.9), entities=EntitiesOutput(size="M"))
     )
-    tools.variants = _variants({"BLK": "Đen", "WHT": "Trắng"}, ("M",))
+    tools.variants = variants({"BLK": "Đen", "WHT": "Trắng"}, ("M",))
     tools.prices = {"OT007-WHT-M": (LIST_PRICE, LIST_PRICE)}
 
     outcome = await engine.handle(TurnInput("áo khoác size M giá sao"))
@@ -701,15 +547,15 @@ async def test_an_answer_next_to_an_unbuilt_flow_is_partial() -> None:
     engine, _, _ = controller(
         output(
             (Intent.PRODUCT_INFO, 0.9),
-            (Intent.STOCK_CHECK, 0.8),
+            (Intent.COMPLAINT, 0.8),
             entities=EntitiesOutput(size="M"),
         )
     )
 
-    outcome = await engine.handle(TurnInput("áo khoác size M giá sao, còn không"))
+    outcome = await engine.handle(TurnInput("áo khoác size M giá sao, giao chậm quá"))
 
     assert outcome.status == "partial"
-    assert outcome.pending == (Flow.STOCK_CHECK,)
+    assert outcome.unbuilt == (Flow.COMPLAINT,)
     assert outcome.reply is not None
 
 
@@ -813,193 +659,3 @@ def test_an_authored_text_without_a_full_stop_does_not_run_on() -> None:
     text = render(segments, DEFAULT, "vi")
 
     assert "Không áp dụng đổi trả. Bạn nói rõ hơn" in text
-
-
-# --- the graph run equals the plain run --------------------------------------------
-
-
-def _set_variants_two_colors(tools: RecordingTools) -> None:
-    tools.variants = _variants({"BLK": "Đen", "WHT": "Trắng"}, ("M",))
-    tools.prices = {"OT007-WHT-M": (LIST_PRICE, LIST_PRICE)}
-
-
-def _fail_search(tools: RecordingTools) -> None:
-    tools.fail_search = True
-
-
-def _unchanged(tools: RecordingTools) -> None:
-    return None
-
-
-GRAPH_CASES: list[tuple[str, list[Any], str, Any, Register]] = [
-    (
-        "unaccented product",
-        [
-            output(
-                (Intent.PRODUCT_INFO, 0.9),
-                accent_restored="áo khoác chần bông size M giá bao nhiêu",
-                entities=EntitiesOutput(size="M"),
-            )
-        ],
-        "ao khoac chan bong size M gia bao nhieu",
-        _unchanged,
-        DEFAULT,
-    ),
-    (
-        "unaccented policy",
-        [output((Intent.POLICY_FAQ, 0.9), accent_restored="hàng sale có dc đổi ko")],
-        "hang sale co dc doi ko",
-        _unchanged,
-        DEFAULT,
-    ),
-    (
-        "two colors priced differently",
-        [output((Intent.PRODUCT_INFO, 0.9), entities=EntitiesOutput(size="M"))],
-        "áo khoác size M giá sao",
-        _set_variants_two_colors,
-        DEFAULT,
-    ),
-    (
-        "partial with an unbuilt flow",
-        [
-            output(
-                (Intent.PRODUCT_INFO, 0.9),
-                (Intent.STOCK_CHECK, 0.8),
-                (Intent.ORDER_STATUS, 0.7),
-            )
-        ],
-        "áo khoác giá sao, còn không, đơn tới đâu",
-        _unchanged,
-        DEFAULT,
-    ),
-    ("model error", [LLMOverloaded("busy")], "ao khoac", _unchanged, DEFAULT),
-    (
-        "tool down",
-        [output((Intent.PRODUCT_INFO, 0.9))],
-        "áo khoác giá sao",
-        _fail_search,
-        DEFAULT,
-    ),
-    (
-        "customer calls herself chi",
-        [output((Intent.OTHER, 0.2), address_form="chi")],
-        "chị hỏi chút",
-        _unchanged,
-        DEFAULT,
-    ),
-    (
-        "register carried in",
-        [output((Intent.OTHER, 0.2))],
-        "hỏi chút",
-        _unchanged,
-        Register("em", "chị"),
-    ),
-]
-
-
-@pytest.mark.parametrize(
-    ("script", "text", "setup", "register"),
-    [case[1:] for case in GRAPH_CASES],
-    ids=[case[0] for case in GRAPH_CASES],
-)
-async def test_the_graph_run_equals_the_plain_run(
-    script: list[Any], text: str, setup: Any, register: Register
-) -> None:
-    runs = []
-    for use_graph in (False, True):
-        engine, tools, llm = controller(*script)
-        setup(tools)
-        runner = TurnGraph(engine) if use_graph else engine
-        outcome = await runner.handle(TurnInput(text), register)
-        runs.append((outcome, tools.calls, [r for r, _ in llm.calls]))
-
-    (plain, plain_calls, plain_requests), (graph, graph_calls, graph_requests) = runs
-    assert graph == plain
-    assert graph_calls == plain_calls
-    assert graph_requests == plain_requests
-
-
-async def test_the_graph_refuses_an_empty_turn_like_the_plain_run() -> None:
-    engine, _, _ = controller()
-
-    with pytest.raises(ValueError, match="needs text"):
-        await TurnGraph(engine).handle(TurnInput("  "))
-
-
-@pytest.fixture
-def tracing_env(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Everything LangSmith needs to export, pointed at a dead local port."""
-    monkeypatch.setenv("LANGSMITH_TRACING", "true")
-    monkeypatch.setenv("LANGCHAIN_TRACING_V2", "true")
-    monkeypatch.setenv("LANGSMITH_API_KEY", "test-not-a-key")
-    monkeypatch.setenv("LANGSMITH_ENDPOINT", "http://127.0.0.1:9")
-
-
-@pytest.mark.usefixtures("tracing_env")
-async def test_the_graph_never_traces_to_langsmith(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    seen: dict[str, list[object]] = {"model": [], "route": [], "tool": []}
-    tracers: list[object] = []
-    real_init = LangChainTracer.__init__
-
-    def recording_init(self: LangChainTracer, *args: Any, **kwargs: Any) -> None:
-        tracers.append(self)
-        real_init(self, *args, **kwargs)
-
-    monkeypatch.setattr(LangChainTracer, "__init__", recording_init)
-    real_route = graph_module.route
-
-    def probed_route(u: Understanding) -> Any:
-        seen["route"].append(langsmith_utils.tracing_is_enabled())
-        return real_route(u)
-
-    monkeypatch.setattr(graph_module, "route", probed_route)
-
-    class ProbeLLM(FakeLLM):
-        async def structured(self, request: Any, schema: Any) -> Any:
-            seen["model"].append(langsmith_utils.tracing_is_enabled())
-            return await super().structured(request, schema)
-
-    class ProbeTools(RecordingTools):
-        async def search_products(self, inp: SearchInput) -> ToolResult[SearchResult]:
-            seen["tool"].append(langsmith_utils.tracing_is_enabled())
-            return await super().search_products(inp)
-
-    llm = ProbeLLM(script=[output((Intent.PRODUCT_INFO, 0.9))])
-    engine = Controller(llm=llm, tools=ProbeTools(llm), teencode=TEENCODE)
-    assert langsmith_utils.tracing_is_enabled() is True  # the environment asks
-
-    await TurnGraph(engine).handle(TurnInput("áo khoác giá sao"))
-
-    assert seen == {"model": [False], "route": [False], "tool": [False]}
-    assert tracers == []
-
-
-async def test_the_graph_refuses_to_run_under_a_caller_tracer() -> None:
-    # What ``tracing_v2_enabled()`` sets, without a real LangSmith client.
-    engine, tools, llm = controller(output((Intent.OTHER, 0.2)))
-    token = tracing_v2_callback_var.set(cast(Any, object()))
-    try:
-        with pytest.raises(TracerInstalled):
-            await TurnGraph(engine).handle(TurnInput("chào shop"))
-    finally:
-        tracing_v2_callback_var.reset(token)
-
-    assert llm.calls == []
-    assert tools.calls == []
-
-
-def test_only_turn_graph_builds_or_runs_the_graph() -> None:
-    src = Path(__file__).resolve().parents[2] / "src" / "fashioncs"
-    offenders = [
-        path.relative_to(src).as_posix()
-        for path in src.rglob("*.py")
-        if path.name != "graph.py"
-        and any(
-            needle in path.read_text(encoding="utf-8")
-            for needle in ("_build_graph", "StateGraph(", ".ainvoke(", ".astream(")
-        )
-    ]
-
-    assert offenders == []

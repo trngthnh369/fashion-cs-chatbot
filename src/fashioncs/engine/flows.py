@@ -1,45 +1,43 @@
-"""Flow nodes built so far, and the tool gateway they call through.
+"""Product and policy flows, and the registry of every built flow.
 
-Each flow takes the validated ``Understanding`` and a ``ToolGateway`` and returns
-typed segments; it never writes customer-facing text. Retrieval calls pass the
-typed words as ``query`` and the accepted accent restoration as
-``restored_query``, so lexical search keeps what the customer typed while the
-dense side embeds the restored Vietnamese.
+Each flow takes the validated ``Understanding``, a ``ToolGateway`` and the product
+in focus, and returns typed segments; it never writes customer-facing text.
+Retrieval calls pass the typed words as ``query`` and the accepted accent
+restoration as ``restored_query``, so lexical search keeps what the customer typed
+while the dense side embeds the restored Vietnamese.
 
-Built: ``product_info`` (search, product, price claim) and ``policy_faq`` (clause
-claim). Every other flow is reported ``not_built`` by the controller.
+Product resolution is shared by ``product_info``, ``stock_check`` and
+``size_advice``: a message that names a product is searched; one that names none
+("còn size M không?") is about the product in focus, which is re-read by code.
+
+Built here: ``product_info`` (price), ``stock_check`` (stock by status),
+``size_advice`` (size with its chart values), ``policy_faq`` (clause); in
+``engine.service_flows``: ``order_status`` and ``smalltalk_offtopic``. Every other
+flow is reported ``not_built`` by the controller.
 """
 
 from __future__ import annotations
 
-from collections.abc import Awaitable, Callable, Mapping
-from dataclasses import dataclass
+from collections.abc import Mapping
 from types import MappingProxyType
-from typing import Literal, Protocol
 
 import structlog
 
-from fashioncs.engine.render import Ask, AskKind, PolicyClaim, PriceClaim, Segment
+from fashioncs.domain.sizing import Confidence, SizeReason
+from fashioncs.engine.gateway import FlowNode, FlowResult, ToolGateway
+from fashioncs.engine.memory import Focus
+from fashioncs.engine.render import Ask, AskKind, PolicyClaim, PriceClaim
 from fashioncs.engine.routing import Flow
+from fashioncs.engine.service_claims import SizeClaim, StockClaim
+from fashioncs.engine.service_flows import order_status, smalltalk_offtopic
 from fashioncs.engine.understanding import Understanding
 from fashioncs.knowledge.normalize import tokens
-from fashioncs.tools.base import Ok, ToolContext, ToolResult
-from fashioncs.tools.ports import (
-    Decision,
-    PolicyQuery,
-    PolicyResult,
-    SearchInput,
-    SearchResult,
-    lookup_policy,
-    search_products,
-)
-from fashioncs.tools.price import GetPriceInput, PriceInfo, get_price
-from fashioncs.tools.product import (
-    GetProductInput,
-    ProductInfo,
-    VariantInfo,
-    get_product,
-)
+from fashioncs.tools.base import Ok
+from fashioncs.tools.ports import Decision, PolicyQuery, SearchInput
+from fashioncs.tools.price import GetPriceInput, PriceInfo
+from fashioncs.tools.product import GetProductInput, ProductInfo, VariantInfo
+from fashioncs.tools.size import RecommendSizeInput
+from fashioncs.tools.stock import CheckStockInput, StockStatus
 
 log = structlog.get_logger(__name__)
 
@@ -47,46 +45,6 @@ SEARCH_QUERY_MAX = 200
 POLICY_QUERY_MAX = 300
 MAX_CHOICES = 3
 MAX_PRICED_VARIANTS = 6
-
-FlowStatus = Literal["answered", "asked", "unavailable"]
-
-
-@dataclass(frozen=True, slots=True)
-class FlowResult:
-    flow: Flow
-    segments: tuple[Segment, ...]
-    status: FlowStatus
-
-
-class ToolGateway(Protocol):
-    """The read tools the built flows use; one context per turn behind it."""
-
-    async def search_products(self, inp: SearchInput) -> ToolResult[SearchResult]: ...
-
-    async def lookup_policy(self, inp: PolicyQuery) -> ToolResult[PolicyResult]: ...
-
-    async def get_product(self, inp: GetProductInput) -> ToolResult[ProductInfo]: ...
-
-    async def get_price(self, inp: GetPriceInput) -> ToolResult[PriceInfo]: ...
-
-
-@dataclass(frozen=True, slots=True)
-class RegistryTools:
-    """The real gateway: the registered tools, with their authz, timeouts, traces."""
-
-    ctx: ToolContext
-
-    async def search_products(self, inp: SearchInput) -> ToolResult[SearchResult]:
-        return await search_products(inp, self.ctx)
-
-    async def lookup_policy(self, inp: PolicyQuery) -> ToolResult[PolicyResult]:
-        return await lookup_policy(inp, self.ctx)
-
-    async def get_product(self, inp: GetProductInput) -> ToolResult[ProductInfo]:
-        return await get_product(inp, self.ctx)
-
-    async def get_price(self, inp: GetPriceInput) -> ToolResult[PriceInfo]:
-        return await get_price(inp, self.ctx)
 
 
 def clip_words(text: str, restored: str | None, limit: int) -> tuple[str, str | None]:
@@ -108,8 +66,10 @@ def clip_words(text: str, restored: str | None, limit: int) -> tuple[str, str | 
     return clipped, " ".join(paired[:count]) if restored is not None else None
 
 
-def _asked(flow: Flow, ask: Ask) -> FlowResult:
-    return FlowResult(flow, (ask,), "asked")
+def _asked(
+    flow: Flow, ask: Ask, focus: Focus | None = None, *, drop_focus: bool = False
+) -> FlowResult:
+    return FlowResult(flow, (ask,), "asked", focus, drop_focus)
 
 
 def _unavailable(flow: Flow, reason: str) -> FlowResult:
@@ -123,6 +83,43 @@ def _clipped(u: Understanding, limit: int) -> tuple[str, str | None]:
         # The tail is lost to retrieval; recorded so a miss can be traced to it.
         log.info("query_clipped", kept_chars=len(query), typed_chars=len(u.text))
     return query, restored
+
+
+# --- shared product resolution -----------------------------------------------------
+
+
+async def _product(
+    flow: Flow, u: Understanding, tools: ToolGateway, focus: Focus | None
+) -> ProductInfo | FlowResult:
+    """The product the customer means, or the flow's answer when there is none."""
+    if focus is not None and not u.names_product:
+        style_code = focus.style_code
+    else:
+        query, restored = _clipped(u, SEARCH_QUERY_MAX)
+        found = await tools.search_products(
+            SearchInput(query=query, restored_query=restored)
+        )
+        if not isinstance(found, Ok):
+            return _unavailable(flow, f"search_products:{found.code}")
+        candidates = found.data.candidates
+        # The customer named something else: the old focus no longer holds.
+        if found.data.decision is Decision.ABSTAIN or not candidates:
+            return _asked(flow, Ask(AskKind.DESCRIBE_PRODUCT), drop_focus=True)
+        if found.data.decision is Decision.CLARIFY and len(candidates) > 1:
+            names = tuple(c.name for c in candidates[:MAX_CHOICES])
+            ask = Ask(AskKind.WHICH_PRODUCT, options=names)
+            return _asked(flow, ask, drop_focus=True)
+        style_code = candidates[0].style_code
+    product = await tools.get_product(GetProductInput(style_code=style_code))
+    if not isinstance(product, Ok):
+        return _unavailable(flow, f"get_product:{product.code}")
+    if not product.data.variants:
+        return _unavailable(flow, f"no_variants:{product.data.style_code}")
+    return product.data
+
+
+def _focus(product: ProductInfo) -> Focus:
+    return Focus(style_code=product.style_code, name=product.name)
 
 
 def _words(text: str) -> set[str]:
@@ -139,7 +136,9 @@ def _distinct(values: list[str]) -> tuple[str, ...]:
     return tuple(dict.fromkeys(values))
 
 
-def _choose(product: ProductInfo, u: Understanding) -> list[VariantInfo] | Ask:
+def _choose(
+    product: ProductInfo, u: Understanding, cap: int = MAX_PRICED_VARIANTS
+) -> list[VariantInfo] | Ask:
     """The variants the customer means, or the question that narrows them down.
 
     A named color that does not exist asks for the colors that do (never for a
@@ -162,11 +161,14 @@ def _choose(product: ProductInfo, u: Understanding) -> list[VariantInfo] | Ask:
         if not sized:
             return Ask(AskKind.WHICH_SIZE, options=_distinct([v.size for v in pool]))
         pool = sized
-    if len(pool) > MAX_PRICED_VARIANTS:
+    if len(pool) > cap:
         if size is None:
             return Ask(AskKind.WHICH_SIZE, options=_distinct([v.size for v in pool]))
         return Ask(AskKind.WHICH_COLOR, options=_distinct([v.color for v in pool]))
     return pool
+
+
+# --- product_info: the price ----------------------------------------------------
 
 
 async def _prices(
@@ -207,39 +209,126 @@ def _claims(
     )
 
 
-async def product_info(u: Understanding, tools: ToolGateway) -> FlowResult:
+async def product_info(
+    u: Understanding, tools: ToolGateway, focus: Focus | None
+) -> FlowResult:
     flow = Flow.PRODUCT_INFO
-    query, restored = _clipped(u, SEARCH_QUERY_MAX)
-    found = await tools.search_products(
-        SearchInput(query=query, restored_query=restored)
-    )
-    if not isinstance(found, Ok):
-        return _unavailable(flow, f"search_products:{found.code}")
-    candidates = found.data.candidates
-    if found.data.decision is Decision.ABSTAIN or not candidates:
-        return _asked(flow, Ask(AskKind.DESCRIBE_PRODUCT))
-    if found.data.decision is Decision.CLARIFY and len(candidates) > 1:
-        names = tuple(c.name for c in candidates[:MAX_CHOICES])
-        return _asked(flow, Ask(AskKind.WHICH_PRODUCT, options=names))
-    product = await tools.get_product(
-        GetProductInput(style_code=candidates[0].style_code)
-    )
-    if not isinstance(product, Ok):
-        return _unavailable(flow, f"get_product:{product.code}")
-    chosen = _choose(product.data, u)
+    product = await _product(flow, u, tools, focus)
+    if isinstance(product, FlowResult):
+        return product
+    chosen = _choose(product, u)
     if isinstance(chosen, Ask):
-        return _asked(flow, chosen)
+        return _asked(flow, chosen, _focus(product))
     priced = await _prices(chosen, tools)
     if isinstance(priced, str):
         return _unavailable(flow, priced)
     groups = {(p.list_price, p.final_price, p.promotions) for _, p in priced}
     if len(groups) > 1 and u.entities.size is None:
         sizes = _distinct([v.size for v, _ in priced])
-        return _asked(flow, Ask(AskKind.WHICH_SIZE, options=sizes))
-    return FlowResult(flow, _claims(product.data, u, priced), "answered")
+        return _asked(flow, Ask(AskKind.WHICH_SIZE, options=sizes), _focus(product))
+    return FlowResult(flow, _claims(product, u, priced), "answered", _focus(product))
 
 
-async def policy_faq(u: Understanding, tools: ToolGateway) -> FlowResult:
+# --- stock_check: status only, never a quantity ----------------------------------
+
+
+async def stock_check(
+    u: Understanding, tools: ToolGateway, focus: Focus | None
+) -> FlowResult:
+    flow = Flow.STOCK_CHECK
+    product = await _product(flow, u, tools, focus)
+    if isinstance(product, FlowResult):
+        return product
+    sizes = _distinct([v.size for v in product.variants])
+    chosen = _choose(product, u, cap=MAX_CHOICES)
+    if isinstance(chosen, Ask):
+        return _asked(flow, chosen, _focus(product))
+    offered = _distinct([v.size for v in chosen])
+    if u.entities.size is None and len(offered) > 1:
+        # Stock is per variant: without a size there is nothing true to say yet.
+        # The options are the sizes of the color asked for, never a refused one.
+        ask = Ask(AskKind.WHICH_SIZE, options=offered)
+        return _asked(flow, ask, _focus(product))
+    claims = []
+    for variant in chosen:
+        stock = await tools.check_stock(CheckStockInput(sku=variant.sku))
+        if not isinstance(stock, Ok):
+            return _unavailable(flow, f"check_stock:{stock.code}")
+        claims.append(
+            StockClaim(
+                product=product.name,
+                size=variant.size if len(sizes) > 1 else None,
+                color=(
+                    variant.color
+                    if len(chosen) > 1 or u.entities.color is not None
+                    else None
+                ),
+                online=stock.data.online_status,
+                stores=tuple(
+                    s.name
+                    for s in stock.data.by_location
+                    if s.status is not StockStatus.OUT
+                ),
+            )
+        )
+    return FlowResult(flow, tuple(claims), "answered", _focus(product))
+
+
+# --- size_advice: the size tool's recommendation with its chart values -------------
+
+
+async def size_advice(
+    u: Understanding, tools: ToolGateway, focus: Focus | None
+) -> FlowResult:
+    flow = Flow.SIZE_ADVICE
+    product = await _product(flow, u, tools, focus)
+    if isinstance(product, FlowResult):
+        return product
+    e = u.entities
+    advice = await tools.recommend_size(
+        RecommendSizeInput(
+            style_code=product.style_code,
+            height_cm=e.height_cm,
+            weight_kg=e.weight_kg,
+            fit_pref=e.fit_pref,
+            usual_size=e.usual_size,
+        )
+    )
+    if not isinstance(advice, Ok):
+        return _unavailable(flow, f"recommend_size:{advice.code}")
+    result = advice.data
+    if result.status == "needs_more_info" or result.size is None:
+        ask = Ask(AskKind.BODY_MEASURES, options=result.needs_more_info)
+        return _asked(flow, ask, _focus(product))
+    chart = result.measurements.get(result.size)
+    values = (
+        tuple(
+            (name, cm)
+            for name in ("chest", "waist", "hip", "length")
+            if (cm := getattr(chart, name)) is not None
+        )
+        if chart is not None
+        else ()
+    )
+    claim = SizeClaim(
+        product=product.name,
+        size=result.size,
+        alternatives=result.alternatives,
+        measurements=values,
+        height_cm=e.height_cm,
+        weight_kg=e.weight_kg,
+        confidence=Confidence(result.confidence or Confidence.LOW.value),
+        reason=SizeReason(result.reason or SizeReason.OUTSIDE_CHART.value),
+    )
+    return FlowResult(flow, (claim,), "answered", _focus(product))
+
+
+# --- policy_faq --------------------------------------------------------------------
+
+
+async def policy_faq(
+    u: Understanding, tools: ToolGateway, focus: Focus | None
+) -> FlowResult:
     flow = Flow.POLICY_FAQ
     query, restored = _clipped(u, POLICY_QUERY_MAX)
     found = await tools.lookup_policy(PolicyQuery(query=query, restored_query=restored))
@@ -256,7 +345,13 @@ async def policy_faq(u: Understanding, tools: ToolGateway) -> FlowResult:
     )
 
 
-FlowNode = Callable[[Understanding, ToolGateway], Awaitable[FlowResult]]
 BUILT: Mapping[Flow, FlowNode] = MappingProxyType(
-    {Flow.PRODUCT_INFO: product_info, Flow.POLICY_FAQ: policy_faq}
+    {
+        Flow.PRODUCT_INFO: product_info,
+        Flow.STOCK_CHECK: stock_check,
+        Flow.SIZE_ADVICE: size_advice,
+        Flow.POLICY_FAQ: policy_faq,
+        Flow.ORDER_STATUS: order_status,
+        Flow.SMALLTALK_OFFTOPIC: smalltalk_offtopic,
+    }
 )

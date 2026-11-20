@@ -2,7 +2,8 @@
 
 Every fact a customer reads comes from a typed segment rendered here from tool
 results; no model text reaches this module. This slice covers the segments the
-controller produces so far: a price claim, a policy clause claim and the asks.
+controller produces so far: price and policy claims and the asks here, stock, size,
+order-status and phrase-bank segments in ``engine.service_claims``.
 
 Price rule (coordinator decision, 2026-11-21): when the price the customer pays is
 below the list price, the reply shows both, so a customer who filtered on the sale
@@ -16,7 +17,9 @@ from __future__ import annotations
 from dataclasses import dataclass
 from enum import StrEnum
 
+from fashioncs.domain.sizing import MIN_SIGNALS, SIGNAL_FIELDS
 from fashioncs.engine.register import Register
+from fashioncs.engine.service_claims import ServiceSegment, service_sentence
 from fashioncs.engine.understanding import Intent, Language
 
 
@@ -28,11 +31,27 @@ class AskKind(StrEnum):
     DESCRIBE_PRODUCT = "describe_product"
     POLICY_UNCLEAR = "policy_unclear"
     MORE_TOPICS = "more_topics"
+    ORDER_ID = "order_id"
+    PHONE_LAST4 = "phone_last4"
+    ORDER_NOT_VERIFIED = "order_not_verified"
+    BODY_MEASURES = "body_measures"
 
 
 CHOICE_KINDS = frozenset(
     {AskKind.WHICH_PRODUCT, AskKind.WHICH_SIZE, AskKind.WHICH_COLOR}
 )
+BODY_FIELDS: dict[Language, dict[str, str]] = {
+    "vi": {
+        "height_cm": "chiều cao",
+        "weight_kg": "cân nặng",
+        "usual_size": "size thường mặc",
+    },
+    "en": {
+        "height_cm": "your height",
+        "weight_kg": "your weight",
+        "usual_size": "the size you usually wear",
+    },
+}
 
 
 @dataclass(frozen=True, slots=True)
@@ -48,6 +67,10 @@ class Ask:
             raise ValueError(f"a {self.kind} ask needs options")
         if self.kind is AskKind.MORE_TOPICS and not self.topics:
             raise ValueError("a more_topics ask needs topics")
+        if self.kind is AskKind.BODY_MEASURES and (
+            not self.options or not set(self.options) <= set(BODY_FIELDS["vi"])
+        ):
+            raise ValueError("a body_measures ask names known body fields")
 
 
 @dataclass(frozen=True, slots=True)
@@ -76,7 +99,7 @@ class PolicyClaim:
     text: str
 
 
-Segment = Ask | PriceClaim | PolicyClaim
+Segment = Ask | PriceClaim | PolicyClaim | ServiceSegment
 SENTENCE_ENDS = (".", "!", "?", "…")
 
 
@@ -152,9 +175,25 @@ def _policy(claim: PolicyClaim, language: Language) -> str:
     return f"Under policy section {claim.clause_id} ({claim.title}): {claim.text}"
 
 
+def _needed(body: tuple[str, ...], language: Language) -> str:
+    """The missing body fields, saying how many the size tool still needs."""
+    need = MIN_SIGNALS - (len(SIGNAL_FIELDS) - len(body))
+    if need <= 1:
+        return _either(body, "hoặc" if language == "vi" else "or")
+    listed = ", ".join(body)
+    if language == "vi":
+        return f"ít nhất {need} trong các thông tin: {listed}"
+    return f"at least {need} of: {listed}"
+
+
 def _ask(ask: Ask, reg: Register, language: Language) -> str:
     s, a = reg.self_term, reg.addr_term
     topics = tuple(TOPICS[language][t] for t in ask.topics)
+    body = (
+        tuple(BODY_FIELDS[language][f] for f in ask.options)
+        if (ask.kind is AskKind.BODY_MEASURES)
+        else ()
+    )
     if language == "vi":
         templates = {
             AskKind.REPHRASE: f"{s} chưa hiểu rõ ý {a}, {a} nói rõ hơn giúp {s} nha.",
@@ -177,6 +216,22 @@ def _ask(ask: Ask, reg: Register, language: Language) -> str:
             AskKind.MORE_TOPICS: (
                 f"{a} còn hỏi về {_either(topics, 'và')} nữa, {a} muốn {s} "
                 f"trả lời phần nào tiếp ạ?"
+            ),
+            AskKind.ORDER_ID: (
+                f"{a} cho {s} xin mã đơn hàng (dạng LS-12345) để {s} kiểm tra "
+                f"giúp {a} nha."
+            ),
+            AskKind.PHONE_LAST4: (
+                f"{a} cho {s} xin 4 số cuối số điện thoại đặt hàng để {s} xác "
+                f"minh đơn nha."
+            ),
+            AskKind.ORDER_NOT_VERIFIED: (
+                f"{s} chưa xác minh được đơn này, {a} kiểm tra lại giúp {s} mã "
+                f"đơn và 4 số cuối số điện thoại đặt hàng nha."
+            ),
+            AskKind.BODY_MEASURES: (
+                f"{a} cho {s} xin thêm {_needed(body, 'vi')} để {s} tư vấn "
+                f"size chuẩn hơn nha."
             ),
         }
     else:
@@ -203,6 +258,19 @@ def _ask(ask: Ask, reg: Register, language: Language) -> str:
                 f"You also asked about {_either(topics, 'and')}; which should we "
                 f"answer next?"
             ),
+            AskKind.ORDER_ID: (
+                "Could you send your order number (like LS-12345) so we can check?"
+            ),
+            AskKind.PHONE_LAST4: (
+                "Could you send the last 4 digits of the phone number on the order?"
+            ),
+            AskKind.ORDER_NOT_VERIFIED: (
+                "We could not verify that order; please check the order number and "
+                "the last 4 digits of the phone number on it."
+            ),
+            AskKind.BODY_MEASURES: (
+                f"Could you tell us {_needed(body, 'en')} so we can suggest a size?"
+            ),
         }
     return templates[ask.kind]
 
@@ -212,7 +280,9 @@ def _sentence(segment: Segment, reg: Register, language: Language) -> str:
         return _price(segment, language)
     if isinstance(segment, PolicyClaim):
         return _policy(segment, language)
-    return _ask(segment, reg, language)
+    if isinstance(segment, Ask):
+        return _ask(segment, reg, language)
+    return service_sentence(segment, reg, language)
 
 
 def _capital(text: str) -> str:

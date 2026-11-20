@@ -1,0 +1,231 @@
+"""Test doubles shared by the engine tests (importable: tests/ is on the path)."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from datetime import UTC, date, datetime
+from pathlib import Path
+from typing import Any
+
+from pydantic import BaseModel
+
+from fashioncs.engine.controller import Controller
+from fashioncs.engine.understanding import (
+    EntitiesOutput,
+    Intent,
+    IntentScore,
+    UnderstandingOutput,
+)
+from fashioncs.knowledge.normalize import load_teencode
+from fashioncs.llm.fake import FakeLLM
+from fashioncs.tools.base import Err, ErrorCode, Ok, ToolResult
+from fashioncs.tools.order_status import OrderStatus, OrderStatusInput
+from fashioncs.tools.ports import (
+    Decision,
+    PolicyClause,
+    PolicyQuery,
+    PolicyResult,
+    SearchCandidate,
+    SearchInput,
+    SearchResult,
+)
+from fashioncs.tools.price import AppliedPromo, GetPriceInput, PriceInfo
+from fashioncs.tools.product import GetProductInput, ProductInfo, VariantInfo
+from fashioncs.tools.size import Measurement, RecommendSizeInput, SizeRecommendation
+from fashioncs.tools.stock import CheckStockInput, LocationStock, StockInfo, StockStatus
+
+TEENCODE = load_teencode(
+    Path(__file__).resolve().parents[1] / "knowledge" / "teencode.yaml"
+)
+NOW = datetime(2026, 11, 20, 13, tzinfo=UTC)
+JACKET = "Áo khoác chần bông"
+BOMBER = "Áo khoác bomber"
+SIZES = ("S", "M", "L", "XL")
+LIST_PRICE = 989_000
+SALE_PRICE = 791_000
+PROMO = "Đông ấm giảm 20% len và áo khoác"
+
+
+def output(*intents: tuple[Intent, float], **fields: Any) -> UnderstandingOutput:
+    entities = fields.pop("entities", EntitiesOutput())
+    base: dict[str, Any] = {
+        "intents": [IntentScore(name=n, confidence=c) for n, c in intents],
+        "entities": entities,
+        "accent_restored": None,
+        "language": "vi",
+        "address_form": "unknown",
+        "sentiment": "neutral",
+        "injection_suspected": False,
+    }
+    return UnderstandingOutput(**{**base, **fields})
+
+
+def ok_stub[T: BaseModel](data: T) -> Ok[T]:
+    return Ok(data=data, as_of=NOW, source="stub")
+
+
+def variants(colors: dict[str, str], sizes: tuple[str, ...]) -> tuple[VariantInfo, ...]:
+    return tuple(
+        VariantInfo(sku=f"OT007-{code}-{s}", size=s, color_code=code, color=name)
+        for code, name in colors.items()
+        for s in sizes
+    )
+
+
+BLACK_ONLY = variants({"BLK": "Đen"}, ("S", "M", "L"))
+DOWN = Err(code=ErrorCode.UNAVAILABLE, retryable=True, message="down")
+
+
+@dataclass
+class RecordingTools:
+    """A gateway that answers from canned data and records every call in order."""
+
+    llm: FakeLLM
+    calls: list[tuple[str, int, Any]] = field(default_factory=list)
+    search_decision: Decision = Decision.ANSWER
+    policy_decision: Decision = Decision.ANSWER
+    fail_search: bool = False
+    variants: tuple[VariantInfo, ...] = BLACK_ONLY
+    # sku -> (list, final); anything else is the winter sale price
+    prices: dict[str, tuple[int, int]] = field(default_factory=dict)
+    failing_skus: frozenset[str] = frozenset()
+    # sku -> (online status, {store name: status}); anything else is in stock online
+    stock: dict[str, tuple[StockStatus, dict[str, StockStatus]]] = field(
+        default_factory=dict
+    )
+    size_result: SizeRecommendation = field(
+        default_factory=lambda: SizeRecommendation(
+            status="recommended",
+            size="M",
+            confidence="high",
+            alternatives=("L",),
+            reason="all_signals_agree",
+            measurements={
+                "M": Measurement(chest=100, waist=90, hip=98, length=70),
+                "L": Measurement(chest=104, waist=94, hip=102, length=72),
+            },
+        )
+    )
+    order: OrderStatus | Err = field(
+        default_factory=lambda: OrderStatus(
+            order_id="LS-90001",
+            status="shipped",
+            timeline=(),
+            carrier="GHN",
+            tracking_code="GHN123456",
+            eta=date(2026, 11, 23),
+        )
+    )
+
+    def _seen(self, name: str, inp: Any) -> None:
+        # How many model calls had happened when this tool was called.
+        self.calls.append((name, len(self.llm.calls), inp))
+
+    def inputs(self, name: str) -> list[Any]:
+        return [inp for n, _, inp in self.calls if n == name]
+
+    async def search_products(self, inp: SearchInput) -> ToolResult[SearchResult]:
+        self._seen("search_products", inp)
+        if self.fail_search:
+            return DOWN
+        candidates = (
+            SearchCandidate(
+                style_code="OT007", name=JACKET, score=0.9, match_reason="stub"
+            ),
+            SearchCandidate(
+                style_code="OT002", name=BOMBER, score=0.8, match_reason="stub"
+            ),
+        )
+        if self.search_decision is Decision.ABSTAIN:
+            candidates = ()
+        return ok_stub(
+            SearchResult(candidates=candidates, decision=self.search_decision)
+        )
+
+    async def lookup_policy(self, inp: PolicyQuery) -> ToolResult[PolicyResult]:
+        self._seen("lookup_policy", inp)
+        clause = PolicyClause(
+            clause_id="RET-4.1",
+            doc_id="returns",
+            revision=2,
+            title="Hàng giảm giá",
+            text="Sản phẩm giảm từ 30% trở lên không áp dụng đổi trả.",
+            depends_on=(),
+        )
+        return ok_stub(
+            PolicyResult(
+                snapshot_id="snap-1",
+                as_of=NOW.date(),
+                clauses=(clause,),
+                decision=self.policy_decision,
+            )
+        )
+
+    async def get_product(self, inp: GetProductInput) -> ToolResult[ProductInfo]:
+        self._seen("get_product", inp)
+        return ok_stub(
+            ProductInfo(
+                style_code="OT007",
+                name=JACKET,
+                category="OT",
+                category_name="Áo khoác",
+                gender="unisex",
+                material="polyester",
+                fit="regular",
+                care="giặt tay",
+                size_chart_id="unisex-top",
+                active=True,
+                variants=self.variants,
+            )
+        )
+
+    async def check_stock(self, inp: CheckStockInput) -> ToolResult[StockInfo]:
+        self._seen("check_stock", inp)
+        online, stores = self.stock.get(inp.sku, (StockStatus.IN_STOCK, {}))
+        return ok_stub(
+            StockInfo(
+                sku=inp.sku,
+                by_location=tuple(
+                    LocationStock(location=f"S{n}", name=name, status=status, qty=None)
+                    for n, (name, status) in enumerate(stores.items())
+                ),
+                online_status=online,
+            )
+        )
+
+    async def recommend_size(
+        self, inp: RecommendSizeInput
+    ) -> ToolResult[SizeRecommendation]:
+        self._seen("recommend_size", inp)
+        return ok_stub(self.size_result)
+
+    async def get_order_status(self, inp: OrderStatusInput) -> ToolResult[OrderStatus]:
+        self._seen("get_order_status", inp)
+        return self.order if isinstance(self.order, Err) else ok_stub(self.order)
+
+    async def get_price(self, inp: GetPriceInput) -> ToolResult[PriceInfo]:
+        self._seen("get_price", inp)
+        if inp.sku in self.failing_skus:
+            return DOWN
+        listed, final = self.prices.get(inp.sku, (LIST_PRICE, SALE_PRICE))
+        promos = (
+            (AppliedPromo(promo_id="P-WINTER26", label=PROMO, discount=listed - final),)
+            if final < listed
+            else ()
+        )
+        return ok_stub(
+            PriceInfo(
+                sku=inp.sku,
+                list_price=listed,
+                promotions=promos,
+                final_price=final,
+                valid_until=None,
+                tier_applied=None,
+            )
+        )
+
+
+def controller(*script: Any) -> tuple[Controller, RecordingTools, FakeLLM]:
+    llm = FakeLLM(script=list(script))
+    tools = RecordingTools(llm)
+    return Controller(llm=llm, tools=tools, teencode=TEENCODE), tools, llm

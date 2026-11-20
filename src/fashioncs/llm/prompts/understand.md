@@ -39,8 +39,10 @@ Fill an entity only when the customer wrote it in the latest message or it is un
 Copy codes exactly as written (`product_codes` such as "SM012" or "SM012-WH-M", `order_id` such as "LS-90001").
 `style_refs` are short descriptions of the product the customer means, in their words ("áo sơ mi linen trắng").
 `size` is the size label as written ("M", "XL", "30").
+`usual_size` is a size the customer says they normally wear ("mình hay mặc M"), as opposed to the size they ask about.
+`fit_pref` is the customer's words for how they like clothes to fit ("ôm", "rộng", "vừa").
 `height_cm`, `weight_kg` and `quantity` are whole numbers; convert "1m65" to 165 and "55kg" to 55.
-`phone_last4` is exactly four digits when the customer gives the last four digits of a phone number.
+`phone_last4` is exactly four digits when the latest message gives the last four digits of a phone number; never take it from the history.
 `negations` lists the things the customer explicitly does not want ("không lấy màu đen" gives "màu đen").
 `dates` are dates as written ("2/11", "hôm qua").
 
