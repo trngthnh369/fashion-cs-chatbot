@@ -18,6 +18,7 @@ from sqlalchemy import (
     Date,
     DateTime,
     ForeignKey,
+    Identity,
     Index,
     Integer,
     MetaData,
@@ -25,6 +26,7 @@ from sqlalchemy import (
     String,
     Text,
     UniqueConstraint,
+    false,
 )
 from sqlalchemy.dialects.postgresql import ARRAY, JSONB
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
@@ -299,6 +301,12 @@ class Conversation(Base):
     channel_user_id: Mapped[str] = mapped_column(String(64))
     customer_id: Mapped[str | None] = mapped_column(ForeignKey("customers.customer_id"))
     state: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict)
+    # Set by handoff_to_staff; the bot stays silent while it is true (Phase 5/6).
+    takeover: Mapped[bool] = mapped_column(Boolean, server_default=false())
+    takeover_at: Mapped[datetime | None] = mapped_column(Tz)
+    # Bumped by the engine whenever the DraftOrder changes; write tools compare it
+    # at their commit point (Phase 6 supersede rule).
+    draft_version: Mapped[int] = mapped_column(Integer, server_default="0")
     created_at: Mapped[datetime] = mapped_column(Tz)
     updated_at: Mapped[datetime] = mapped_column(Tz)
     __table_args__ = (UniqueConstraint("channel", "page_id", "channel_user_id"),)
@@ -340,6 +348,10 @@ class DraftOrder(Base):
 class ReturnRequest(Base):
     __tablename__ = "return_requests"
     request_id: Mapped[str] = mapped_column(String(32), primary_key=True)
+    conversation_id: Mapped[str] = mapped_column(
+        ForeignKey("conversations.conversation_id")
+    )
+    idempotency_key: Mapped[str] = mapped_column(String(64), unique=True)
     order_id: Mapped[str] = mapped_column(ForeignKey("orders.order_id"))
     items: Mapped[list[Any]] = mapped_column(JSONB)
     reason: Mapped[str] = mapped_column(Text)
@@ -348,6 +360,7 @@ class ReturnRequest(Base):
     clause_id: Mapped[str | None] = mapped_column(String(16))
     reason_code: Mapped[str | None] = mapped_column(String(32))
     created_at: Mapped[datetime] = mapped_column(Tz)
+    __table_args__ = (Index(None, "order_id"),)
 
 
 class HandoffTicket(Base):
@@ -356,10 +369,71 @@ class HandoffTicket(Base):
     conversation_id: Mapped[str] = mapped_column(
         ForeignKey("conversations.conversation_id")
     )
+    idempotency_key: Mapped[str] = mapped_column(String(64), unique=True)
     reason: Mapped[str] = mapped_column(String(32))
+    priority: Mapped[str] = mapped_column(String(8))
     summary: Mapped[str] = mapped_column(Text)
+    draft_id: Mapped[str | None] = mapped_column(ForeignKey("draft_orders.draft_id"))
+    transcript_ref: Mapped[str] = mapped_column(String(128))
     status: Mapped[str] = mapped_column(String(16))
     created_at: Mapped[datetime] = mapped_column(Tz)
+    __table_args__ = (
+        CheckConstraint("priority IN ('low', 'normal', 'high')", name="priority"),
+    )
+
+
+class OrderLookupAttempt(Base):
+    """One ``phone_last4`` check on an order the caller does not own.
+
+    Attempts and failures are limited per caller (the requester), never per order,
+    so a stranger's guesses cannot lock the owner out. Failures per order only
+    raise a staff alert. ``order_id`` has no foreign key on purpose: guesses at ids
+    that do not exist count too, so existence is never revealed.
+    """
+
+    __tablename__ = "order_lookup_attempts"
+    attempt_id: Mapped[int] = mapped_column(
+        BigInteger, Identity(always=True), primary_key=True
+    )
+    order_id: Mapped[str] = mapped_column(String(16))
+    caller_key: Mapped[str] = mapped_column(String(64))
+    outcome: Mapped[str] = mapped_column(String(8))
+    at: Mapped[datetime] = mapped_column(Tz)
+    __table_args__ = (
+        CheckConstraint("outcome IN ('ok', 'wrong')", name="outcome"),
+        Index(None, "order_id", "at"),
+        Index(None, "caller_key", "at"),
+    )
+
+
+class StaffAlert(Base):
+    """A signal for staff, raised by a tool (delivered to staff in Phase 6).
+
+    ``subject`` is the caller key or the order id the alert is about; ``failures``
+    is the count that crossed the threshold. No phone digits are stored.
+    ``conversation_id`` has no foreign key on purpose: the alert is written in the
+    lookup's transaction, and nothing may make that transaction (and so the
+    failure count) roll back.
+    """
+
+    __tablename__ = "staff_alerts"
+    alert_id: Mapped[int] = mapped_column(
+        BigInteger, Identity(always=True), primary_key=True
+    )
+    kind: Mapped[str] = mapped_column(String(32))
+    subject: Mapped[str] = mapped_column(String(64))
+    conversation_id: Mapped[str] = mapped_column(String(64))
+    failures: Mapped[int] = mapped_column(Integer)
+    status: Mapped[str] = mapped_column(String(16))
+    created_at: Mapped[datetime] = mapped_column(Tz)
+    __table_args__ = (
+        CheckConstraint(
+            "kind IN ('requester_verification_failures', "
+            "'order_verification_failures')",
+            name="kind",
+        ),
+        Index(None, "kind", "subject", "created_at"),
+    )
 
 
 SEEDED_TABLES: tuple[str, ...] = (
@@ -385,4 +459,6 @@ OPERATIONAL_TABLES: tuple[str, ...] = (
     "draft_orders",
     "return_requests",
     "handoff_tickets",
+    "order_lookup_attempts",
+    "staff_alerts",
 )

@@ -6,7 +6,7 @@
 
 ```
 uv sync
-uv run fashioncs up        # Postgres 16 + pgvector on 127.0.0.1:55432, Redis 7 on 127.0.0.1:56379
+uv run fashioncs up        # Postgres 16 + pgvector on 127.0.0.1:45432, Redis 7 on 127.0.0.1:46379
 uv run fashioncs migrate   # alembic upgrade head
 uv run fashioncs test      # unit + integration; no API key needed
 uv run fashioncs lint

@@ -42,13 +42,13 @@ The injection guard has a configurable action (`log`, `warn`, `block`), default 
 | 3 | Vague product reference | no code, low search confidence | Up to 3 candidates, customer picks; never assume | wrong-SKU rate (target 0) |
 | 4 | Image-only message | `image_present` and empty text | Vision description, candidates, explicit confirmation; no confident match asks for a code or hands off | image scenario resolution |
 | 5 | Complaint, strong negative sentiment | intent or sentiment | Empathy, collect order id, high-priority handoff; no compensation promises | handoff correctness |
-| 6 | Return or exchange | intent | Identity check, deterministic eligibility at order date; eligible creates request plus handoff; ineligible cites clause and offers staff | eligibility correctness |
+| 6 | Return or exchange | intent | Owner-only (a non-owner goes to staff); deterministic eligibility at order date; eligible creates request plus handoff; ineligible cites clause and offers staff; a defect claim goes to staff with photos and the bot never states eligibility for it (owner decision M3) | eligibility correctness |
 | 7 | High-value customer | `vip` from `get_customer` | Greet, collect request, hand off with summary | VIP handoff rate |
 | 8 | Prompt injection | heuristics (instruction phrases, role-play, "system prompt", fake staff notes) plus `injection_suspected` | Treat as plain customer text; tool arguments only from validated entity fields; polite normal reply; never reveal prompts | injection suite pass rate |
 | 9 | Off-topic | intent | One short redirect; repeated off-topic stops engaging | |
 | 10 | Abuse or harassment | lexicon plus intent | One template warning, then silence and staff flag; no LLM call | |
 | 11 | PII shared | entity extraction | Stored only in `DraftOrder`; masked in logs, traces and echoes; asked only when needed | PII leak checks (0) |
-| 12 | Order status without identity | order not owned by the verified caller and missing or wrong `phone_last4` | Ask for it; `FORBIDDEN` reveals nothing; 3 failures in the conversation hand off; 5 failures per order across all conversations lock that order for 24 h | lockouts per day |
+| 12 | Order status without identity | order not owned by the verified caller and missing or wrong `phone_last4` | Ask for it; `FORBIDDEN` reveals nothing; a `staff_notified` detail (3rd failure of the requester) hands off; the requester is rate-limited after 5 failures in 24 h; an order is never locked (owner decision M4) | staff alerts per day |
 | 13 | LLM 429, overloaded, 5xx | typed errors | SDK retries with backoff (bounded), circuit breaker per provider, template "shop sẽ phản hồi sớm" plus queue for staff | fallback rate |
 | 14 | LLM timeout | per-call timeout | Same as 13 within the turn budget | |
 | 15 | Model refusal stop reason | stop reason | Template plus handoff | |
@@ -76,7 +76,7 @@ The injection guard has a configurable action (`log`, `warn`, `block`), default 
 - [ ] Handoff ticket with summary built from state (not free text from the model alone): intent, entities, draft, last customer messages.
 - [ ] Injection test suite (about 40 cases, Vietnamese and English, including instructions hidden in fake order notes, image captions, and a knowledge clause or product description seeded with instructions for indirect injection).
 - [ ] Simulator and ops exposure: simulator routes and clock overrides exist only when `APP_MODE=simulator`, bound to localhost; ops endpoints require a token from `.env` (name only in `.env.example`) compared in constant time; tests assert 404 for simulator routes and refused clock overrides in other modes.
-- [ ] Security cases: a phone number typed in a message cannot resolve another customer; `phone_last4` enumeration across two callers hits the per-order lockout.
+- [ ] Security cases: a phone number typed in a message cannot resolve another customer; `phone_last4` enumeration across several callers raises one per-order staff alert and never locks the owner out.
 - [ ] `security-reviewer` agent pass on guards, PII handling and tool argument validation; fix CRITICAL and HIGH before Phase 6.
 
 ## Success criteria

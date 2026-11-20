@@ -31,9 +31,11 @@ packages = ["src/fashioncs"]
 
 [dependency-groups]
 dev = [
+    "hypothesis>=6.170.17",
     "mypy>=2.4.1",
     "pytest>=9.2.0",
     "pytest-asyncio>=1.5.0",
+    "pytest-cov>=7.1.0",
     "ruff>=0.17.5",
     "types-pyyaml>=6.0.12.20261113",
 ]
@@ -71,3 +73,5 @@ markers = [
     "integration: needs the docker compose stack (Postgres + Redis)",
 ]
 addopts = "-ra --strict-markers --import-mode=importlib"
+# Shared contract suites (tests/contracts) are imported by the test modules.
+pythonpath = ["tests"]

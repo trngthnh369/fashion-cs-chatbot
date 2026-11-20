@@ -22,6 +22,7 @@ from fashioncs.data.catalog import (
 )
 from fashioncs.data.dataset import Row, iso_utc, vn_date
 from fashioncs.domain.promotions import resolve_price
+from fashioncs.domain.shipping import ShippingRule
 from fashioncs.knowledge.sources import KnowledgeBase
 
 CUTOFF = spec.history_cutoff(spec.AS_OF)
@@ -159,7 +160,7 @@ def _price_all(
     return orders, lines, events
 
 
-def _shipping_rule(catalog: Catalog, city: str, method: str) -> Row:
+def _shipping_rule(catalog: Catalog, city: str, method: str) -> ShippingRule:
     rule = catalog.shipping_rule(city, method)
     if rule is None:
         raise LookupError(f"no {method} shipping rule for {city}")
@@ -192,9 +193,7 @@ def _random_skeleton(
     ):
         method = "express"
     rule = _shipping_rule(catalog, customer["city"], method)
-    events = _timeline(
-        rng, placed, method, rule["lead_min_days"], rule["lead_max_days"]
-    )
+    events = _timeline(rng, placed, method, rule.lead_min_days, rule.lead_max_days)
     channel = "messenger" if rng.random() < MESSENGER_SHARE else "web"
     return _Skeleton(
         customer=customer,
@@ -203,7 +202,7 @@ def _random_skeleton(
         method=method,
         channel=channel,
         events=events,
-        lead_max=rule["lead_max_days"],
+        lead_max=rule.lead_max_days,
     )
 
 
@@ -277,7 +276,7 @@ def _fixture_skeletons(
                 method="standard",
                 channel="messenger",
                 events=events,
-                lead_max=rule["lead_max_days"],
+                lead_max=rule.lead_max_days,
                 order_id=fixture.order_id,
                 note=fixture.purpose,
             )

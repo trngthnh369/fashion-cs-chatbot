@@ -1,5 +1,7 @@
 # Local development stack. Both services bind to 127.0.0.1 only, on non-default
-# host ports so they never clash with another local Postgres or Redis.
+# host ports so they never clash with another local Postgres or Redis. The ports sit
+# below Windows' dynamic range (49152+): after a reboot on 2026-11-20 Hyper-V
+# reserved 56371-56470, which blocked the old Redis port 56379.
 # Postgres uses trust auth: the port is reachable from this machine only, and no
 # credential is kept in the repo. Never reuse this service definition on a
 # shared host; production sets FASHIONCS_POSTGRES_PASSWORD (config.py enforces it).
@@ -13,7 +15,7 @@ services:
       POSTGRES_HOST_AUTH_METHOD: trust
       POSTGRES_DB: fashioncs
     ports:
-      - "127.0.0.1:55432:5432"
+      - "127.0.0.1:45432:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
@@ -26,7 +28,7 @@ services:
     image: redis:7-alpine
     command: ["redis-server", "--appendonly", "yes"]
     ports:
-      - "127.0.0.1:56379:6379"
+      - "127.0.0.1:46379:6379"
     volumes:
       - redisdata:/data
     healthcheck:

@@ -63,7 +63,7 @@ State contracts and the typed-claim design: `phase-04-conversation-engine.md`.
 Progress (hints only; `/cook` artifact gates are the real gate):
 - [x] Phase 0
 - [x] Phase 1
-- [ ] Phase 2
+- [x] Phase 2
 - [ ] Phase 3
 - [ ] Phase 4
 - [ ] Phase 5
@@ -87,10 +87,10 @@ Tools take a `ToolContext` with the **verified caller** from the channel adapter
 | `lookup_policy` | query, topic, as_of | snapshot_id, clauses with revision and `depends_on`, decision | policy text (RAG, Phase 3) |
 | `get_store_info` | store_id or city | address, hours, phone (synthetic) | store facts |
 | `get_customer` | none (verified caller only) | masked profile, order_count, lifetime_value, tier, vip | customer facts |
-| `get_order_status` | order_id, phone_last4 when not the caller's own order | status, timeline, carrier, eta | order status (authorized, lockout per order) |
+| `get_order_status` | order_id, phone_last4 when not the caller's own order | status, timeline, carrier, eta | order status (authorized, per-requester limits, staff alerts) |
 | `get_recommendations` | style_code, size | in-stock matching items with promo flag | cross-sell candidates |
 | `create_draft_order` | DraftOrder, content-derived idempotency_key | draft_id, revalidated lines, shipping, total | draft order (re-checks SKU, stock, price, shipping) |
-| `create_return_request` | order_id, items, reason | request_id or ineligible + clause_id, with snapshot_id | eligibility (policy snapshot at order date) |
+| `create_return_request` | order_id, items, reason | request_id or ineligible + clause_id, with snapshot_id; staff_review for a defect claim | eligibility (owner-only, policy snapshot at order date) |
 | `handoff_to_staff` | reason, priority, summary, draft_id (optional) | ticket_id; sets takeover | handoff |
 
 Answers that may come **only** from tools, and only as code-rendered claims: price, promotion, stock status, SKU and variants, size chart values, policy terms and numbers, order status, store info, delivery fees and times, customer history.
@@ -143,11 +143,11 @@ Local real-model eval: the embedding bake-off; a **full-context arm** (the whole
 | Unclear size | Ask height, weight and fit; `recommend_size`; low confidence gives two sizes plus chart values |
 | Image-only message | Vision description, at most 3 candidates, customer confirms SKU; no confident match asks for a code or hands off |
 | Complaint or strong negative sentiment | Empathy, collect order id, high-priority handoff; no promise outside policy |
-| Return or exchange | Policy snapshot at the order date; eligible creates request plus handoff; ineligible cites the tool-returned clause and offers staff |
+| Return or exchange | Owner-only, else staff; policy snapshot at the order date; eligible creates request plus handoff; ineligible cites the tool-returned clause and offers staff; a defect claim goes to staff with photos, never decided by the bot |
 | High-value customer | Greet, collect the request, hand off with summary |
 | Prompt injection, direct or inside retrieved content | Configurable guard (default warn and flag); user and retrieved text never become instructions; tool arguments only from validated entities |
 | Off-topic, abuse | Short redirect; abuse gets one template warning, then silence and staff flag, no LLM call |
-| Order status for someone else's order | Order id plus last 4 phone digits; per-order lockout across conversations |
+| Order status for someone else's order | Order id plus last 4 phone digits; per-requester limits and staff alerts, never an order lock (owner decision M4) |
 | LLM error, 429, timeout, refusal, bad structured output | Bounded retries, provider fallback with cooldown, template reply plus handoff; never invent a fact |
 | Tool or DB timeout | Retry idempotent reads once; otherwise state nothing factual and hand off |
 | Cost cap per conversation (USD 0.05) | Worst-case cost reserved before every call; a refused reservation hands off |

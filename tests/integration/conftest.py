@@ -10,17 +10,42 @@ from __future__ import annotations
 import asyncio
 import os
 import socket
+from collections.abc import AsyncIterator
+from dataclasses import replace
+from datetime import datetime
 from pathlib import Path
+from urllib.parse import urlsplit
 
 import pytest
 from alembic import command
 from alembic.config import Config
 from sqlalchemy import text
-from sqlalchemy.ext.asyncio import create_async_engine
+from sqlalchemy.ext.asyncio import AsyncEngine, create_async_engine
 
 from fashioncs.config import Settings
+from fashioncs.data.dataset import Dataset, vn_date
+from fashioncs.data.generate import generate
+from fashioncs.data.load import load_dataset
+from fashioncs.db.engine import create_engine, create_session_factory, warm_up
+from fashioncs.db.models import OPERATIONAL_TABLES
+from fashioncs.knowledge.snapshot import PolicyContext
+from fashioncs.knowledge.sources import KnowledgeBase, load_knowledge
+from fashioncs.tools.base import (
+    FixedClock,
+    MemoryTrace,
+    ToolContext,
+    ToolLimits,
+    VerifiedCaller,
+)
+from fashioncs.tools.fakes import FakePolicyLookup, FakeProductSearch
+from tool_support import FIXTURE_PSID, WORLD_NOW, ContextFactory
 
-STACK_PORTS = {"postgres": 55432, "redis": 56379}
+_DEFAULTS = Settings(_env_file=None)
+# Derived from the settings defaults, the single source of the stack ports.
+STACK_PORTS = {
+    "postgres": _DEFAULTS.postgres_port,
+    "redis": urlsplit(_DEFAULTS.redis_url.get_secret_value()).port or 6379,
+}
 TEST_DB = "fashioncs_test"
 ALEMBIC_INI = Path(__file__).resolve().parents[2] / "alembic.ini"
 
@@ -77,3 +102,86 @@ def settings(_test_database: Settings) -> Settings:
     if not _test_database.postgres_db.endswith("_test"):
         pytest.fail(f"refusing to run against {_test_database.postgres_db!r}")
     return _test_database
+
+
+# --- Seeded database for the tool tests ---------------------------------------------
+
+KNOWLEDGE_DIR = Path(__file__).resolve().parents[2] / "knowledge"
+
+
+@pytest.fixture(scope="session")
+def knowledge() -> KnowledgeBase:
+    return load_knowledge(KNOWLEDGE_DIR)
+
+
+@pytest.fixture(scope="session")
+def dataset(knowledge: KnowledgeBase) -> Dataset:
+    return generate(knowledge)
+
+
+@pytest.fixture
+async def seeded_engine(
+    settings: Settings, dataset: Dataset
+) -> AsyncIterator[AsyncEngine]:
+    """The shipped dataset, loaded, with no bot data left by earlier tests.
+
+    Function scoped: an async engine must not outlive the test's event loop.
+    The load is a no-op when the dataset hash already matches.
+    """
+    engine = create_engine(settings)
+    tables = ", ".join(f'"{name}"' for name in OPERATIONAL_TABLES)
+    async with engine.begin() as conn:
+        # Constant table names from the model module, never user input.
+        await conn.execute(text(f"TRUNCATE {tables}"))
+    await load_dataset(engine, dataset)
+    await warm_up(engine)
+    yield engine
+    await engine.dispose()
+
+
+# These tests check behaviour, not latency: the dev stack shares a small Docker VM
+# with other projects, so the 0.5 s production budget makes them flaky. Timeouts
+# are unit-tested (test_tool_base.py); latency is measured in Phase 7.
+BEHAVIOUR_TIMEOUT_S = 5.0
+
+
+@pytest.fixture
+def make_ctx(
+    seeded_engine: AsyncEngine,
+    knowledge: KnowledgeBase,
+    dataset: Dataset,
+    settings: Settings,
+) -> ContextFactory:
+    sessions = create_session_factory(seeded_engine)
+    search = FakeProductSearch.from_dataset(dataset)
+
+    def build(
+        *,
+        psid: str = FIXTURE_PSID,
+        now: datetime = WORLD_NOW,
+        conversation_id: str = "conv-1",
+        inbound_hwm: int = 0,
+        timeout_s: float = BEHAVIOUR_TIMEOUT_S,
+    ) -> ToolContext:
+        limits = replace(
+            ToolLimits.from_settings(settings),
+            read_timeout_s=timeout_s,
+            write_timeout_s=timeout_s,
+        )
+        return ToolContext(
+            app_mode="test",
+            sessions=sessions,
+            clock=FixedClock(now),
+            conversation_id=conversation_id,
+            caller=VerifiedCaller("messenger", "page-1", psid),
+            knowledge=knowledge,
+            policy=PolicyContext.general(knowledge, vn_date(now)),
+            build_id="build-test",
+            inbound_hwm=inbound_hwm,
+            limits=limits,
+            product_search=search,
+            policy_lookup=FakePolicyLookup(),
+            trace=MemoryTrace(),
+        )
+
+    return build

@@ -20,6 +20,7 @@ from fashioncs.domain.promotions import (
     ScopeKind,
     Stacking,
 )
+from fashioncs.domain.shipping import Method, ShippingRule, find_rule, quote
 from fashioncs.knowledge.sources import KnowledgeBase
 
 TIERS = ("member", "silver", "gold")
@@ -65,7 +66,9 @@ class Catalog:
         self.exclusive_ids = frozenset(
             p.promo_id for p in self.promotions if p.stacking is Stacking.EXCLUSIVE
         )
-        self.shipping_rules = tables["shipping_rules"]
+        self.shipping_rules = tuple(
+            shipping_rule_from_row(r) for r in tables["shipping_rules"]
+        )
         self._prices: dict[str, list[PriceWindow]] = defaultdict(list)
         for row in tables["prices"]:
             self._prices[row["sku"]].append(
@@ -104,13 +107,29 @@ class Catalog:
         """
         return any(a.promo_id in self.exclusive_ids for a in resolution.applied)
 
-    def shipping_rule(self, city: str, method: str) -> Row | None:
+    def shipping_rule(self, city: str, method: str) -> ShippingRule | None:
         """City-specific rule first, then the ``*`` fallback; None if not offered."""
-        for wanted in (city, "*"):
-            for rule in self.shipping_rules:
-                if rule["city"] == wanted and rule["method"] == method:
-                    return rule
-        return None
+        return find_rule(self.shipping_rules, city, _method(method))
+
+
+def _method(name: str) -> Method:
+    """Unknown method names are data errors, reported like a missing rule."""
+    try:
+        return Method(name)
+    except ValueError as exc:
+        raise LookupError(f"unknown shipping method {name!r}") from exc
+
+
+def shipping_rule_from_row(row: Row) -> ShippingRule:
+    """Typed shipping rule from a dataset row."""
+    return ShippingRule(
+        rule_id=row["rule_id"],
+        city=row["city"],
+        method=Method(row["method"]),
+        fee_vnd=row["fee_vnd"],
+        lead_min_days=row["lead_min_days"],
+        lead_max_days=row["lead_max_days"],
+    )
 
 
 def tier_for_spend(spend: int, knowledge: KnowledgeBase, day: date) -> str:
@@ -153,17 +172,21 @@ def shipping_fee(
     at: datetime,
 ) -> tuple[int, str, bool]:
     """``(fee, rule_id, free_shipping_applied)`` for an order placed at ``at``."""
-    rule = catalog.shipping_rule(city, method)
-    if rule is None:
-        raise LookupError(f"no {method} shipping to {city}")
     threshold = int(
         knowledge.revision_at("shipping", vn_date(at)).params[
             "free_shipping_threshold_vnd"
         ]
     )
-    if method == "standard" and subtotal >= threshold:
-        return 0, rule["rule_id"], True
-    return int(rule["fee_vnd"]), rule["rule_id"], False
+    result = quote(
+        catalog.shipping_rules,
+        city=city,
+        method=_method(method),
+        subtotal_vnd=subtotal,
+        free_threshold_vnd=threshold,
+    )
+    if result is None:
+        raise LookupError(f"no {method} shipping to {city}")
+    return result.fee_vnd, result.rule.rule_id, result.free_shipping_applied
 
 
 def sale_items_refundable(knowledge: KnowledgeBase, day: date) -> bool:

@@ -16,7 +16,9 @@ from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy.engine import URL
 
-AppMode = Literal["dev", "test", "prod"]
+# ``simulator`` is the local demo world (Phase 6); it and ``test`` may inject a clock.
+AppMode = Literal["dev", "test", "simulator", "prod"]
+CLOCK_OVERRIDE_MODES: frozenset[str] = frozenset({"test", "simulator"})
 LogLevel = Literal["DEBUG", "INFO", "WARNING", "ERROR"]
 
 ANTHROPIC_API_HOST = "api.anthropic.com"
@@ -46,7 +48,7 @@ class Settings(BaseSettings):
     log_level: LogLevel = "INFO"
 
     postgres_host: str = "127.0.0.1"
-    postgres_port: int = 55432
+    postgres_port: int = 45432
     postgres_user: str = "fashioncs"
     # None for the local compose stack, which uses trust auth on a loopback-only
     # port; prod refuses to start without one.
@@ -54,7 +56,7 @@ class Settings(BaseSettings):
     postgres_db: str = "fashioncs"
 
     # SecretStr because a real Redis URL carries its password.
-    redis_url: SecretStr = SecretStr("redis://127.0.0.1:56379/0")
+    redis_url: SecretStr = SecretStr("redis://127.0.0.1:46379/0")
 
     anthropic_api_key: SecretStr | None = None
     # Explicit so an ambient ANTHROPIC_BASE_URL can never redirect traffic.
@@ -73,6 +75,25 @@ class Settings(BaseSettings):
     knowledge_dir: Path = PROJECT_ROOT / "knowledge"
     data_seed: int = 20261120
 
+    # Tool layer (Phase 2). Timeouts are per attempt; reads retry once.
+    tool_read_timeout_s: float = Field(default=0.5, gt=0)
+    tool_write_timeout_s: float = Field(default=1.0, gt=0)
+    # Stock: 1..stock_low_max units is "low"; an exact quantity is shown only up to
+    # stock_display_cap, so large inventories are never revealed.
+    stock_low_max: int = Field(default=3, ge=1)
+    stock_display_cap: int = Field(default=5, ge=1)
+    # phone_last4 checks on orders the caller does not own (exception matrix row 12).
+    # Limits apply to the requester only; an order is never locked (owner decision
+    # M4, 2026-11-20). Failures in the window: a staff alert at alert_failures, the
+    # requester refused at max_failures; order_alert_failures across requesters
+    # alerts staff about that order.
+    order_lookup_caller_limit: int = Field(default=10, ge=1)
+    order_lookup_caller_window_minutes: int = Field(default=60, ge=1)
+    order_lookup_max_failures: int = Field(default=5, ge=1)
+    order_lookup_alert_failures: int = Field(default=3, ge=1)
+    order_lookup_failure_window_hours: int = Field(default=24, ge=1)
+    order_lookup_order_alert_failures: int = Field(default=5, ge=1)
+
     @field_validator("knowledge_dir")
     @classmethod
     def _anchor_knowledge_dir(cls, value: Path) -> Path:
@@ -90,6 +111,15 @@ class Settings(BaseSettings):
         raise ValueError(
             "anthropic_base_url must be https (plain http only on loopback)"
         )
+
+    @model_validator(mode="after")
+    def _alert_before_refusal(self) -> Self:
+        # Staff must hear about a requester before that requester is refused.
+        if self.order_lookup_alert_failures > self.order_lookup_max_failures:
+            raise ValueError(
+                "order_lookup_alert_failures must not exceed order_lookup_max_failures"
+            )
+        return self
 
     @model_validator(mode="after")
     def _prod_is_hardened(self) -> Self:

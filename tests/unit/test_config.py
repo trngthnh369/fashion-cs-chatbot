@@ -112,3 +112,12 @@ def test_base_url_allows_plain_http_on_loopback() -> None:
     loaded = Settings(_env_file=None, anthropic_base_url="http://127.0.0.1:8080")
 
     assert loaded.anthropic_base_url == "http://127.0.0.1:8080"
+
+
+def test_staff_are_alerted_before_a_requester_is_refused() -> None:
+    with pytest.raises(ValidationError, match="order_lookup_alert_failures"):
+        Settings(
+            _env_file=None,
+            order_lookup_alert_failures=6,
+            order_lookup_max_failures=5,
+        )
