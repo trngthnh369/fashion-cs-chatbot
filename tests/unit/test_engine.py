@@ -12,11 +12,16 @@ from pathlib import Path
 from typing import Any, cast
 
 import anthropic
+import langsmith.utils as langsmith_utils
 import pytest
+from langchain_core.tracers.context import tracing_v2_callback_var
+from langchain_core.tracers.langchain import LangChainTracer
 from pydantic import BaseModel, TypeAdapter
 
+import fashioncs.engine.graph as graph_module
 from fashioncs.engine.controller import Controller, TurnInput
 from fashioncs.engine.flows import MAX_PRICED_VARIANTS, clip_words
+from fashioncs.engine.graph import TracerInstalled, TurnGraph
 from fashioncs.engine.register import DEFAULT, Register
 from fashioncs.engine.render import (
     Ask,
@@ -808,3 +813,193 @@ def test_an_authored_text_without_a_full_stop_does_not_run_on() -> None:
     text = render(segments, DEFAULT, "vi")
 
     assert "Không áp dụng đổi trả. Bạn nói rõ hơn" in text
+
+
+# --- the graph run equals the plain run --------------------------------------------
+
+
+def _set_variants_two_colors(tools: RecordingTools) -> None:
+    tools.variants = _variants({"BLK": "Đen", "WHT": "Trắng"}, ("M",))
+    tools.prices = {"OT007-WHT-M": (LIST_PRICE, LIST_PRICE)}
+
+
+def _fail_search(tools: RecordingTools) -> None:
+    tools.fail_search = True
+
+
+def _unchanged(tools: RecordingTools) -> None:
+    return None
+
+
+GRAPH_CASES: list[tuple[str, list[Any], str, Any, Register]] = [
+    (
+        "unaccented product",
+        [
+            output(
+                (Intent.PRODUCT_INFO, 0.9),
+                accent_restored="áo khoác chần bông size M giá bao nhiêu",
+                entities=EntitiesOutput(size="M"),
+            )
+        ],
+        "ao khoac chan bong size M gia bao nhieu",
+        _unchanged,
+        DEFAULT,
+    ),
+    (
+        "unaccented policy",
+        [output((Intent.POLICY_FAQ, 0.9), accent_restored="hàng sale có dc đổi ko")],
+        "hang sale co dc doi ko",
+        _unchanged,
+        DEFAULT,
+    ),
+    (
+        "two colors priced differently",
+        [output((Intent.PRODUCT_INFO, 0.9), entities=EntitiesOutput(size="M"))],
+        "áo khoác size M giá sao",
+        _set_variants_two_colors,
+        DEFAULT,
+    ),
+    (
+        "partial with an unbuilt flow",
+        [
+            output(
+                (Intent.PRODUCT_INFO, 0.9),
+                (Intent.STOCK_CHECK, 0.8),
+                (Intent.ORDER_STATUS, 0.7),
+            )
+        ],
+        "áo khoác giá sao, còn không, đơn tới đâu",
+        _unchanged,
+        DEFAULT,
+    ),
+    ("model error", [LLMOverloaded("busy")], "ao khoac", _unchanged, DEFAULT),
+    (
+        "tool down",
+        [output((Intent.PRODUCT_INFO, 0.9))],
+        "áo khoác giá sao",
+        _fail_search,
+        DEFAULT,
+    ),
+    (
+        "customer calls herself chi",
+        [output((Intent.OTHER, 0.2), address_form="chi")],
+        "chị hỏi chút",
+        _unchanged,
+        DEFAULT,
+    ),
+    (
+        "register carried in",
+        [output((Intent.OTHER, 0.2))],
+        "hỏi chút",
+        _unchanged,
+        Register("em", "chị"),
+    ),
+]
+
+
+@pytest.mark.parametrize(
+    ("script", "text", "setup", "register"),
+    [case[1:] for case in GRAPH_CASES],
+    ids=[case[0] for case in GRAPH_CASES],
+)
+async def test_the_graph_run_equals_the_plain_run(
+    script: list[Any], text: str, setup: Any, register: Register
+) -> None:
+    runs = []
+    for use_graph in (False, True):
+        engine, tools, llm = controller(*script)
+        setup(tools)
+        runner = TurnGraph(engine) if use_graph else engine
+        outcome = await runner.handle(TurnInput(text), register)
+        runs.append((outcome, tools.calls, [r for r, _ in llm.calls]))
+
+    (plain, plain_calls, plain_requests), (graph, graph_calls, graph_requests) = runs
+    assert graph == plain
+    assert graph_calls == plain_calls
+    assert graph_requests == plain_requests
+
+
+async def test_the_graph_refuses_an_empty_turn_like_the_plain_run() -> None:
+    engine, _, _ = controller()
+
+    with pytest.raises(ValueError, match="needs text"):
+        await TurnGraph(engine).handle(TurnInput("  "))
+
+
+@pytest.fixture
+def tracing_env(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Everything LangSmith needs to export, pointed at a dead local port."""
+    monkeypatch.setenv("LANGSMITH_TRACING", "true")
+    monkeypatch.setenv("LANGCHAIN_TRACING_V2", "true")
+    monkeypatch.setenv("LANGSMITH_API_KEY", "test-not-a-key")
+    monkeypatch.setenv("LANGSMITH_ENDPOINT", "http://127.0.0.1:9")
+
+
+@pytest.mark.usefixtures("tracing_env")
+async def test_the_graph_never_traces_to_langsmith(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    seen: dict[str, list[object]] = {"model": [], "route": [], "tool": []}
+    tracers: list[object] = []
+    real_init = LangChainTracer.__init__
+
+    def recording_init(self: LangChainTracer, *args: Any, **kwargs: Any) -> None:
+        tracers.append(self)
+        real_init(self, *args, **kwargs)
+
+    monkeypatch.setattr(LangChainTracer, "__init__", recording_init)
+    real_route = graph_module.route
+
+    def probed_route(u: Understanding) -> Any:
+        seen["route"].append(langsmith_utils.tracing_is_enabled())
+        return real_route(u)
+
+    monkeypatch.setattr(graph_module, "route", probed_route)
+
+    class ProbeLLM(FakeLLM):
+        async def structured(self, request: Any, schema: Any) -> Any:
+            seen["model"].append(langsmith_utils.tracing_is_enabled())
+            return await super().structured(request, schema)
+
+    class ProbeTools(RecordingTools):
+        async def search_products(self, inp: SearchInput) -> ToolResult[SearchResult]:
+            seen["tool"].append(langsmith_utils.tracing_is_enabled())
+            return await super().search_products(inp)
+
+    llm = ProbeLLM(script=[output((Intent.PRODUCT_INFO, 0.9))])
+    engine = Controller(llm=llm, tools=ProbeTools(llm), teencode=TEENCODE)
+    assert langsmith_utils.tracing_is_enabled() is True  # the environment asks
+
+    await TurnGraph(engine).handle(TurnInput("áo khoác giá sao"))
+
+    assert seen == {"model": [False], "route": [False], "tool": [False]}
+    assert tracers == []
+
+
+async def test_the_graph_refuses_to_run_under_a_caller_tracer() -> None:
+    # What ``tracing_v2_enabled()`` sets, without a real LangSmith client.
+    engine, tools, llm = controller(output((Intent.OTHER, 0.2)))
+    token = tracing_v2_callback_var.set(cast(Any, object()))
+    try:
+        with pytest.raises(TracerInstalled):
+            await TurnGraph(engine).handle(TurnInput("chào shop"))
+    finally:
+        tracing_v2_callback_var.reset(token)
+
+    assert llm.calls == []
+    assert tools.calls == []
+
+
+def test_only_turn_graph_builds_or_runs_the_graph() -> None:
+    src = Path(__file__).resolve().parents[2] / "src" / "fashioncs"
+    offenders = [
+        path.relative_to(src).as_posix()
+        for path in src.rglob("*.py")
+        if path.name != "graph.py"
+        and any(
+            needle in path.read_text(encoding="utf-8")
+            for needle in ("_build_graph", "StateGraph(", ".ainvoke(", ".astream(")
+        )
+    ]
+
+    assert offenders == []

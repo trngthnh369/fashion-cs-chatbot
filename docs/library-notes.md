@@ -24,7 +24,12 @@ Observed on this machine (Windows 11, Python 3.12.11), not from memory.
 - `_job_id` dedupes (first enqueue wins, id held while the result is kept); `_defer_by` works, but a unique id does not extend the deferral, so debounce needs its own timestamp check.
 - `Worker.close()` fails on Windows (no `SIGUSR1`); run the worker in the Linux container.
 
-### LangGraph 1.2.23 + langgraph-checkpoint-postgres 3.2.1 (throwaway env)
+### LangGraph 1.2.21 (a dependency since Phase 4 slice 2, 2026-11-21; langsmith 0.14.17, langchain-core 1.8.0)
+
+- `langsmith` comes with it and traces when `LANGSMITH_TRACING` or `LANGCHAIN_TRACING_V2` is `true`; `tracing_context(enabled=False)` wins over the environment (`langsmith.utils.tracing_is_enabled`), but not over a tracer a caller installed with `tracing_v2_enabled` (`langchain_core.tracers.context._tracing_v2_is_enabled` checks that first). `engine.graph.TurnGraph` uses the switch and refuses to run under such a tracer.
+- An offline `uv add` cannot write the universal lock from a cache that only holds this machine's wheels: registry metadata for the other platforms is needed.
+
+### langgraph-checkpoint-postgres 3.2.1 (throwaway env, not a dependency yet)
 
 - The checkpointer uses **psycopg 3** (a second driver next to asyncpg); `AsyncPostgresSaver` fails on Windows' default `ProactorEventLoop` and works under `SelectorEventLoop`; asyncpg works on the default loop.
 

@@ -10,6 +10,7 @@ dependencies = [
     "fastapi>=0.165.0",
     "httpx2>=2.16.2",
     "huggingface-hub>=2.4.0",
+    "langgraph==1.2.21",
     "numpy>=2.5.5",
     "onnxruntime>=1.32.0",
     "pgvector>=0.5.1",
@@ -80,3 +81,27 @@ markers = [
 addopts = "-ra --strict-markers --import-mode=importlib"
 # Shared contract suites (tests/contracts) are imported by the test modules.
 pythonpath = ["tests"]
+
+[tool.uv]
+# Supply-chain cooldown (coordinator decision 2026-11-21): nothing published in
+# the week before the lock enters it; move the date forward deliberately.
+exclude-newer = "2026-11-14T00:00:00Z"
+# Packages already in the lock before the cutoff was introduced (reviewed in
+# Phases 0-3, released after 2026-11-14) are capped at the upload time of their
+# locked version, so they keep it and cannot move up; every other
+# package, LangGraph and its transitive set included, obeys the cutoff.
+[tool.uv.exclude-newer-package]
+"annotated-doc" = "2026-11-18T11:06:56Z"
+"anthropic" = "2026-11-17T18:28:51Z"
+"fastapi" = "2026-11-18T19:15:38Z"
+"filelock" = "2026-11-18T01:20:04Z"
+"httpcore2" = "2026-11-16T10:12:20Z"
+"httpx2" = "2026-11-16T10:12:21Z"
+"hypothesis" = "2026-11-20T07:47:11Z"
+"librt" = "2026-11-19T14:10:50Z"
+"numpy" = "2026-11-15T21:32:29Z"
+"pydantic" = "2026-11-19T12:57:40Z"
+"pydantic-core" = "2026-11-19T12:56:39Z"
+"sqlalchemy" = "2026-11-16T21:53:36Z"
+"typer" = "2026-11-18T11:09:47Z"
+

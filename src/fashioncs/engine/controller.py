@@ -1,10 +1,11 @@
 """The deterministic controller: understand, route, run flows, render.
 
 Code owns the order of steps and every decision between them; the model is called
-once, by ``understand``, and its output is validated before anything uses it. The
-nodes are plain async functions over typed values (state in, state out), so a
-graph runtime with a checkpointer can wrap them later without changing a node; that
-wiring is not built yet (phase-04 file).
+once, by ``understand``, and its output is validated before anything uses it. A
+turn is four named steps over typed values (``understand_step`` and ``flows_step``
+are async methods, ``route`` and ``assemble`` pure functions); ``handle`` runs them
+in order, and ``engine.graph`` runs the same steps as LangGraph nodes, with a test
+holding both runs equal.
 
 ``status`` of a turn:
 
@@ -64,43 +65,63 @@ class Controller:
     async def handle(
         self, turn: TurnInput, register: Register = DEFAULT
     ) -> TurnOutcome:
+        """The plain run: the same steps, in the same order, as ``engine.graph``."""
+        u = await self.understand_step(turn)
+        decision = route(u)
+        results = await self.flows_step(u, decision)
+        return assemble(u, register, decision, results)
+
+    async def understand_step(self, turn: TurnInput) -> Understanding:
         text = turn.text.strip()
         if not text:
             raise ValueError("a turn needs text (image-only turns are not built)")
-        u = await understand(
+        return await understand(
             self.llm,
             text,
             teencode=self.teencode,
             history=turn.history,
             image_present=turn.image_present,
         )
-        reg = register.follow(u.address_form)
-        decision = route(u)
-        results = [await self._run(flow, u) for flow in decision.flows]
-        built = tuple(r for r in results if r is not None)
-        segments = (*(s for r in built for s in r.segments), *decision.asks)
-        pending = tuple(
-            f for f, r in zip(decision.flows, results, strict=True) if r is None
-        )
-        failed = tuple(r.flow for r in built if r.status == "unavailable")
-        status: TurnStatus = "replied"
-        if not segments:
-            status = "unavailable" if failed else "not_built"
-        elif pending or failed:
-            status = "partial"
-        reply = render(segments, reg, u.language) if segments else None
-        return TurnOutcome(
-            understanding=u,
-            decision=decision,
-            results=built,
-            register=reg,
-            segments=segments,
-            reply=reply,
-            status=status,
-            pending=pending,
-            failed=failed,
-        )
+
+    async def flows_step(
+        self, u: Understanding, decision: RouteDecision
+    ) -> tuple[FlowResult | None, ...]:
+        """One result per routed flow, in order; ``None`` for a flow not built."""
+        return tuple([await self._run(flow, u) for flow in decision.flows])
 
     async def _run(self, flow: Flow, u: Understanding) -> FlowResult | None:
         node = BUILT.get(flow)
         return await node(u, self.tools) if node is not None else None
+
+
+def assemble(
+    u: Understanding,
+    register: Register,
+    decision: RouteDecision,
+    results: tuple[FlowResult | None, ...],
+) -> TurnOutcome:
+    """The turn's outcome from its steps; pure, so both runs share it."""
+    reg = register.follow(u.address_form)
+    built = tuple(r for r in results if r is not None)
+    segments = (*(s for r in built for s in r.segments), *decision.asks)
+    pending = tuple(
+        f for f, r in zip(decision.flows, results, strict=True) if r is None
+    )
+    failed = tuple(r.flow for r in built if r.status == "unavailable")
+    status: TurnStatus = "replied"
+    if not segments:
+        status = "unavailable" if failed else "not_built"
+    elif pending or failed:
+        status = "partial"
+    reply = render(segments, reg, u.language) if segments else None
+    return TurnOutcome(
+        understanding=u,
+        decision=decision,
+        results=built,
+        register=reg,
+        segments=segments,
+        reply=reply,
+        status=status,
+        pending=pending,
+        failed=failed,
+    )

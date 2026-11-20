@@ -137,14 +137,80 @@ Also noted: "Dạ" before a capitalised product name is kept for the owner's ren
 
 ### Deviations (logged, conservative choice)
 
-- No LangGraph yet: it is not in `uv.lock`. An offline install from the local uv cache resolves (`uv pip install --offline --dry-run langgraph==1.2.23 langgraph-checkpoint-postgres==3.2.1`, 2026-11-21, nothing installed), but adding a dependency is its own reviewed step and both disks are nearly full, so it is the next slice.
-  The nodes are plain async functions over typed values sequenced by `Controller`, so a graph runtime and the Postgres checkpointer can wrap them unchanged; the first step below stays open.
+- No LangGraph in slice 1 (it arrived in slice 2, below).
+  The nodes were plain async functions over typed values sequenced by `Controller`; slice 2 wraps them as a LangGraph graph unchanged (the Postgres checkpointer is still open).
 - `Understanding.normalized_query` of the state contract is `accent_restored` (model proposal) and `restored` (code-accepted), restricted to diacritics only; the rewrite the plan allowed is ruled out by the "no lossy guessing" decision.
 - English replies cite Vietnamese clause texts as they are until English renderings exist.
 - Not in this slice: `load_state` and persistence, `resolve_policy_context`, every other flow, the phrase bank and `chat` segments, the screen, `write_reply`, `post_check`, `render_and_send`, the image path, the real handoff for `not_built` and `unavailable` turns.
 
-### Open criteria (Phase 4 is NOT done until both hold)
+### Open criteria (Phase 4 is NOT done until all hold)
 
 - [ ] **End-to-end unaccented gate**: unaccented (and teencode) retrieval measured after the understanding step meets the same thresholds (recall@5 ≥ 0.90, MRR ≥ 0.75, gap ≤ 5 points), once the owner provides API keys; the gate re-spec stays a proposal in `phase-03-rag.md` until the reranker bake-off result exists.
+- [ ] **Live schema check**: the real API accepts `UnderstandingOutput` as a structured-output schema and returns a valid instance (only the SDK transform is tested keylessly), once keys exist (coordinator decision, 2026-11-21).
 - [ ] Every step and success criterion above.
+
+### Owner spot-check (defaults in force until the owner decides)
+
+Coordinator decision of 2026-11-21: the current proposals are the defaults; the owner checks them when convenient, nothing waits on it.
+- [ ] Forms of address: default `mình / bạn`; a customer who calls themself "anh" or "chị" moves the pair to `em / anh` or `em / chị`, sticky for the conversation; the bot never calls a customer "em" (`engine/register.py`).
+- [ ] "Dạ" before a capitalised product name ("Dạ Áo khoác chần bông size M đang có giá ..."), kept as written in the catalog rather than lower-cased (`engine/render.py`).
+
+## Slice 2: LangGraph wiring (2026-11-21)
+
+Coordinator decision of 2026-11-21: add LangGraph from the uv cache only, pin it in the lock, wrap the existing nodes as a graph without changing their logic, and test that a graph run equals the plain-function run; stop if uv needs the network.
+- `uv pip install --offline --dry-run langgraph==1.2.23` resolves from the cache (24 packages), but `uv add --offline langgraph==1.2.23` cannot write the universal lock: `xxhash>=3.5.0 needs to be downloaded from a registry` (the lock needs registry metadata for every platform, the cache holds only what this machine used).
+- Stopped there: `pyproject.toml` and `uv.lock` unchanged, nothing installed; free space C: 1.26 GB, D: 1.07 GB.
+- Coordinator decision (option 1): one online `uv add langgraph==1.2.23` from public PyPI for the lock metadata. C: went from 1.256 GB to 1.239 GB and D: from 1.066 GB to 1.047 GB; nothing else was fetched.
+
+### Lock review
+
+Final state after the cooldown re-lock below: `langgraph==1.2.21` pinned in `pyproject.toml`; `uv.lock` gains 24 packages, all from `https://pypi.org/simple` with sha256 hashes, all published before 2026-11-14, and changes or removes none of the packages locked before.
+
+| Package | Version | Licence |
+|---|---|---|
+| langgraph, langgraph-checkpoint, langgraph-prebuilt, langgraph-sdk | 1.2.21, 4.3.1, 1.1.1, 0.4.14 | MIT |
+| langchain-core, langchain-protocol | 1.8.0, 0.0.21 | MIT |
+| langsmith | 0.14.17 | MIT |
+| httpx, httpcore | 0.28.1, 1.0.9 | BSD-3-Clause |
+| requests, requests-toolbelt, urllib3, certifi, charset-normalizer | 2.34.2, 1.0.0, 2.8.0, 2026.10.23, 3.5.2 | Apache-2.0, Apache-2.0, MIT, MPL-2.0, MIT |
+| jsonpatch, jsonpointer | 1.47, 3.12 | BSD-3-Clause |
+| orjson, ormsgpack, xxhash, zstandard, uuid-utils | 3.13.0, 1.13.1, 4.1.0, 0.25.0, 0.19.0 | MPL-2.0 AND (Apache-2.0 OR MIT), Apache-2.0 OR MIT, BSD-2-Clause, BSD-3-Clause, BSD-3-Clause |
+| tenacity, distro, websockets | 9.2.1, 1.9.0, 17.4 | Apache-2.0, Apache-2.0, BSD-3-Clause |
+
+All permissive; MPL-2.0 (certifi, orjson) is file-level copyleft that only binds modified files of those packages, and nothing is modified or vendored.
+Nothing unexpected, with one point to handle: `langsmith` is the client of an external tracing service, enabled by a `LANGSMITH_TRACING` or `LANGCHAIN_TRACING_V2` environment variable, and a trace would carry turn state (customer text).
+Every graph run is therefore wrapped in `tracing_context(enabled=False)`, which `langchain_core` checks before the environment (`langsmith/utils.py` `tracing_is_enabled`); a test sets both variables and checks tracing is off inside the run.
+`httpx` (the old client) arrives next to `httpx2`; nothing of ours imports it.
+
+### Cooldown re-lock (coordinator decision, 2026-11-21)
+
+One more online `uv lock` with `[tool.uv] exclude-newer = "2026-11-14T00:00:00Z"` recorded in `pyproject.toml`, so later locks keep the cutoff; C: went from 1.230 GB to 1.219 GB.
+LangGraph 1.2.23 itself was published on 2026-11-19, so the newest LangGraph inside the cutoff, 1.2.21 (2026-11-12), is now the pin.
+Versions that moved back: langgraph 1.2.23 -> 1.2.21, langgraph-checkpoint 4.3.2 -> 4.3.1, langgraph-prebuilt 1.1.3 -> 1.1.1, langchain-core 1.8.4 -> 1.8.0, langchain-protocol 0.0.22 -> 0.0.21, langsmith 0.15.1 -> 0.14.17, jsonpatch 1.48 -> 1.47 (licences re-checked: unchanged).
+Deviation, conservative choice: 13 packages locked before this slice (Phases 0-3) were themselves published after 2026-11-14 (annotated-doc, anthropic 2.10.0, fastapi, filelock, httpcore2, httpx2, hypothesis, librt, numpy, pydantic, pydantic-core, sqlalchemy, typer), and the project's lower bounds (for example `anthropic>=2.10.0`, whose behaviour `library-notes.md` records) need them.
+A global cutoff would have forced downgrading that reviewed stack and loosening its bounds, so each of the 13 is capped by `[tool.uv.exclude-newer-package]` at the upload time of its locked version: it keeps exactly that version and cannot move up, and nothing published in the last week enters the lock.
+The full suite (601 tests) passed on the re-locked environment, the tracing tests included; `uv lock --check` is clean.
+
+### Built
+
+- `engine/graph.py`: a private `_build_graph` compiles a `StateGraph` over `TurnState` (`turn` and `register` required) with four nodes, `understand` -> `route` -> `flows` -> `assemble`, each wrapping one existing step unchanged and returning only its own key; `TurnGraph.handle` has `Controller.handle`'s contract and is the only way to run the graph.
+- Tracing guard: every run is inside `tracing_context(enabled=False)`, and a run refuses to start (`TracerInstalled`) under a tracer the caller installed with `tracing_v2_enabled`, since that one is checked before the switch (`langchain_core/tracers/context.py` `_tracing_v2_is_enabled`).
+- `engine/controller.py`: `handle` now calls the same named steps (`understand_step`, `route`, `flows_step`, the pure `assemble`), so the plain run and the graph share every line of logic.
+- No checkpointer yet: `langgraph-checkpoint-postgres` (psycopg 3, `SelectorEventLoop` on Windows, `library-notes.md`) comes with `load_state` and persistence.
+
+### Tests
+
+`test_the_graph_run_equals_the_plain_run` runs seven scripted cases (unaccented product and policy, colors priced differently, a partial turn with unbuilt flows, a model error, a tool outage, a register carried in) through both runs with fresh fakes and requires equal `TurnOutcome`s, equal tool-call logs (inputs and order) and equal model requests; a deliberate break of the graph (dropping the carried register) makes it fail.
+Plus: an empty turn is refused by both runs; with every LangSmith variable set (endpoint pointed at a dead local port) tracing is off in the model call, the sync `route` node and a tool call, and no `LangChainTracer` is created; a run under a caller-installed tracer is refused before any model or tool call; a guard test fails if any module other than `graph.py` builds or invokes a graph.
+
+### Slice review (2026-11-21)
+
+python-reviewer and security-reviewer in parallel; no CRITICAL or HIGH. Behaviour drift between the two runs: none found.
+Fixed: the tracing guard lived in the wrapper while the builder was public (MEDIUM, both reviewers): the builder is now private, the caller-tracer case refuses to run, and the test covers more switches and nodes; the state's required keys, two more equality cases (a customer calling herself "chị", a low-confidence ask), and the docs (controller docstring, library notes, this file).
+Recorded, not changed:
+- Four transitive packages were published one or two days before the first lock; resolved by the cooldown re-lock below.
+- `langgraph-sdk` and `websockets` are unused remote-client code that come as hard dependencies; nothing of ours imports them.
+- Deployment (Phase 6) should start with `LANGSMITH_*`, `LANGCHAIN_*` and `OTEL_EXPORTER_*` unset or refused, and egress allow-listed, as a second layer behind the run guard.
+- A stray `LANGCHAIN_TRACING=true` (the removed v1 tracer) makes `langchain_core` raise on every run; that is its behaviour with or without the guard.
+- The security reviewer could not read `.venv` (blocked by a local ignore rule); the licence table was taken from the installed package metadata (`importlib.metadata`) in this session, and the tracing precedence was read in the installed sources by the python reviewer.
 
