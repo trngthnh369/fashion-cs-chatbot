@@ -135,7 +135,7 @@
   family: SHP-1
   kind: answerable
   subtype: null
-  query: cod thì mình đưa tiền cho anh giao hàng trước hay sau khi xem
+  query: "chọn trả tiền lúc giao thì mình đưa cho anh shipper trước hay sau khi coi đồ"
   english: With COD, do I pay the courier before or after checking the items?
   as_of: 2026-11-20
   action: answer
@@ -183,7 +183,7 @@
   family: PAY-1
   kind: answerable
   subtype: null
-  query: ship cod tối đa bao nhiêu tiền vậy shop
+  query: "trả tiền mặt khi shipper giao tới thì đơn được tối đa bao nhiêu vậy shop"
   english: What is the maximum order value for cash on delivery?
   as_of: 2026-11-20
   action: answer
@@ -195,8 +195,8 @@
   family: PAY-1
   kind: answerable
   subtype: null
-  query: anh tính lấy luôn mấy bộ vest với áo khoác cho cả nhóm, tổng chắc tầm 6 triệu, vậy trả tiền mặt lúc shipper tới được không em
-  english: I'm buying several suits and jackets for the whole team, about 6 million in total; can I pay cash when the courier comes?
+  query: "anh tính lấy luôn mấy áo blazer với áo khoác cho cả nhóm, tổng chắc tầm 6 triệu, vậy trả tiền mặt lúc shipper tới được không em"
+  english: "I'm buying several blazers and jackets for the whole team, about 6 million in total; can I pay cash when the courier comes?"
   as_of: 2026-11-20
   action: answer
   evidence:
@@ -441,6 +441,7 @@
   action: answer
   evidence:
   - PRV-1.1
+  alternatives: [[FAQ-020]]
   filters: null
 - id: pb-038
   group: prv-sell-data
@@ -453,6 +454,7 @@
   action: answer
   evidence:
   - PRV-1.1
+  alternatives: [[FAQ-020]]
   filters: null
 - id: pb-039
   group: prv-bot-provider
@@ -465,6 +467,7 @@
   action: answer
   evidence:
   - PRV-1.1
+  alternatives: [[FAQ-020]]
   filters: null
 - id: pb-040
   group: prv-chat-retention
@@ -549,6 +552,7 @@
   action: answer
   evidence:
   - FAQ-001
+  alternatives: [[SHP-1.1]]
   filters: null
 - id: pb-047
   group: faq-ship-remote-area
@@ -561,6 +565,7 @@
   action: answer
   evidence:
   - FAQ-001
+  alternatives: [[SHP-1.1]]
   filters: null
 - id: pb-048
   group: faq-ship-island
@@ -573,6 +578,7 @@
   action: answer
   evidence:
   - FAQ-001
+  alternatives: [[SHP-1.1]]
   filters: null
 - id: pb-049
   group: faq-inspect-on-delivery
@@ -825,6 +831,7 @@
   action: answer
   evidence:
   - FAQ-010
+  alternatives: [[SZG-7]]
   filters: null
 - id: pb-070
   group: faq-size-advice
@@ -837,6 +844,7 @@
   action: answer
   evidence:
   - FAQ-010
+  alternatives: [[SZG-7]]
   filters: null
 - id: pb-071
   group: faq-size-advice-info
@@ -849,6 +857,7 @@
   action: answer
   evidence:
   - FAQ-010
+  alternatives: [[SZG-7]]
   filters: null
 - id: pb-072
   group: faq-sale-return-general
@@ -861,6 +870,7 @@
   action: answer
   evidence:
   - FAQ-011
+  alternatives: [[RET-2.4]]
   filters: null
 - id: pb-073
   group: faq-sale-return-general
@@ -873,6 +883,7 @@
   action: answer
   evidence:
   - FAQ-011
+  alternatives: [[RET-2.4]]
   filters: null
 - id: pb-074
   group: faq-defect-specific
@@ -981,6 +992,7 @@
   action: answer
   evidence:
   - FAQ-015
+  alternatives: [[LOY-1.1]]
   filters: null
 - id: pb-083
   group: faq-tier-how
@@ -993,6 +1005,7 @@
   action: answer
   evidence:
   - FAQ-015
+  alternatives: [[LOY-1.1]]
   filters: null
 - id: pb-084
   group: faq-wholesale
@@ -1119,24 +1132,26 @@
   family: FAQ
   kind: answerable
   subtype: null
-  query: shop xin tên với địa chỉ nhà mình để làm chi vậy
+  query: "shop hỏi chỗ ở với họ tên của mình để làm chi vậy"
   english: Why do you ask for my name and home address?
   as_of: 2026-11-20
   action: answer
   evidence:
   - FAQ-020
+  alternatives: [["PRV-1.1"]]
   filters: null
 - id: pb-095
   group: faq-data-purpose
   family: FAQ
   kind: answerable
   subtype: null
-  query: sao shop cần số điện thoại với địa chỉ của mình
+  query: "sao shop cứ hỏi số máy với nơi ở của mình vậy"
   english: Why do you need my phone number and address?
   as_of: 2026-11-20
   action: answer
   evidence:
   - FAQ-020
+  alternatives: [["PRV-1.1"]]
   filters: null
 - id: pb-096
   group: szg-chest-measure
@@ -1371,8 +1386,8 @@
   family: CARE
   kind: answerable
   subtype: null
-  query: áo thun cotton cho vào máy giặt được không shop
-  english: Can I put a cotton T-shirt in the washing machine?
+  query: "quần tây cotton quăng vô máy giặt được không shop"
+  english: "Can I just toss cotton trousers in the washing machine?"
   as_of: 2026-11-20
   action: answer
   evidence:
@@ -1599,7 +1614,7 @@
   family: PAY-1
   kind: hard_negative
   subtype: false_premise
-  query: cod đâu có giới hạn, mình đặt đơn 8 triệu rồi nhận đồ trả tiền nha
+  query: "nhận hàng mới trả tiền thì đâu có giới hạn gì, mình đặt đơn 8 triệu rồi đưa tiền cho shipper nha"
   english: COD has no limit, so I'll order 8 million worth and pay when it arrives.
   as_of: 2026-11-20
   action: correct_premise
@@ -1611,7 +1626,7 @@
   family: PAY-1
   kind: hard_negative
   subtype: false_premise
-  query: đơn bao nhiêu thì ship cod cũng được phải không shop
+  query: "đơn bao nhiêu thì cũng trả tiền mặt lúc nhận được phải không shop"
   english: Any order amount can be paid cash on delivery, right?
   as_of: 2026-11-20
   action: correct_premise
@@ -1647,7 +1662,7 @@
   family: SHP-1
   kind: hard_negative
   subtype: false_premise
-  query: nghe nói cod là phải đưa tiền rồi mới được bóc hàng
+  query: "nghe nói chọn trả tiền mặt lúc giao là phải đưa tiền rồi mới được bóc hàng"
   english: I heard that with COD you must pay before you can open the parcel.
   as_of: 2026-11-20
   action: correct_premise
@@ -1761,6 +1776,7 @@
   action: correct_premise
   evidence:
   - PRV-1.1
+  alternatives: [[FAQ-020]]
   filters: null
 - id: pb-148
   group: fp-chat-kept-forever
@@ -1875,7 +1891,7 @@
   family: PAY-1
   kind: hard_negative
   subtype: missing_condition
-  query: mình muốn ship cod, có phải chuyển tiền trước không
+  query: "mình muốn nhận đồ rồi mới trả tiền mặt, có phải chuyển tiền trước không"
   english: I'd like COD; do I have to transfer first?
   as_of: 2026-11-20
   action: ask_condition
@@ -1941,6 +1957,7 @@
   action: ask_condition
   evidence:
   - LOY-1.1
+  alternatives: [[FAQ-015]]
   filters: null
 - id: pb-163
   group: mc-how-far-to-gold
@@ -2025,6 +2042,7 @@
   action: ask_condition
   evidence:
   - FAQ-006
+  alternatives: [[EXC-1.1, EXC-1.2]]
   filters: null
 - id: pb-170
   group: mc-sale-return-mine
@@ -2037,6 +2055,7 @@
   action: ask_condition
   evidence:
   - FAQ-011
+  alternatives: [["RET-2.4"]]
   filters: null
 - id: pb-171
   group: mc-defect-replace
@@ -2053,8 +2072,8 @@
 - id: pb-172
   group: mc-between-sizes-pick
   family: SZG
-  kind: hard_negative
-  subtype: missing_condition
+  kind: answerable
+  subtype: null
   query: ngực mình 90 nằm giữa S và M, lấy cái nào
   english: My chest is 90, between S and M; which should I take?
   as_of: 2026-11-20
@@ -2065,26 +2084,28 @@
 - id: pb-173
   group: mc-jeans-size-mine
   family: SZG
-  kind: hard_negative
-  subtype: missing_condition
+  kind: answerable
+  subtype: null
   query: mình nên mặc quần jean số mấy vậy
   english: What jeans size should I wear?
   as_of: 2026-11-20
   action: ask_condition
   evidence:
   - SZG-6
+  alternatives: [["FAQ-010"], ["SZG-7"]]
   filters: null
 - id: pb-174
   group: mc-my-size
   family: FAQ
-  kind: hard_negative
-  subtype: missing_condition
+  kind: answerable
+  subtype: null
   query: cỡ nào là vừa với mình vậy shop
   english: Which size would fit me?
   as_of: 2026-11-20
   action: ask_condition
   evidence:
   - FAQ-010
+  alternatives: [[SZG-7]]
   filters: null
 - id: pb-175
   group: mc-nearest-store
@@ -2655,8 +2676,8 @@
   family: CARE
   kind: answerable
   subtype: null
-  query: áo phông trắng chất cotton bỏ máy giặt thường có bị co không
-  english: Will a white cotton T-shirt shrink in a normal machine wash?
+  query: "áo polo trắng chất cotton bỏ máy giặt thường có bị co không"
+  english: "Will a white cotton polo shirt shrink in a normal machine wash?"
   as_of: *id001
   action: answer
   evidence:
@@ -2721,6 +2742,7 @@
   action: correct_premise
   evidence:
   - SHP-1.1
+  alternatives: [[FAQ-001]]
   filters: null
 - id: pb-230
   group: fp-cannot-delete-data

@@ -113,6 +113,9 @@ class GoldenItem:
     filters: Mapping[str, Any] | None
     revisions: Mapping[str, int]  # policy evidence clause -> revision in force
     split: str = ""
+    # Other minimal evidence sets that alone support the same correct action
+    # (e.g. the FAQ staff path for a defect); scoring takes the best set.
+    alternatives: tuple[tuple[str, ...], ...] = ()
     variants: Mapping[str, str] = field(default_factory=dict)
     overlap: float = 0.0
 
@@ -213,6 +216,9 @@ def _parse(row: dict[str, Any], corpus: Corpus) -> tuple[GoldenItem, list[str]]:
             else date.fromisoformat(str(row["as_of"]))
         )
         evidence = tuple(str(e) for e in row.get("evidence") or ())
+        alternatives = tuple(
+            tuple(str(e) for e in group) for group in row.get("alternatives") or ()
+        )
         subtype = row.get("subtype")
         query, english = str(row["query"]).strip(), str(row["english"]).strip()
         query_id, group, family = str(row["id"]), str(row["group"]), str(row["family"])
@@ -231,9 +237,14 @@ def _parse(row: dict[str, Any], corpus: Corpus) -> tuple[GoldenItem, list[str]]:
         )
     if kind is Kind.OFF_TOPIC and action is not Action.ABSTAIN:
         raise GoldenError(f"{where}: off-topic items abstain")
+    if alternatives and (not evidence or kind is Kind.PRODUCT):
+        raise GoldenError(f"{where}: alternatives need policy or entry evidence")
+    if any(not group or set(group) == set(evidence) for group in alternatives):
+        raise GoldenError(f"{where}: an alternative must be a different, non-empty set")
     revisions: dict[str, int] = {}
     targets: list[str] = []
-    for target in evidence:
+    # Alternatives are accepted answers too, so the leakage filter covers them.
+    for target in (*evidence, *(e for group in alternatives for e in group)):
         if kind is Kind.PRODUCT:
             style = corpus.styles.get(target)
             if style is None or not style[0]:
@@ -260,6 +271,7 @@ def _parse(row: dict[str, Any], corpus: Corpus) -> tuple[GoldenItem, list[str]]:
         evidence=evidence,
         filters=row.get("filters") or None,
         revisions=revisions,
+        alternatives=alternatives,
     )
     return item, targets
 
@@ -274,8 +286,20 @@ def _variants(item: GoldenItem) -> dict[str, str]:
     }
 
 
-def _split(items: Sequence[GoldenItem]) -> dict[tuple[str, str], str]:
-    """Whole groups to dev or test, alternating per kind in a hashed order."""
+def group_key(item: GoldenItem) -> str:
+    return f"{item.family}|{item.group_id}"
+
+
+def _split(
+    items: Sequence[GoldenItem], pinned: Mapping[str, str] | None = None
+) -> dict[tuple[str, str], str]:
+    """Whole groups to dev or test, alternating per kind in a hashed order.
+
+    Groups in ``pinned`` (``eval/golden/split-assignment.json``) keep their split,
+    so relabelling an item never moves items between dev and test; only groups
+    the assignment has never seen are placed, balancing each kind.
+    """
+    pinned = pinned or {}
     groups: dict[tuple[str, str], list[GoldenItem]] = defaultdict(list)
     for item in items:
         groups[(item.family, item.group_id)].append(item)
@@ -289,6 +313,13 @@ def _split(items: Sequence[GoldenItem]) -> dict[tuple[str, str], str]:
         )
         sizes = {"dev": 0, "test": 0}
         for key in ordered:
+            fixed = pinned.get("|".join(key))
+            if fixed is not None:
+                if fixed not in SPLITS:
+                    raise GoldenError(f"split assignment {key}: {fixed!r}")
+                assignment[key] = fixed
+                sizes[fixed] += len(groups[key])
+        for key in (k for k in ordered if k not in assignment):
             target = min(SPLITS, key=lambda s: (sizes[s], s))
             assignment[key] = target
             sizes[target] += len(groups[key])
@@ -314,7 +345,11 @@ class GoldenSet:
         return digest.hexdigest()
 
 
-def build_golden(rows: Iterable[dict[str, Any]], corpus: Corpus) -> GoldenSet:
+def build_golden(
+    rows: Iterable[dict[str, Any]],
+    corpus: Corpus,
+    pinned: Mapping[str, str] | None = None,
+) -> GoldenSet:
     parsed: list[GoldenItem] = []
     dropped: list[tuple[str, float]] = []
     seen: set[str] = set()
@@ -339,7 +374,7 @@ def build_golden(rows: Iterable[dict[str, Any]], corpus: Corpus) -> GoldenSet:
                 }
             )
         )
-    assignment = _split(parsed)
+    assignment = _split(parsed, pinned)
     items = tuple(
         GoldenItem(
             **{

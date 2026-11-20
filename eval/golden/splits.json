@@ -1,8 +1,10 @@
 {
- "dev_checksum": "92411cfa26f2582a3066fabc8078bf5dd70ea921f58a6f0cb8bec0aa8147525e",
- "dev_items": 336,
- "dropped_by_overlap": 40,
- "frozen": false,
- "test_checksum": "038212df6adc32809338b00629dd3fa4d2b9121f7608c21ea4012be9d1af2aec",
- "test_items": 329
+ "dev_checksum": "3719707434f2b53a33f5271a4b18c9e8f29ff1ca62012fdef67916dd5d94e62b",
+ "dev_items": 338,
+ "dropped_by_overlap": 37,
+ "frozen": true,
+ "frozen_after": "acceptance audit .claude/artifacts/phase3x/audit-report-4.json (1 error of 30, fixed)",
+ "frozen_on": "2026-11-21",
+ "test_checksum": "d01c6c6d21e5c1a488ed94816b625f86777d3eac0f09dde29fd752defff2bcdc",
+ "test_items": 330
 }

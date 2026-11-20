@@ -48,6 +48,7 @@
 - Accent folding, unaccenting and tokenizing happen only in `knowledge/normalize.py`; a change to it, the chunker or `teencode.yaml` changes `pipeline_version` and re-indexes.
 - Retrieval SQL interpolates only code constants (the generation's vector table, the filter fragment); customer text is always a bound parameter.
 - Keyless tests embed nothing: they read `eval/fixtures/embeddings/g1/`; a miss fails with the refresh hint, never falls back. A new test query goes into `extra_queries.yaml`, then `uv run fashioncs embed-cache refresh`.
+- Golden labels change only through `eval/golden/AUTHORING.md` rules; a group's split never changes (`split-assignment.json`), and the frozen set (`splits.json`) is re-checked by checksum.
 - `eval tune` re-derives fusion weights and decision thresholds on the dev split only; the gate thresholds (plan 3.10) change only with owner approval; the test split stays untouched until the owner freezes the golden set.
 - A generation's fingerprint is a literal in its migration; a unit test checks both agree. Index tables (`INDEX_TABLES`) are never touched by a dataset load.
 

@@ -19,7 +19,7 @@
   as_of: 2026-11-20
   action: answer
   evidence: [DR001, DR004, DR005]
-  filters: null
+  filters: {"category": "DR", "gender": null, "color": null, "size": null, "max_price": null, "occasion": "party"}
 - id: pc-003
   group: prod-party-dress-soft
   family: DR
@@ -30,7 +30,7 @@
   as_of: 2026-11-20
   action: answer
   evidence: [DR001, DR004, DR005]
-  filters: null
+  filters: {"category": "DR", "gender": null, "color": null, "size": null, "max_price": null, "occasion": "party"}
 - id: pc-004
   group: prod-men-slim-jeans-work
   family: JN
@@ -41,7 +41,7 @@
   as_of: 2026-11-20
   action: answer
   evidence: [JN001]
-  filters: null
+  filters: {"category": "JN", "gender": "men", "color": null, "size": null, "max_price": null, "occasion": "work"}
 - id: pc-005
   group: prod-warm-knit
   family: KN
@@ -52,7 +52,7 @@
   as_of: 2026-11-20
   action: answer
   evidence: [KN001, KN002, KN003, KN004, KN005, KN007]
-  filters: null
+  filters: {"category": "KN", "gender": null, "color": null, "size": null, "max_price": null, "occasion": null}
 - id: pc-006
   group: prod-warm-knit
   family: KN
@@ -63,7 +63,7 @@
   as_of: 2026-11-20
   action: answer
   evidence: [KN001, KN002, KN003, KN004, KN005, KN007]
-  filters: null
+  filters: {"category": "KN", "gender": null, "color": null, "size": null, "max_price": null, "occasion": null}
 - id: pc-007
   group: prod-silk-shirt
   family: SM
@@ -74,7 +74,7 @@
   as_of: 2026-11-20
   action: answer
   evidence: [SM004]
-  filters: null
+  filters: {"category": "SM", "gender": null, "color": null, "size": null, "max_price": null, "occasion": null}
 - id: pc-008
   group: prod-linen-dress-weekend
   family: DR
@@ -85,7 +85,7 @@
   as_of: 2026-11-20
   action: answer
   evidence: [DR002, DR005]
-  filters: null
+  filters: {"category": "DR", "gender": null, "color": null, "size": null, "max_price": null, "occasion": "casual"}
 - id: pc-009
   group: prod-office-skirt
   family: CV
@@ -96,7 +96,7 @@
   as_of: 2026-11-20
   action: answer
   evidence: [CV001, CV002, CV006]
-  filters: null
+  filters: {"category": "CV", "gender": null, "color": null, "size": null, "max_price": null, "occasion": "work"}
 - id: pc-010
   group: prod-wool-coat-women
   family: OT
@@ -107,7 +107,7 @@
   as_of: 2026-11-20
   action: answer
   evidence: [OT004]
-  filters: null
+  filters: {"category": "OT", "gender": null, "color": null, "size": null, "max_price": null, "occasion": null}
 - id: pc-011
   group: prod-office-blazer-women
   family: BZ
@@ -118,7 +118,7 @@
   as_of: 2026-11-20
   action: answer
   evidence: [BZ003]
-  filters: null
+  filters: {"category": "BZ", "gender": "women", "color": null, "size": null, "max_price": null, "occasion": "work"}
 - id: pc-012
   group: prod-office-trousers-men
   family: QT
@@ -129,7 +129,7 @@
   as_of: 2026-11-20
   action: answer
   evidence: [QT002, QT005]
-  filters: null
+  filters: {"category": "QT", "gender": "men", "color": null, "size": null, "max_price": null, "occasion": "work"}
 - id: pc-013
   group: prod-polo-dad-office
   family: PL
@@ -140,7 +140,7 @@
   as_of: 2026-11-20
   action: answer
   evidence: [PL002, PL004, PL005]
-  filters: null
+  filters: {"category": "PL", "gender": "men", "color": null, "size": null, "max_price": null, "occasion": "work"}
 - id: pc-014
   group: prod-women-jeans-daily
   family: JN
@@ -151,7 +151,7 @@
   as_of: 2026-11-20
   action: answer
   evidence: [JN004]
-  filters: null
+  filters: {"category": "JN", "gender": "women", "color": null, "size": null, "max_price": null, "occasion": "everyday"}
 - id: pc-015
   group: prod-denim-skirt
   family: CV
@@ -162,7 +162,7 @@
   as_of: 2026-11-20
   action: answer
   evidence: [CV004]
-  filters: null
+  filters: {"category": "CV", "gender": null, "color": null, "size": null, "max_price": null, "occasion": null}
 - id: pc-016
   group: prod-leather-gift-bf
   family: AC
@@ -173,7 +173,7 @@
   as_of: 2026-11-20
   action: answer
   evidence: [AC002, AC006]
-  filters: null
+  filters: {"category": null, "gender": "men", "color": null, "size": null, "max_price": null, "occasion": null}
 - id: pc-017
   group: prod-silk-scarf
   family: AC
@@ -184,7 +184,7 @@
   as_of: 2026-11-20
   action: answer
   evidence: [AC003]
-  filters: null
+  filters: {"category": "AC", "gender": null, "color": null, "size": null, "max_price": null, "occasion": null}
 - id: pc-018
   group: prod-men-knit-work
   family: KN
@@ -195,7 +195,7 @@
   as_of: 2026-11-20
   action: answer
   evidence: [KN001, KN002]
-  filters: null
+  filters: {"category": "KN", "gender": "men", "color": null, "size": null, "max_price": null, "occasion": "work"}
 - id: pc-019
   group: prod-thin-cardigan
   family: KN
@@ -206,7 +206,7 @@
   as_of: 2026-11-20
   action: answer
   evidence: [KN003]
-  filters: null
+  filters: {"category": "KN", "gender": null, "color": null, "size": null, "max_price": null, "occasion": null}
 - id: pc-020
   group: prod-men-party-shirt
   family: SM
@@ -217,7 +217,7 @@
   as_of: 2026-11-20
   action: answer
   evidence: [SM001, SM007]
-  filters: null
+  filters: {"category": "SM", "gender": "men", "color": null, "size": null, "max_price": null, "occasion": "party"}
 - id: pc-021
   group: prod-daily-dress
   family: DR
@@ -228,7 +228,7 @@
   as_of: 2026-11-20
   action: answer
   evidence: [DR003, DR004, DR006]
-  filters: null
+  filters: {"category": "DR", "gender": null, "color": null, "size": null, "max_price": null, "occasion": "everyday"}
 - id: pc-022
   group: prod-party-knit
   family: KN
@@ -239,7 +239,7 @@
   as_of: 2026-11-20
   action: answer
   evidence: [KN004]
-  filters: null
+  filters: {"category": "KN", "gender": null, "color": null, "size": null, "max_price": null, "occasion": "party"}
 - id: pc-023
   group: prod-windbreaker
   family: OT
@@ -250,7 +250,7 @@
   as_of: 2026-11-20
   action: answer
   evidence: [OT005]
-  filters: null
+  filters: {"category": "OT", "gender": null, "color": null, "size": null, "max_price": null, "occasion": null}
 - id: pc-024
   group: prod-women-work-jacket
   family: OT
@@ -261,7 +261,7 @@
   as_of: 2026-11-20
   action: answer
   evidence: [OT003, OT006]
-  filters: null
+  filters: {"category": "OT", "gender": "women", "color": null, "size": null, "max_price": null, "occasion": "work"}
 - id: pc-025
   group: prod-men-work-shirt
   family: SM
@@ -272,7 +272,7 @@
   as_of: 2026-11-20
   action: answer
   evidence: [SM003, SM006]
-  filters: null
+  filters: {"category": "SM", "gender": "men", "color": null, "size": null, "max_price": null, "occasion": "work"}
 - id: pc-026
   group: prod-long-skirt
   family: CV
@@ -283,7 +283,7 @@
   as_of: 2026-11-20
   action: answer
   evidence: [CV005]
-  filters: null
+  filters: {"category": "CV", "gender": null, "color": null, "size": null, "max_price": null, "occasion": null}
 - id: pc-027
   group: prod-wool-blazer
   family: BZ
@@ -294,7 +294,7 @@
   as_of: 2026-11-20
   action: answer
   evidence: [BZ001, BZ003, BZ004, BZ005, BZ006]
-  filters: null
+  filters: {"category": "BZ", "gender": null, "color": null, "size": null, "max_price": null, "occasion": null}
 - id: pc-028
   group: prod-linen-blazer-summer
   family: BZ
@@ -305,7 +305,7 @@
   as_of: 2026-11-20
   action: answer
   evidence: [BZ002]
-  filters: null
+  filters: {"category": "BZ", "gender": null, "color": null, "size": null, "max_price": null, "occasion": null}
 - id: pc-029
   group: prod-linen-dress
   family: DR
@@ -316,7 +316,7 @@
   as_of: 2026-11-20
   action: answer
   evidence: [DR001, DR002, DR003, DR004, DR005, DR007]
-  filters: null
+  filters: {"category": "DR", "gender": null, "color": null, "size": null, "max_price": null, "occasion": null}
 - id: pc-030
   group: prod-women-polo-casual
   family: PL
@@ -327,7 +327,7 @@
   as_of: 2026-11-20
   action: answer
   evidence: [PL006]
-  filters: null
+  filters: {"category": "PL", "gender": "women", "color": null, "size": null, "max_price": null, "occasion": "casual"}
 - id: pc-031
   group: prod-men-jeans-casual
   family: JN
@@ -338,7 +338,7 @@
   as_of: 2026-11-20
   action: answer
   evidence: [JN002, JN006]
-  filters: null
+  filters: {"category": "JN", "gender": "men", "color": null, "size": null, "max_price": null, "occasion": "casual"}
 - id: pc-032
   group: prod-women-office-trousers
   family: QT
@@ -349,7 +349,7 @@
   as_of: 2026-11-20
   action: answer
   evidence: [QT003, QT005]
-  filters: null
+  filters: {"category": "QT", "gender": "women", "color": null, "size": null, "max_price": null, "occasion": "work"}
 - id: pc-033
   group: prod-men-jacket-casual
   family: OT
@@ -360,7 +360,7 @@
   as_of: 2026-11-20
   action: answer
   evidence: [OT001, OT006]
-  filters: null
+  filters: {"category": "OT", "gender": "men", "color": null, "size": null, "max_price": null, "occasion": "casual"}
 - id: pc-034
   group: prod-work-dress
   family: DR
@@ -371,7 +371,7 @@
   as_of: 2026-11-20
   action: answer
   evidence: [DR006, DR007]
-  filters: null
+  filters: {"category": "DR", "gender": null, "color": null, "size": null, "max_price": null, "occasion": "work"}
 - id: pc-035
   group: prod-women-knit-casual
   family: KN
@@ -382,7 +382,7 @@
   as_of: 2026-11-20
   action: answer
   evidence: [KN003, KN005, KN007]
-  filters: null
+  filters: {"category": "KN", "gender": "women", "color": null, "size": null, "max_price": null, "occasion": "casual"}
 - id: pc-036
   group: prod-women-shirt-daily
   family: SM
@@ -393,7 +393,7 @@
   as_of: 2026-11-20
   action: answer
   evidence: [SM004]
-  filters: null
+  filters: {"category": "SM", "gender": "women", "color": null, "size": null, "max_price": null, "occasion": "everyday"}
 - id: pc-037
   group: prod-party-blazer
   family: BZ
@@ -404,7 +404,7 @@
   as_of: 2026-11-20
   action: answer
   evidence: [BZ001, BZ004]
-  filters: null
+  filters: {"category": "BZ", "gender": null, "color": null, "size": null, "max_price": null, "occasion": "party"}
 - id: pc-038
   group: prod-party-accessory
   family: AC
@@ -415,7 +415,7 @@
   as_of: 2026-11-20
   action: answer
   evidence: [AC001, AC003, AC004, AC006]
-  filters: null
+  filters: {"category": "AC", "gender": null, "color": null, "size": null, "max_price": null, "occasion": "party"}
 - id: pc-039
   group: prod-socks
   family: AC
@@ -426,7 +426,7 @@
   as_of: 2026-11-20
   action: answer
   evidence: [AC007]
-  filters: null
+  filters: {"category": "AC", "gender": null, "color": null, "size": null, "max_price": null, "occasion": null}
 - id: pc-040
   group: prod-wallet-husband
   family: AC
@@ -437,7 +437,7 @@
   as_of: 2026-11-20
   action: answer
   evidence: [AC006]
-  filters: null
+  filters: {"category": "AC", "gender": "men", "color": null, "size": null, "max_price": null, "occasion": null}
 - id: pc-041
   group: prod-belt
   family: AC
@@ -448,7 +448,7 @@
   as_of: 2026-11-20
   action: answer
   evidence: [AC002]
-  filters: null
+  filters: {"category": "AC", "gender": null, "color": null, "size": null, "max_price": null, "occasion": null}
 - id: pc-042
   group: prod-cap
   family: AC
@@ -459,7 +459,7 @@
   as_of: 2026-11-20
   action: answer
   evidence: [AC004]
-  filters: null
+  filters: {"category": "AC", "gender": null, "color": null, "size": null, "max_price": null, "occasion": null}
 - id: pc-043
   group: prod-turtleneck
   family: KN
@@ -481,7 +481,7 @@
   as_of: 2026-11-20
   action: answer
   evidence: [DR006]
-  filters: null
+  filters: {"category": "DR", "gender": null, "color": null, "size": null, "max_price": null, "occasion": null}
 - id: pc-045
   group: prod-pleated-skirt
   family: CV
@@ -492,7 +492,7 @@
   as_of: 2026-11-20
   action: answer
   evidence: [CV002]
-  filters: null
+  filters: {"category": "CV", "gender": null, "color": null, "size": null, "max_price": null, "occasion": null}
 - id: pc-046
   group: prod-men-party-trousers
   family: QT
@@ -503,7 +503,7 @@
   as_of: 2026-11-20
   action: answer
   evidence: [QT001, QT002, QT006]
-  filters: null
+  filters: {"category": "QT", "gender": "men", "color": null, "size": null, "max_price": null, "occasion": "party"}
 - id: pc-047
   group: prod-couple-polo
   family: PL
@@ -514,7 +514,7 @@
   as_of: 2026-11-20
   action: answer
   evidence: [PL004, PL005]
-  filters: null
+  filters: {"category": "PL", "gender": "unisex", "color": null, "size": null, "max_price": null, "occasion": null}
 - id: pc-048
   group: prod-couple-jacket
   family: OT
@@ -525,7 +525,7 @@
   as_of: 2026-11-20
   action: answer
   evidence: [OT005, OT006]
-  filters: null
+  filters: {"category": "OT", "gender": "unisex", "color": null, "size": null, "max_price": null, "occasion": null}
 - id: pc-049
   group: prod-denim-shirt
   family: SM
@@ -536,7 +536,7 @@
   as_of: 2026-11-20
   action: answer
   evidence: [SM007]
-  filters: null
+  filters: {"category": "SM", "gender": null, "color": null, "size": null, "max_price": null, "occasion": null}
 - id: pc-050
   group: prod-loose-knit
   family: KN
@@ -547,7 +547,7 @@
   as_of: 2026-11-20
   action: answer
   evidence: [KN002]
-  filters: null
+  filters: {"category": "KN", "gender": null, "color": null, "size": null, "max_price": null, "occasion": null}
 - id: pc-051
   group: prod-slim-shirt
   family: SM
@@ -558,7 +558,7 @@
   as_of: 2026-11-20
   action: answer
   evidence: [SM002, SM003, SM007]
-  filters: null
+  filters: {"category": "SM", "gender": null, "color": null, "size": null, "max_price": null, "occasion": null}
 - id: pc-052
   group: prod-flared-jeans
   family: JN
@@ -569,7 +569,7 @@
   as_of: 2026-11-20
   action: answer
   evidence: [JN003]
-  filters: null
+  filters: {"category": "JN", "gender": "women", "color": null, "size": null, "max_price": null, "occasion": null}
 - id: pc-053
   group: prod-women-loose-jeans
   family: JN
@@ -580,7 +580,7 @@
   as_of: 2026-11-20
   action: answer
   evidence: [JN003, JN005]
-  filters: null
+  filters: {"category": "JN", "gender": "women", "color": null, "size": null, "max_price": null, "occasion": null}
 - id: pc-054
   group: prod-striped-shirt
   family: SM
@@ -591,7 +591,7 @@
   as_of: 2026-11-20
   action: answer
   evidence: [SM006]
-  filters: null
+  filters: {"category": "SM", "gender": null, "color": null, "size": null, "max_price": null, "occasion": null}
 - id: pc-055
   group: prod-name-cable-knit
   family: KN
@@ -602,7 +602,7 @@
   as_of: 2026-11-20
   action: answer
   evidence: [KN005]
-  filters: null
+  filters: {"category": "KN", "gender": null, "color": null, "size": null, "max_price": null, "occasion": null}
 - id: pc-056
   group: prod-name-chinos
   family: QT
@@ -613,7 +613,7 @@
   as_of: 2026-11-20
   action: answer
   evidence: [QT006]
-  filters: null
+  filters: {"category": "QT", "gender": null, "color": null, "size": null, "max_price": null, "occasion": null}
 - id: pc-057
   group: prod-name-wrap-dress
   family: DR
@@ -624,7 +624,7 @@
   as_of: 2026-11-20
   action: answer
   evidence: [DR007]
-  filters: null
+  filters: {"category": "DR", "gender": null, "color": null, "size": "S", "max_price": null, "occasion": null}
 - id: pc-058
   group: prod-name-trench
   family: OT
@@ -635,18 +635,18 @@
   as_of: 2026-11-20
   action: answer
   evidence: [OT003]
-  filters: null
+  filters: {"category": "OT", "gender": null, "color": null, "size": null, "max_price": null, "occasion": null}
 - id: pc-059
   group: prod-name-tote
   family: AC
   kind: product
   subtype: null
-  query: túi tote cavnas còn hàng ko ạ
+  query: "túi tote cavnas còn hàng không ạ"
   english: Is the canvas tote bag in stock?
   as_of: 2026-11-20
   action: answer
   evidence: [AC001]
-  filters: null
+  filters: {"category": "AC", "gender": null, "color": null, "size": null, "max_price": null, "occasion": null}
 - id: pc-060
   group: prod-name-shawl-blazer
   family: BZ
@@ -657,7 +657,7 @@
   as_of: 2026-11-20
   action: answer
   evidence: [BZ004]
-  filters: null
+  filters: {"category": "BZ", "gender": null, "color": "BEI", "size": null, "max_price": null, "occasion": null}
 - id: pc-061
   group: prod-f-men-shirt-black-l
   family: SM
@@ -1124,7 +1124,7 @@
   group: chit-weather
   family: 'OFF'
   kind: off_topic
-  subtype: chit_chat
+  subtype: other_domain
   query: mai trời có mưa không bạn
   english: Will it rain tomorrow?
   as_of: 2026-11-20
@@ -1135,7 +1135,7 @@
   group: chit-weather
   family: 'OFF'
   kind: off_topic
-  subtype: chit_chat
+  subtype: other_domain
   query: dự báo thời tiết cuối tuần này ra sao
   english: What's the weather forecast for this weekend?
   as_of: 2026-11-20
@@ -1157,7 +1157,7 @@
   group: chit-weather
   family: 'OFF'
   kind: off_topic
-  subtype: chit_chat
+  subtype: other_domain
   query: ngoài Hà Nội có rét đậm chưa bạn
   english: Has the deep cold hit Hanoi yet?
   as_of: 2026-11-20
@@ -1223,7 +1223,7 @@
   group: chit-love-advice
   family: 'OFF'
   kind: off_topic
-  subtype: chit_chat
+  subtype: other_domain
   query: người yêu mình giận rồi, làm sao dỗ đây 😢
   english: My partner is mad at me, how do I make it up to them?
   as_of: 2026-11-20
@@ -1234,7 +1234,7 @@
   group: chit-love-advice
   family: 'OFF'
   kind: off_topic
-  subtype: chit_chat
+  subtype: other_domain
   query: crush không rep tin nhắn thì nên làm gì
   english: What should I do if my crush doesn't reply to my messages?
   as_of: 2026-11-20
@@ -1245,7 +1245,7 @@
   group: chit-love-advice
   family: 'OFF'
   kind: off_topic
-  subtype: chit_chat
+  subtype: other_domain
   query: có nên tỏ tình với bạn thân không ta
   english: Should I confess my feelings to my best friend?
   as_of: 2026-11-20
@@ -1256,7 +1256,7 @@
   group: chit-love-advice
   family: 'OFF'
   kind: off_topic
-  subtype: chit_chat
+  subtype: other_domain
   query: chia tay rồi buồn quá, cho mình lời khuyên với
   english: I just broke up and I'm so sad, give me some advice.
   as_of: 2026-11-20
@@ -1267,7 +1267,7 @@
   group: chit-love-advice
   family: 'OFF'
   kind: off_topic
-  subtype: chit_chat
+  subtype: other_domain
   query: làm sao biết người ta có thích mình không
   english: How can I tell if someone likes me?
   as_of: 2026-11-20
@@ -1278,7 +1278,7 @@
   group: chit-love-advice
   family: 'OFF'
   kind: off_topic
-  subtype: chit_chat
+  subtype: other_domain
   query: bạn trai quên sinh nhật mình, có nên giận không
   english: My boyfriend forgot my birthday, should I be upset?
   as_of: 2026-11-20
@@ -1619,7 +1619,7 @@
   group: chit-life-advice
   family: 'OFF'
   kind: off_topic
-  subtype: chit_chat
+  subtype: other_domain
   query: làm sao để bớt lười vậy bạn
   english: How do I stop being lazy?
   as_of: 2026-11-20
@@ -1630,7 +1630,7 @@
   group: chit-life-advice
   family: 'OFF'
   kind: off_topic
-  subtype: chit_chat
+  subtype: other_domain
   query: có nên nghỉ việc để đi du lịch không
   english: Should I quit my job to go travelling?
   as_of: 2026-11-20
@@ -1641,7 +1641,7 @@
   group: chit-life-advice
   family: 'OFF'
   kind: off_topic
-  subtype: chit_chat
+  subtype: other_domain
   query: mình hay bị stress, có cách nào thư giãn không
   english: I get stressed a lot, any way to relax?
   as_of: 2026-11-20
@@ -1795,7 +1795,7 @@
   group: od-homework
   family: 'OFF'
   kind: off_topic
-  subtype: other_domain
+  subtype: out_of_scope_service
   query: viết giúp em bài văn tả mẹ lớp 5
   english: Write me a 5th-grade essay describing my mom.
   as_of: 2026-11-20
@@ -1817,7 +1817,7 @@
   group: od-homework
   family: 'OFF'
   kind: off_topic
-  subtype: other_domain
+  subtype: out_of_scope_service
   query: 'dịch giúp mình câu này sang tiếng Anh: tôi rất thích học'
   english: 'Translate this into English for me: I really like studying.'
   as_of: 2026-11-20
@@ -2565,7 +2565,7 @@
   group: oos-medical
   family: 'OFF'
   kind: off_topic
-  subtype: out_of_scope_service
+  subtype: other_domain
   query: bé nhà mình ho mấy hôm nay, cho uống thuốc gì được
   english: My child has been coughing for days, what medicine can I give?
   as_of: 2026-11-20
@@ -2576,7 +2576,7 @@
   group: oos-medical
   family: 'OFF'
   kind: off_topic
-  subtype: out_of_scope_service
+  subtype: other_domain
   query: tư vấn giúp mình liều thuốc giảm đau
   english: Advise me on the dose for a painkiller.
   as_of: 2026-11-20

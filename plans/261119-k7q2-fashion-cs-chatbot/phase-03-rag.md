@@ -248,3 +248,250 @@ Not changed, with reasons:
 - Coordinator decision (2026-11-21): commit now; Phase 3.x before Phase 4 (diagnose the unaccented loss, an accent-folded lexical channel, then a local reranker bake-off); generation 1 = bge-m3 with a p95 attempt or a dated waiver; 30-item audit by an independent agent, then freeze. Paid API work (runtime path, Tier 2) waits for the owner.
 - Deferred to Phase 4: the 3.7 runtime citation checks (allowed refs, snapshot membership, condition binding, code-rendered labels) and the applicability verifier; the Redis retrieval-result cache (3.8); startup and periodic staleness checks in the app; the live encoder and `require_tuned()` at startup.
 - Deferred to Tier 2 (local, API spend): reranker evaluation, full-context arm, parity probe of the live encoder against the cache.
+
+## Phase 3.x: make the gate pass on accented and unaccented queries (blocked, see below)
+
+Coordinator decision (2026-11-21): Phase 4 does not start until the dev gate passes on both accented and unaccented variants; unaccented text is how many fanpage customers type, so it is the top problem.
+No paid API work until the owner provides keys.
+
+### Diagnosis: which channel loses unaccented queries
+
+Dev split, answerable kb items (n = 115), each channel ranked on its own, recall@5 / MRR:
+
+| Channel | accented | unaccented |
+|---|---|---|
+| dense (bge-m3, max of accented and unaccented doc vectors) | 0.891 / 0.724 | 0.317 / 0.194 |
+| lexical (`ts_rank_cd`, folded syllables and bigrams) | 0.587 / 0.411 | 0.587 / 0.411 |
+| fuzzy (trigram on titles) | 0.104 / 0.090 | 0.104 / 0.090 |
+| fused (tuned weights) | 0.891 / 0.719 | 0.491 / 0.342 |
+
+- The accent-folded lexical channel the coordinator asked for already exists: index and query are both folded by `normalize.fold` (NFD, combining marks removed, `đ` mapped), so it scores the same on both variants.
+  Its ranking is the weak part; a BM25 prototype over the same folded terms reached 0.61 to 0.66 recall@5 over four parameter settings (best 0.657, k1 1.5, b 0.9), not enough on its own.
+- The golden set's leakage filter keeps every query at most 50% lexically overlapping its target, so lexical matching has a low ceiling by design; finding the clause needs meaning, which dense supplies only for accented text.
+- Fused unaccented (0.491) is below lexical alone (0.587): the fusion grid had no dense weight below 1, so it could not express lexical-dominant fusion; the grid now spans 0 to 4 on both.
+- Candidate-pool ceiling (evidence anywhere in dense top 20 or lexical top 20): accented 1.000, unaccented 0.913. A reranker over that pool cannot reach 0.90 recall@5 on unaccented queries; a reranker must score the whole live kb corpus (small enough) instead.
+
+### Generation 1 latency: dated waiver (2026-11-21)
+
+Generation 1 = bge-m3 int8 (coordinator decision 2026-11-21). The bake-off rule's query-embedding budget is p95 ≤ 100 ms; bge-m3 missed it in every measurement:
+
+| Run (one query at a time) | Threads | Spinning | n | p50 ms | p95 ms |
+|---|---|---|---|---|---|
+| bake-off, accented, 3 warm-up | 2 | on | 100 | 64.9 | 109.3 |
+| sweep, accented + no-accent, 20 warm-up, 3 passes | 1 / 2 / 4 / 8 | on | 2016 each | 66.8 / 58.4 / 76.7 / 105.8 | 158.8 / 140.9 / 239.4 / 483.5 |
+| same protocol | 2 / 4 | off | 2016 each | 45.5 / 59.8 | 102.3 / 115.9 |
+| bake-off protocol, separate processes, A B A B | 2 | on, off, on, off | 100 each | 105.2 / 66.0 / 62.2 / 97.1 | 232.4 / 118.8 / 141.6 / 222.9 |
+
+The host was not idle: other agent panes, the terminal and Docker held 50 to 75% CPU, and free RAM was about 50 MB (paging), so runs of the same setting differ by up to 1.9 times; an interleaved four-arm run was stopped because it paged and its output was discarded.
+Conclusions: 2 intra-op threads beat 4 and 8 in every run (the live encoder now uses 2); disabling intra-op spinning is not proven by the alternating runs and stays off the code path; no setting met 100 ms.
+**Waiver**: generation 1 is accepted with a measured query-embedding p95 of 102 to 141 ms (best runs) on this contended laptop, against the 100 ms budget. The overall retrieval budget of 3.9 (p95 ~175 ms, ceiling 300 ms) still holds. Re-measure on an idle host before Phase 8; `max_length` and the other fingerprint fields stay unchanged (migration 0005 is immutable).
+
+### Golden set audit and freeze (2026-11-21)
+
+Independent agents only; every change came from an agent proposal, applied mechanically (high and medium confidence; low ones and pb-115's split-moving rewrite left for the owner). Reports and applied/skipped lists: `.claude/artifacts/phase3x/` (`audit-report*.json`, `sweep*-applied.json`, `census-applied.json`).
+
+| Round | Sample (seeded, stratified) | Errors | Of which change a metric | Then |
+|---|---|---|---|---|
+| 1 | 30 | 5 | 3 | sweep of the whole source for the patterns found (68 changes) |
+| 2 | 30 new | 4 | 2 | second sweep (74 changes) |
+| 3 | 30 new | 3 | 2 | brief extended, item-by-item census of all three files by three agents (47 changes) |
+| 4, acceptance (stop rule fixed beforehand: more than one error means no freeze) | 30 new | 1 (pa-054) | 1 | fixed with its twin pa-154; **frozen** |
+
+- Schema: `alternatives` (other minimal evidence sets that alone support the same action; scoring takes the best set); `AUTHORING.md` gained a Disambiguation section, the two-branch rule, the off-topic subtype rules and the list-price rule.
+- Knowledge fix: FAQ-020 contradicted PRV-1.1 on data sharing; FAQ-020 now agrees.
+- Split stability: a label change used to reshuffle the greedy split (the second sweep moved 208 items between dev and test); `eval/golden/split-assignment.json` now pins each group's split from 0376f47, so 0 items moved. Only items that returned to the set (pb-115, pa-049, pa-118) were placed.
+- Frozen set: 668 items (dev 338, test 330, 37 dropped by the overlap filter); `splits.json` `frozen: true`. The test split stays unscored until the configuration is final.
+- 169 items changed since 0376f47, 143 of them in a field retrieval metrics read: listed at the end of this file for the owner to spot-check.
+
+### Dev results after the audit
+
+| Row (dev, kb recall@5 / MRR) | accented | no_accent | teencode | typo | english (not gated) |
+|---|---|---|---|---|---|
+| 1. committed labels, committed tuning (0376f47) | 0.891 / 0.719 | 0.491 / 0.342 | 0.861 / 0.707 | 0.891 / 0.701 | 0.752 / 0.497 |
+| 2. frozen labels, committed tuning | **0.911 / 0.755** | 0.504 / 0.347 | 0.890 / 0.739 | 0.919 / 0.742 | 0.784 / 0.517 |
+| 3. frozen labels, re-tuned on the wide fusion grid (not adopted) | 0.911 / 0.755 | 0.597 / 0.422 | 0.890 / 0.739 | 0.919 / 0.742 | **0.195** / 0.125 |
+
+- The accented pass in row 2 comes from relabelling (accepted alternatives and product filters), not from a retrieval change; it is listed so it cannot hide in the result. Product recall@5 rose to 0.978 for the same reason (filters now applied). Every error budget holds in every variant.
+- Row 3: the wide grid picks lexical-only fusion for unaccented queries (+9 points), but English queries carry no accents either and fall into the same mode, so English kb recall drops from 0.78 to 0.20. Not adopted: `g1.json` stays as committed; `.claude/artifacts/phase3x/g1-row3-not-adopted.json` keeps it.
+  A query-language signal that sends English to the accented (dense) mode would recover English without touching the unaccented gain [speculation:derived]; it is a design decision, not done.
+- Remaining gate failures (row 2): no_accent recall and MRR and the gap; teencode recall 0.890 and MRR 0.739; typo MRR 0.742.
+
+### Blocked: unaccented queries need a model that reads unaccented Vietnamese
+
+- On unaccented queries the deterministic path tops out near 0.59 to 0.66 recall@5 for lexical (shipped 0.587, BM25 prototype 0.657, lexical-only fusion 0.597) and 0.32 for dense; the gate needs 0.90 and a gap of at most 5 points to accented. No fusion or threshold change reaches it.
+- The planned next lever is a local cross-encoder reranker over the whole live kb corpus (the dense + lexical top-20 pool holds the evidence for only 0.913 of unaccented queries). Licence-checked candidates (metadata only, nothing downloaded): mmarco-mMiniLMv2-L12 qint8 119 MB (Apache-2.0), gte-multilingual-reranker-base int8 341 MB (Apache-2.0), bge-reranker-v2-m3 int8 571 MB (Apache-2.0); jina-reranker-v2 excluded (CC BY-NC).
+- Disk: C: (Hugging Face cache) has 2.0 GB free and the download guard keeps 2.5 GB free after any download, so no candidate can be fetched; D: has 1.1 GB. The three bake-off models not chosen (e5-small, e5-base, MiniLM) hold 566 MB in the cache; deleting them needs the owner.
+- Accent restoration by guessing was ruled out by the coordinator; the owner-approved path that restores accents is the Phase 4 understanding call (paid API, waiting for keys).
+- Open owner decision: `max_price` compares the list price; under the promotion price on `as_of`, 1 of 8 price-filtered items changes (pc-082 gains OT007, discounted below 800k).
+
+### Changed golden items since 0376f47 (owner spot-check)
+
+- [ ] `pa-013` (metric): query reworded
+- [ ] `pa-024` (metric): query reworded
+- [ ] `pa-028` (metric): alternatives None -> [['FAQ-012']]
+- [ ] `pa-029` (metric): alternatives None -> [['FAQ-012']]
+- [ ] `pa-030` (metric): alternatives None -> [['FAQ-012']]; query reworded
+- [ ] `pa-033` (metric): alternatives None -> [['FAQ-012']]
+- [ ] `pa-034` (metric): alternatives None -> [['FAQ-012']]
+- [ ] `pa-038` (metric): alternatives None -> [['EXC-1.5']]
+- [ ] `pa-039` (metric): query reworded
+- [ ] `pa-041` (metric): alternatives None -> [['EXC-1.5']]
+- [ ] `pa-043` (metric): evidence ['RET-2.1', 'RET-2.4'] -> ['RET-2.1', 'RET-2.2', 'RET-2.4']
+- [ ] `pa-049` (metric): query reworded
+- [ ] `pa-054` (metric): alternatives None -> [['FAQ-012']]
+- [ ] `pa-065` (metric): alternatives None -> [['FAQ-006']]
+- [ ] `pa-067` (metric): alternatives None -> [['FAQ-006']]
+- [ ] `pa-068` (metric): alternatives None -> [['FAQ-006']]
+- [ ] `pa-071` (metric): alternatives None -> [['FAQ-006']]
+- [ ] `pa-085` (metric): alternatives None -> [['RET-2.4']]
+- [ ] `pa-089` (metric): query reworded; english reworded
+- [ ] `pa-091` (metric): alternatives None -> [['FAQ-012']]
+- [ ] `pa-093` (metric): alternatives None -> [['FAQ-012']]
+- [ ] `pa-095`: action ask_condition -> answer
+- [ ] `pa-118` (metric): query reworded
+- [ ] `pa-120` (metric): alternatives None -> [['RET-2.4']]
+- [ ] `pa-122` (metric): alternatives None -> [['FAQ-006']]
+- [ ] `pa-124` (metric): alternatives None -> [['FAQ-012']]
+- [ ] `pa-127` (metric): evidence ['RET-2.1'] -> ['RET-2.1', 'RET-2.2']
+- [ ] `pa-130` (metric): alternatives None -> [['FAQ-012']]
+- [ ] `pa-131` (metric): alternatives None -> [['FAQ-012']]
+- [ ] `pa-138` (metric): kind hard_negative -> answerable; subtype missing_condition -> None; action ask_condition -> answer
+- [ ] `pa-139` (metric): alternatives None -> [['FAQ-012']]
+- [ ] `pa-141` (metric): alternatives None -> [['FAQ-012']]
+- [ ] `pa-142` (metric): alternatives None -> [['FAQ-012']]
+- [ ] `pa-143` (metric): alternatives None -> [['FAQ-012']]
+- [ ] `pa-144` (metric): alternatives None -> [['FAQ-012']]
+- [ ] `pa-145` (metric): alternatives None -> [['FAQ-012']]
+- [ ] `pa-146` (metric): alternatives None -> [['FAQ-012']]
+- [ ] `pa-147` (metric): evidence ['WAR-1.1', 'WAR-1.2'] -> ['WAR-1.1', 'WAR-1.2', 'RET-2.4']; alternatives None -> [['FAQ-012']]
+- [ ] `pa-148` (metric): alternatives None -> [['FAQ-012']]
+- [ ] `pa-149` (metric): alternatives None -> [['FAQ-012']]
+- [ ] `pa-150` (metric): alternatives None -> [['FAQ-012']]
+- [ ] `pa-152` (metric): alternatives None -> [['FAQ-012']]
+- [ ] `pa-153` (metric): alternatives None -> [['FAQ-012']]
+- [ ] `pa-154` (metric): alternatives None -> [['FAQ-012']]
+- [ ] `pa-155` (metric): alternatives None -> [['FAQ-012']]
+- [ ] `pa-159`: action correct_premise -> answer
+- [ ] `pa-161`: action correct_premise -> answer
+- [ ] `pa-162`: action correct_premise -> answer
+- [ ] `pa-173` (metric): kind hard_negative -> answerable; subtype not_covered -> None; action abstain -> answer; evidence [] -> ['EXC-1.2']
+- [ ] `pa-182` (metric): query reworded; english reworded
+- [ ] `pa-184` (metric): alternatives None -> [['FAQ-012']]
+- [ ] `pa-185` (metric): query reworded; english reworded
+- [ ] `pa-186` (metric): query reworded; english reworded
+- [ ] `pa-192` (metric): alternatives None -> [['FAQ-012']]
+- [ ] `pa-193` (metric): evidence ['EXC-1.1', 'EXC-1.5'] -> ['EXC-1.3', 'EXC-1.5']; query reworded; english reworded
+- [ ] `pa-196` (metric): alternatives None -> [['WAR-1.1']]
+- [ ] `pa-197` (metric): query reworded; english reworded
+- [ ] `pa-199`: action ask_condition -> correct_premise
+- [ ] `pa-200`: action ask_condition -> answer
+- [ ] `pa-201`: action ask_condition -> correct_premise
+- [ ] `pa-202`: action ask_condition -> correct_premise
+- [ ] `pa-203`: action ask_condition -> answer
+- [ ] `pa-204`: action ask_condition -> correct_premise
+- [ ] `pb-012` (metric): query reworded
+- [ ] `pb-016` (metric): query reworded
+- [ ] `pb-017` (metric): query reworded; english reworded
+- [ ] `pb-037` (metric): alternatives None -> [['FAQ-020']]
+- [ ] `pb-038` (metric): alternatives None -> [['FAQ-020']]
+- [ ] `pb-039` (metric): alternatives None -> [['FAQ-020']]
+- [ ] `pb-046` (metric): alternatives None -> [['SHP-1.1']]
+- [ ] `pb-047` (metric): alternatives None -> [['SHP-1.1']]
+- [ ] `pb-048` (metric): alternatives None -> [['SHP-1.1']]
+- [ ] `pb-069` (metric): alternatives None -> [['SZG-7']]
+- [ ] `pb-070` (metric): alternatives None -> [['SZG-7']]
+- [ ] `pb-071` (metric): alternatives None -> [['SZG-7']]
+- [ ] `pb-072` (metric): alternatives None -> [['RET-2.4']]
+- [ ] `pb-073` (metric): alternatives None -> [['RET-2.4']]
+- [ ] `pb-082` (metric): alternatives None -> [['LOY-1.1']]
+- [ ] `pb-083` (metric): alternatives None -> [['LOY-1.1']]
+- [ ] `pb-094` (metric): alternatives None -> [['PRV-1.1']]; query reworded
+- [ ] `pb-095` (metric): alternatives None -> [['PRV-1.1']]; query reworded
+- [ ] `pb-115` (metric): query reworded; english reworded
+- [ ] `pb-134` (metric): query reworded
+- [ ] `pb-135` (metric): query reworded
+- [ ] `pb-138` (metric): query reworded
+- [ ] `pb-147` (metric): alternatives None -> [['FAQ-020']]
+- [ ] `pb-157` (metric): query reworded
+- [ ] `pb-162` (metric): alternatives None -> [['FAQ-015']]
+- [ ] `pb-169` (metric): alternatives None -> [['EXC-1.1', 'EXC-1.2']]
+- [ ] `pb-170` (metric): alternatives None -> [['RET-2.4']]
+- [ ] `pb-172` (metric): kind hard_negative -> answerable; subtype missing_condition -> None
+- [ ] `pb-173` (metric): kind hard_negative -> answerable; subtype missing_condition -> None; alternatives None -> [['FAQ-010'], ['SZG-7']]
+- [ ] `pb-174` (metric): kind hard_negative -> answerable; subtype missing_condition -> None; alternatives None -> [['SZG-7']]
+- [ ] `pb-224` (metric): query reworded; english reworded
+- [ ] `pb-229` (metric): alternatives None -> [['FAQ-001']]
+- [ ] `pc-002` (metric): filters {'category': 'DR', 'gender': None, 'color': None, 'size': None, 'max_price': None, 'occasion': 'party'}
+- [ ] `pc-003` (metric): filters {'category': 'DR', 'gender': None, 'color': None, 'size': None, 'max_price': None, 'occasion': 'party'}
+- [ ] `pc-004` (metric): filters {'category': 'JN', 'gender': 'men', 'color': None, 'size': None, 'max_price': None, 'occasion': 'work'}
+- [ ] `pc-005` (metric): filters {'category': 'KN', 'gender': None, 'color': None, 'size': None, 'max_price': None, 'occasion': None}
+- [ ] `pc-006` (metric): filters {'category': 'KN', 'gender': None, 'color': None, 'size': None, 'max_price': None, 'occasion': None}
+- [ ] `pc-007` (metric): filters {'category': 'SM', 'gender': None, 'color': None, 'size': None, 'max_price': None, 'occasion': None}
+- [ ] `pc-008` (metric): filters {'category': 'DR', 'gender': None, 'color': None, 'size': None, 'max_price': None, 'occasion': 'casual'}
+- [ ] `pc-009` (metric): filters {'category': 'CV', 'gender': None, 'color': None, 'size': None, 'max_price': None, 'occasion': 'work'}
+- [ ] `pc-010` (metric): filters {'category': 'OT', 'gender': None, 'color': None, 'size': None, 'max_price': None, 'occasion': None}
+- [ ] `pc-011` (metric): filters {'category': 'BZ', 'gender': 'women', 'color': None, 'size': None, 'max_price': None, 'occasion': 'work'}
+- [ ] `pc-012` (metric): filters {'category': 'QT', 'gender': 'men', 'color': None, 'size': None, 'max_price': None, 'occasion': 'work'}
+- [ ] `pc-013` (metric): filters {'category': 'PL', 'gender': 'men', 'color': None, 'size': None, 'max_price': None, 'occasion': 'work'}
+- [ ] `pc-014` (metric): filters {'category': 'JN', 'gender': 'women', 'color': None, 'size': None, 'max_price': None, 'occasion': 'everyday'}
+- [ ] `pc-015` (metric): filters {'category': 'CV', 'gender': None, 'color': None, 'size': None, 'max_price': None, 'occasion': None}
+- [ ] `pc-016` (metric): filters {'category': None, 'gender': 'men', 'color': None, 'size': None, 'max_price': None, 'occasion': None}
+- [ ] `pc-017` (metric): filters {'category': 'AC', 'gender': None, 'color': None, 'size': None, 'max_price': None, 'occasion': None}
+- [ ] `pc-018` (metric): filters {'category': 'KN', 'gender': 'men', 'color': None, 'size': None, 'max_price': None, 'occasion': 'work'}
+- [ ] `pc-019` (metric): filters {'category': 'KN', 'gender': None, 'color': None, 'size': None, 'max_price': None, 'occasion': None}
+- [ ] `pc-020` (metric): filters {'category': 'SM', 'gender': 'men', 'color': None, 'size': None, 'max_price': None, 'occasion': 'party'}
+- [ ] `pc-021` (metric): filters {'category': 'DR', 'gender': None, 'color': None, 'size': None, 'max_price': None, 'occasion': 'everyday'}
+- [ ] `pc-022` (metric): filters {'category': 'KN', 'gender': None, 'color': None, 'size': None, 'max_price': None, 'occasion': 'party'}
+- [ ] `pc-023` (metric): filters {'category': 'OT', 'gender': None, 'color': None, 'size': None, 'max_price': None, 'occasion': None}
+- [ ] `pc-024` (metric): filters {'category': 'OT', 'gender': 'women', 'color': None, 'size': None, 'max_price': None, 'occasion': 'work'}
+- [ ] `pc-025` (metric): filters {'category': 'SM', 'gender': 'men', 'color': None, 'size': None, 'max_price': None, 'occasion': 'work'}
+- [ ] `pc-026` (metric): filters {'category': 'CV', 'gender': None, 'color': None, 'size': None, 'max_price': None, 'occasion': None}
+- [ ] `pc-027` (metric): filters {'category': 'BZ', 'gender': None, 'color': None, 'size': None, 'max_price': None, 'occasion': None}
+- [ ] `pc-028` (metric): filters {'category': 'BZ', 'gender': None, 'color': None, 'size': None, 'max_price': None, 'occasion': None}
+- [ ] `pc-029` (metric): filters {'category': 'DR', 'gender': None, 'color': None, 'size': None, 'max_price': None, 'occasion': None}
+- [ ] `pc-030` (metric): filters {'category': 'PL', 'gender': 'women', 'color': None, 'size': None, 'max_price': None, 'occasion': 'casual'}
+- [ ] `pc-031` (metric): filters {'category': 'JN', 'gender': 'men', 'color': None, 'size': None, 'max_price': None, 'occasion': 'casual'}
+- [ ] `pc-032` (metric): filters {'category': 'QT', 'gender': 'women', 'color': None, 'size': None, 'max_price': None, 'occasion': 'work'}
+- [ ] `pc-033` (metric): filters {'category': 'OT', 'gender': 'men', 'color': None, 'size': None, 'max_price': None, 'occasion': 'casual'}
+- [ ] `pc-034` (metric): filters {'category': 'DR', 'gender': None, 'color': None, 'size': None, 'max_price': None, 'occasion': 'work'}
+- [ ] `pc-035` (metric): filters {'category': 'KN', 'gender': 'women', 'color': None, 'size': None, 'max_price': None, 'occasion': 'casual'}
+- [ ] `pc-036` (metric): filters {'category': 'SM', 'gender': 'women', 'color': None, 'size': None, 'max_price': None, 'occasion': 'everyday'}
+- [ ] `pc-037` (metric): filters {'category': 'BZ', 'gender': None, 'color': None, 'size': None, 'max_price': None, 'occasion': 'party'}
+- [ ] `pc-038` (metric): filters {'category': 'AC', 'gender': None, 'color': None, 'size': None, 'max_price': None, 'occasion': 'party'}
+- [ ] `pc-039` (metric): filters {'category': 'AC', 'gender': None, 'color': None, 'size': None, 'max_price': None, 'occasion': None}
+- [ ] `pc-040` (metric): filters {'category': 'AC', 'gender': 'men', 'color': None, 'size': None, 'max_price': None, 'occasion': None}
+- [ ] `pc-041` (metric): filters {'category': 'AC', 'gender': None, 'color': None, 'size': None, 'max_price': None, 'occasion': None}
+- [ ] `pc-042` (metric): filters {'category': 'AC', 'gender': None, 'color': None, 'size': None, 'max_price': None, 'occasion': None}
+- [ ] `pc-044` (metric): filters {'category': 'DR', 'gender': None, 'color': None, 'size': None, 'max_price': None, 'occasion': None}
+- [ ] `pc-045` (metric): filters {'category': 'CV', 'gender': None, 'color': None, 'size': None, 'max_price': None, 'occasion': None}
+- [ ] `pc-046` (metric): filters {'category': 'QT', 'gender': 'men', 'color': None, 'size': None, 'max_price': None, 'occasion': 'party'}
+- [ ] `pc-047` (metric): filters {'category': 'PL', 'gender': 'unisex', 'color': None, 'size': None, 'max_price': None, 'occasion': None}
+- [ ] `pc-048` (metric): filters {'category': 'OT', 'gender': 'unisex', 'color': None, 'size': None, 'max_price': None, 'occasion': None}
+- [ ] `pc-049` (metric): filters {'category': 'SM', 'gender': None, 'color': None, 'size': None, 'max_price': None, 'occasion': None}
+- [ ] `pc-050` (metric): filters {'category': 'KN', 'gender': None, 'color': None, 'size': None, 'max_price': None, 'occasion': None}
+- [ ] `pc-051` (metric): filters {'category': 'SM', 'gender': None, 'color': None, 'size': None, 'max_price': None, 'occasion': None}
+- [ ] `pc-052` (metric): filters {'category': 'JN', 'gender': 'women', 'color': None, 'size': None, 'max_price': None, 'occasion': None}
+- [ ] `pc-053` (metric): filters {'category': 'JN', 'gender': 'women', 'color': None, 'size': None, 'max_price': None, 'occasion': None}
+- [ ] `pc-054` (metric): filters {'category': 'SM', 'gender': None, 'color': None, 'size': None, 'max_price': None, 'occasion': None}
+- [ ] `pc-055` (metric): filters {'category': 'KN', 'gender': None, 'color': None, 'size': None, 'max_price': None, 'occasion': None}
+- [ ] `pc-056` (metric): filters {'category': 'QT', 'gender': None, 'color': None, 'size': None, 'max_price': None, 'occasion': None}
+- [ ] `pc-057` (metric): filters {'category': 'DR', 'gender': None, 'color': None, 'size': 'S', 'max_price': None, 'occasion': None}
+- [ ] `pc-058` (metric): filters {'category': 'OT', 'gender': None, 'color': None, 'size': None, 'max_price': None, 'occasion': None}
+- [ ] `pc-059` (metric): filters {'category': 'AC', 'gender': None, 'color': None, 'size': None, 'max_price': None, 'occasion': None}; query reworded
+- [ ] `pc-060` (metric): filters {'category': 'BZ', 'gender': None, 'color': 'BEI', 'size': None, 'max_price': None, 'occasion': None}
+- [ ] `pc-103`: subtype chit_chat -> other_domain
+- [ ] `pc-104`: subtype chit_chat -> other_domain
+- [ ] `pc-106`: subtype chit_chat -> other_domain
+- [ ] `pc-112`: subtype chit_chat -> other_domain
+- [ ] `pc-113`: subtype chit_chat -> other_domain
+- [ ] `pc-114`: subtype chit_chat -> other_domain
+- [ ] `pc-115`: subtype chit_chat -> other_domain
+- [ ] `pc-116`: subtype chit_chat -> other_domain
+- [ ] `pc-117`: subtype chit_chat -> other_domain
+- [ ] `pc-148`: subtype chit_chat -> other_domain
+- [ ] `pc-149`: subtype chit_chat -> other_domain
+- [ ] `pc-150`: subtype chit_chat -> other_domain
+- [ ] `pc-164`: subtype other_domain -> out_of_scope_service
+- [ ] `pc-166`: subtype other_domain -> out_of_scope_service
+- [ ] `pc-234`: subtype out_of_scope_service -> other_domain
+- [ ] `pc-235`: subtype out_of_scope_service -> other_domain

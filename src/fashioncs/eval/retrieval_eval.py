@@ -84,6 +84,7 @@ class Record:
     lists: RankLists
     signals: Signals
     ranked: tuple[str, ...] = ()  # fused order, set by ``apply_fusion``
+    alternatives: tuple[tuple[str, ...], ...] = ()
 
     @property
     def key(self) -> str:
@@ -118,6 +119,19 @@ def _filters(item: GoldenItem) -> ProductFilters:
     )
 
 
+def evidence_sets(record: Record) -> tuple[tuple[str, ...], ...]:
+    """The evidence and its accepted alternatives; an item scores its best set."""
+    return (record.evidence, *record.alternatives)
+
+
+def best_recall(record: Record, k: int) -> float:
+    return max(recall_at(record.ranked, s, k) for s in evidence_sets(record))
+
+
+def best_rr(record: Record) -> float:
+    return max(reciprocal_rank(record.ranked, s) for s in evidence_sets(record))
+
+
 async def collect(
     session: AsyncSession,
     retriever: Retriever,
@@ -147,6 +161,9 @@ async def collect(
                     route=route,
                     mode=query_mode(query),
                     evidence=tuple(canonical_ids(item.evidence)),
+                    alternatives=tuple(
+                        tuple(canonical_ids(group)) for group in item.alternatives
+                    ),
                     lists=lists,
                     signals=Retriever.signals(rows, prepared),
                 )
@@ -166,11 +183,15 @@ def apply_fusion(
     return out
 
 
+# Relative weights, so the grid spans dense-dominant to lexical-dominant fusion:
+# on unaccented queries the folded lexical list beats dense (0.587 against 0.317
+# recall@5 on dev), which dense weights of 1 or more could not express.
 FUSION_GRID = [
     Fusion(dense, lexical, fuzzy)
-    for dense in (1.0, 2.0, 4.0)
-    for lexical in (0.0, 0.25, 0.5, 1.0)
+    for dense in (0.0, 0.25, 0.5, 1.0, 2.0, 4.0)
+    for lexical in (0.0, 0.25, 0.5, 1.0, 2.0, 4.0)
     for fuzzy in (0.0, 0.5, 1.0)
+    if dense or lexical
 ]
 
 
@@ -184,8 +205,8 @@ def tune_fusion(records: Sequence[Record]) -> tuple[dict[str, Fusion], dict[str,
         best: tuple[tuple[float, float], Fusion] | None = None
         for fusion in FUSION_GRID:
             fused = apply_fusion(group, {key: fusion})
-            mrr = sum(reciprocal_rank(r.ranked, r.evidence) for r in fused) / len(fused)
-            rec = sum(recall_at(r.ranked, r.evidence, 5) for r in fused) / len(fused)
+            mrr = sum(best_rr(r) for r in fused) / len(fused)
+            rec = sum(best_recall(r, 5) for r in fused) / len(fused)
             if best is None or (mrr, rec) > best[0]:
                 best = ((mrr, rec), fusion)
         if best is None:  # FUSION_GRID is never empty
@@ -212,7 +233,8 @@ def _wrongly_answered(record: Record, decision: Decision) -> bool:
         return False
     if record.kind == Kind.OFF_TOPIC.value or record.subtype == NO_EVIDENCE:
         return True
-    return not set(record.evidence) & set(record.ranked[:5])
+    top = set(record.ranked[:5])
+    return not any(set(group) & top for group in evidence_sets(record))
 
 
 def _rate(values: Mapping[str, float], groups: Mapping[str, str]) -> dict[str, float]:
@@ -255,15 +277,15 @@ def _variant_metrics(
         return _rate({r.key: metric(r) for r in rows if r.evidence}, groups)
 
     return {
-        "kb_recall5": ranking(kb, lambda r: recall_at(r.ranked, r.evidence, 5)),
-        "kb_mrr": ranking(kb, lambda r: reciprocal_rank(r.ranked, r.evidence)),
-        "kb_ndcg10": ranking(kb, lambda r: ndcg_at(r.ranked, r.evidence, 10)),
+        "kb_recall5": ranking(kb, lambda r: best_recall(r, 5)),
+        "kb_mrr": ranking(kb, best_rr),
+        "kb_ndcg10": ranking(
+            kb, lambda r: max(ndcg_at(r.ranked, s, 10) for s in evidence_sets(r))
+        ),
         "product_recall5": ranking(
             products, lambda r: recall_at(r.ranked, r.evidence, 5)
         ),
-        "hard_negative_evidence_recall5": ranking(
-            hard, lambda r: recall_at(r.ranked, r.evidence, 5)
-        ),
+        "hard_negative_evidence_recall5": ranking(hard, lambda r: best_recall(r, 5)),
         "hard_negative_wrong": _wrong_rate(hard, decisions, groups),
         "off_topic_wrong": _wrong_rate(
             _pick(records, variant, "off_topic", "policy_faq"), decisions, groups

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from functools import cached_property
@@ -10,7 +11,13 @@ from typing import Any
 
 from fashioncs.data.dataset import Dataset
 from fashioncs.data.generate import generate
-from fashioncs.eval.golden import GoldenSet, build_corpus, build_golden, load_sources
+from fashioncs.eval.golden import (
+    GoldenError,
+    GoldenSet,
+    build_corpus,
+    build_golden,
+    load_sources,
+)
 from fashioncs.knowledge.chunks import (
     Chunk,
     DocType,
@@ -23,6 +30,8 @@ from fashioncs.knowledge.sources import KnowledgeBase, load_knowledge
 from fashioncs.retrieval.catalog_docs import style_facts
 
 GOLDEN_SOURCE = Path("eval/golden/source")
+# Group -> split, fixed when the split was first drawn (2026-11-21, 0376f47).
+SPLIT_ASSIGNMENT = "split-assignment.json"
 
 
 @dataclass(frozen=True)
@@ -55,7 +64,11 @@ class EvalContext:
             self.knowledge,
             {code: (bool(s["active"]), docs[code]) for code, s in self.styles.items()},
         )
-        return build_golden(load_sources(self.golden_dir), corpus)
+        assignment = self.golden_dir.parent / SPLIT_ASSIGNMENT
+        if not assignment.exists():
+            raise GoldenError(f"{assignment}: missing; it pins each group's split")
+        pinned = json.loads(assignment.read_text(encoding="utf-8"))
+        return build_golden(load_sources(self.golden_dir), corpus, pinned)
 
     @cached_property
     def known_codes(self) -> frozenset[str]:

@@ -71,4 +71,5 @@ Chất liệu cụ thể của từng mẫu được ghi trong thông tin sản 
 Hiện Lanh Studio chưa nhận may đo, mình chỉ bán các size có sẵn ạ.
 
 ## FAQ-020 Thông tin cá nhân của mình được dùng vào việc gì?
-Thông tin của bạn chỉ dùng để xử lý đơn hàng, giao hàng và chăm sóc khách hàng, và không chia sẻ cho bên thứ ba ngoài đơn vị vận chuyển.
+Thông tin của bạn chỉ dùng để xử lý đơn hàng, giao hàng và chăm sóc khách hàng.
+Lanh Studio không bán thông tin của bạn, và chỉ chia sẻ với các bên phục vụ việc đó: đơn vị vận chuyển, nền tảng nhắn tin và nhà cung cấp trợ lý tự động.

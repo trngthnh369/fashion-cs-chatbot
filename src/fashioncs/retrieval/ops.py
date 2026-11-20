@@ -58,7 +58,8 @@ class GateFailed(RuntimeError):
 
 def make_encoder(generation: Generation, kind: EncoderKind, root: Path) -> Encoder:
     if kind == "live":
-        return OnnxEncoder(generation.spec, model_dir(generation.spec), threads=4)
+        # 2 intra-op threads beat 4 and 8 in every latency run on this 4-core host.
+        return OnnxEncoder(generation.spec, model_dir(generation.spec), threads=2)
     return CachedEncoder(generation.spec, cache_dir(generation, root))
 
 

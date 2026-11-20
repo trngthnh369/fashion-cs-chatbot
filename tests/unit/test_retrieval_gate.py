@@ -8,10 +8,19 @@ from typing import Any
 
 import pytest
 
-from fashioncs.eval.golden import Action, GoldenItem, GoldenSet, Kind
+from fashioncs.eval.golden import (
+    Action,
+    GoldenItem,
+    GoldenSet,
+    Kind,
+    _split,
+    group_key,
+)
 from fashioncs.eval.retrieval_eval import (
     ALL_VARIANTS,
     Record,
+    best_recall,
+    best_rr,
     gate,
     regressions,
     tune,
@@ -159,3 +168,35 @@ def test_the_checksum_covers_every_field(change: dict[str, Any]) -> None:
     before = GoldenSet((_item(),), ()).checksum("test")
     after = GoldenSet((_item(**change),), ()).checksum("test")
     assert before != after
+
+
+def test_an_item_scores_its_best_evidence_set() -> None:
+    record = replace(
+        _record(1, "accented", "product", 0.8),
+        evidence=("RET-2.3",),
+        alternatives=(("FAQ-012",),),
+        ranked=("FAQ-012", "RET-1.1"),
+    )
+    assert best_recall(record, 5) == 1.0
+    assert best_rr(record) == 1.0
+    assert best_recall(replace(record, alternatives=()), 5) == 0.0
+
+
+def test_a_pinned_group_keeps_its_split_when_an_item_is_relabelled() -> None:
+    items = [
+        _item(query_id=f"pa-{n:03d}", group_id=f"g{n}", split="") for n in range(6)
+    ]
+    pinned = {group_key(i): "test" if n % 2 else "dev" for n, i in enumerate(items)}
+    before = _split(items, pinned)
+
+    relabelled = [replace(items[0], kind=Kind.HARD_NEGATIVE), *items[1:]]
+    after = _split(relabelled, pinned)
+
+    assert after == before
+    assert {after[(i.family, i.group_id)] for i in items[:2]} == {"dev", "test"}
+
+
+def test_an_unpinned_group_is_placed_on_the_smaller_side() -> None:
+    items = [_item(query_id=f"pa-{n:03d}", group_id=f"g{n}") for n in range(3)]
+    pinned = {group_key(items[0]): "dev", group_key(items[1]): "dev"}
+    assert _split(items, pinned)[(items[2].family, items[2].group_id)] == "test"
