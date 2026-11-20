@@ -1,0 +1,52 @@
+# Query-only abbreviations and teencode (Phase 3, section 3.3).
+# Keys are single folded tokens (no accents, lower case); values are the accented
+# expansion. Expansions are added alongside the original tokens, never replacing
+# them, and the index never uses this table.
+ko: không
+k: không
+kh: không
+hok: không
+hong: không
+hem: không
+khum: không
+dc: được
+dk: được
+sp: sản phẩm
+sz: size
+bn: bao nhiêu
+bnhiu: bao nhiêu
+nhiu: nhiêu
+j: gì
+ntn: như thế nào
+vs: với
+v: vậy
+z: vậy
+r: rồi
+ns: nói
+nt: nhắn tin
+ib: nhắn tin
+inbox: nhắn tin
+ship: giao hàng
+freeship: miễn phí giao hàng
+cod: thanh toán khi nhận hàng
+ck: chuyển khoản
+tk: tài khoản
+sdt: số điện thoại
+dt: điện thoại
+dh: đơn hàng
+ad: shop
+sop: shop
+shopp: shop
+mn: mọi người
+mik: mình
+mk: mình
+mjk: mình
+tr: triệu
+th: thôi
+oke: được
+ok: được
+okela: được
+order: đặt hàng
+bh: bảo hành
+hd: hóa đơn
+vat: hóa đơn

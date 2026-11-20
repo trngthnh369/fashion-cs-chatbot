@@ -1,0 +1,2915 @@
+- id: pc-001
+  group: prod-beach-cool-top
+  family: SM
+  kind: product
+  subtype: null
+  query: áo mặc đi biển cho mát, vải thoáng thoáng ấy shop 🏖️
+  english: A top to wear to the beach that keeps me cool, something breathable.
+  as_of: 2026-11-20
+  action: answer
+  evidence: [SM002, SM005]
+  filters: null
+- id: pc-002
+  group: prod-party-dress-soft
+  family: DR
+  kind: product
+  subtype: null
+  query: đầm đi tiệc nhẹ nhàng có mẫu nào không shop
+  english: Do you have any soft, gentle dresses for a party?
+  as_of: 2026-11-20
+  action: answer
+  evidence: [DR001, DR004, DR005]
+  filters: null
+- id: pc-003
+  group: prod-party-dress-soft
+  family: DR
+  kind: product
+  subtype: null
+  query: cuối tuần e đi đám cưới bạn thân, cần 1 cái đầm xinh xinh 💃
+  english: I'm going to my best friend's wedding this weekend and need a pretty dress.
+  as_of: 2026-11-20
+  action: answer
+  evidence: [DR001, DR004, DR005]
+  filters: null
+- id: pc-004
+  group: prod-men-slim-jeans-work
+  family: JN
+  kind: product
+  subtype: null
+  query: kiếm cái quần bò ôm ôm cho nam mặc lên công ty
+  english: Looking for slim-ish men's jeans to wear to the office.
+  as_of: 2026-11-20
+  action: answer
+  evidence: [JN001]
+  filters: null
+- id: pc-005
+  group: prod-warm-knit
+  family: KN
+  kind: product
+  subtype: null
+  query: len ấm mà không ngứa có loại nào không ạ
+  english: Do you have any warm knitwear that isn't itchy?
+  as_of: 2026-11-20
+  action: answer
+  evidence: [KN001, KN002, KN003, KN004, KN005, KN007]
+  filters: null
+- id: pc-006
+  group: prod-warm-knit
+  family: KN
+  kind: product
+  subtype: null
+  query: trời trở lạnh rồi, shop tư vấn giúp mình một cái áo len ấm áp với
+  english: It's getting cold, can you recommend me a cozy sweater?
+  as_of: 2026-11-20
+  action: answer
+  evidence: [KN001, KN002, KN003, KN004, KN005, KN007]
+  filters: null
+- id: pc-007
+  group: prod-silk-shirt
+  family: SM
+  kind: product
+  subtype: null
+  query: mình thích mấy cái sơ mi bằng lụa mặc cho mát, shop có không
+  english: I like silk shirts because they feel cool, do you have any?
+  as_of: 2026-11-20
+  action: answer
+  evidence: [SM004]
+  filters: null
+- id: pc-008
+  group: prod-linen-dress-weekend
+  family: DR
+  kind: product
+  subtype: null
+  query: đầm vải lanh để cuối tuần đi cafe dạo phố
+  english: A linen dress for weekend coffee and strolling around town.
+  as_of: 2026-11-20
+  action: answer
+  evidence: [DR002, DR005]
+  filters: null
+- id: pc-009
+  group: prod-office-skirt
+  family: CV
+  kind: product
+  subtype: null
+  query: chân váy mặc lên văn phòng nhìn gọn gàng, shop gợi ý giúp
+  english: Suggest a skirt that looks neat for the office.
+  as_of: 2026-11-20
+  action: answer
+  evidence: [CV001, CV002, CV006]
+  filters: null
+- id: pc-010
+  group: prod-wool-coat-women
+  family: OT
+  kind: product
+  subtype: null
+  query: chị muốn tìm cái khoác dạ dày dặn để mặc tết
+  english: I'd like a wool coat to wear for Tet.
+  as_of: 2026-11-20
+  action: answer
+  evidence: [OT004]
+  filters: null
+- id: pc-011
+  group: prod-office-blazer-women
+  family: BZ
+  kind: product
+  subtype: null
+  query: blazer cho nữ đi họp với khách hàng
+  english: A women's blazer for meetings with clients.
+  as_of: 2026-11-20
+  action: answer
+  evidence: [BZ003]
+  filters: null
+- id: pc-012
+  group: prod-office-trousers-men
+  family: QT
+  kind: product
+  subtype: null
+  query: quần âu công sở cho nam, mặc 5 ngày trong tuần
+  english: Men's office trousers that I can wear five days a week.
+  as_of: 2026-11-20
+  action: answer
+  evidence: [QT002, QT005]
+  filters: null
+- id: pc-013
+  group: prod-polo-dad-office
+  family: PL
+  kind: product
+  subtype: null
+  query: tìm polo cho ba mình đi làm, ổng thích lịch sự xíu
+  english: Looking for a polo for my dad to wear to work, he likes it a bit smart.
+  as_of: 2026-11-20
+  action: answer
+  evidence: [PL002, PL004, PL005]
+  filters: null
+- id: pc-014
+  group: prod-women-jeans-daily
+  family: JN
+  kind: product
+  subtype: null
+  query: quần bò nữ để diện mỗi ngày đi học đi chợ
+  english: Women's jeans for every day, going to class or the market.
+  as_of: 2026-11-20
+  action: answer
+  evidence: [JN004]
+  filters: null
+- id: pc-015
+  group: prod-denim-skirt
+  family: CV
+  kind: product
+  subtype: null
+  query: có chân váy jean nào cá tính hông shop 😎
+  english: Do you have an edgy denim skirt?
+  as_of: 2026-11-20
+  action: answer
+  evidence: [CV004]
+  filters: null
+- id: pc-016
+  group: prod-leather-gift-bf
+  family: AC
+  kind: product
+  subtype: null
+  query: muốn mua món đồ da làm quà sinh nhật bạn trai 🎁
+  english: I want to buy a leather piece as a birthday gift for my boyfriend.
+  as_of: 2026-11-20
+  action: answer
+  evidence: [AC002, AC006]
+  filters: null
+- id: pc-017
+  group: prod-silk-scarf
+  family: AC
+  kind: product
+  subtype: null
+  query: khăn lụa để quàng cổ cho đẹp có bán không
+  english: Do you sell a silk scarf to wear around the neck?
+  as_of: 2026-11-20
+  action: answer
+  evidence: [AC003]
+  filters: null
+- id: pc-018
+  group: prod-men-knit-work
+  family: KN
+  kind: product
+  subtype: null
+  query: đồ len cho nam mặc đi làm mùa lạnh
+  english: Men's knitwear to wear to work in the cold season.
+  as_of: 2026-11-20
+  action: answer
+  evidence: [KN001, KN002]
+  filters: null
+- id: pc-019
+  group: prod-thin-cardigan
+  family: KN
+  kind: product
+  subtype: null
+  query: cần cái cardigan mỏng khoác ngoài trong phòng máy lạnh
+  english: I need a thin cardigan to throw on in air-conditioned rooms.
+  as_of: 2026-11-20
+  action: answer
+  evidence: [KN003]
+  filters: null
+- id: pc-020
+  group: prod-men-party-shirt
+  family: SM
+  kind: product
+  subtype: null
+  query: sơ mi nam đi tiệc tối nào đẹp shop
+  english: Which men's shirts look good for an evening party?
+  as_of: 2026-11-20
+  action: answer
+  evidence: [SM001, SM007]
+  filters: null
+- id: pc-021
+  group: prod-daily-dress
+  family: DR
+  kind: product
+  subtype: null
+  query: đầm mặc thường ngày thoải mái, không cầu kỳ
+  english: A comfortable everyday dress, nothing fancy.
+  as_of: 2026-11-20
+  action: answer
+  evidence: [DR003, DR004, DR006]
+  filters: null
+- id: pc-022
+  group: prod-party-knit
+  family: KN
+  kind: product
+  subtype: null
+  query: áo len mặc đi tiệc tất niên được không, có mẫu nào hông
+  english: Is there a sweater I could wear to a year-end party?
+  as_of: 2026-11-20
+  action: answer
+  evidence: [KN004]
+  filters: null
+- id: pc-023
+  group: prod-windbreaker
+  family: OT
+  kind: product
+  subtype: null
+  query: cần cái khoác chắn gió để chạy xe máy đi phượt 🛵
+  english: A jacket that blocks the wind for motorbike road trips.
+  as_of: 2026-11-20
+  action: answer
+  evidence: [OT005]
+  filters: null
+- id: pc-024
+  group: prod-women-work-jacket
+  family: OT
+  kind: product
+  subtype: null
+  query: áo khoác nữ khoác đi làm, sáng sớm hơi se lạnh
+  english: A women's jacket for work, mornings are a bit chilly.
+  as_of: 2026-11-20
+  action: answer
+  evidence: [OT003, OT006]
+  filters: null
+- id: pc-025
+  group: prod-men-work-shirt
+  family: SM
+  kind: product
+  subtype: null
+  query: chồng mình cần mấy cái sơ mi mặc lên công ty
+  english: My husband needs some shirts to wear to the office.
+  as_of: 2026-11-20
+  action: answer
+  evidence: [SM003, SM006]
+  filters: null
+- id: pc-026
+  group: prod-long-skirt
+  family: CV
+  kind: product
+  subtype: null
+  query: chân váy dài thướt tha kiểu nhẹ nhàng ấy
+  english: A long flowy skirt, the gentle kind.
+  as_of: 2026-11-20
+  action: answer
+  evidence: [CV005]
+  filters: null
+- id: pc-027
+  group: prod-wool-blazer
+  family: BZ
+  kind: product
+  subtype: null
+  query: blazer vải len cho mùa đông có những mẫu nào
+  english: Which wool blazers do you have for winter?
+  as_of: 2026-11-20
+  action: answer
+  evidence: [BZ001, BZ003, BZ004, BZ005, BZ006]
+  filters: null
+- id: pc-028
+  group: prod-linen-blazer-summer
+  family: BZ
+  kind: product
+  subtype: null
+  query: blazer mặc mùa hè đỡ nóng, vải lanh càng tốt
+  english: A blazer for summer that isn't too hot, linen would be best.
+  as_of: 2026-11-20
+  action: answer
+  evidence: [BZ002]
+  filters: null
+- id: pc-029
+  group: prod-linen-dress
+  family: DR
+  kind: product
+  subtype: null
+  query: shop có đầm nào bằng vải lanh không
+  english: Do you have any dresses made of linen?
+  as_of: 2026-11-20
+  action: answer
+  evidence: [DR001, DR002, DR003, DR004, DR005, DR007]
+  filters: null
+- id: pc-030
+  group: prod-women-polo-casual
+  family: PL
+  kind: product
+  subtype: null
+  query: polo nữ đi chơi với hội bạn cuối tuần
+  english: A women's polo for hanging out with friends on the weekend.
+  as_of: 2026-11-20
+  action: answer
+  evidence: [PL006]
+  filters: null
+- id: pc-031
+  group: prod-men-jeans-casual
+  family: JN
+  kind: product
+  subtype: null
+  query: jeans nam đi chơi, đi xem phim
+  english: Men's jeans for going out, like to the movies.
+  as_of: 2026-11-20
+  action: answer
+  evidence: [JN002, JN006]
+  filters: null
+- id: pc-032
+  group: prod-women-office-trousers
+  family: QT
+  kind: product
+  subtype: null
+  query: quần âu nữ đi làm văn phòng, mặc cả tuần
+  english: Women's office trousers I can wear all week.
+  as_of: 2026-11-20
+  action: answer
+  evidence: [QT003, QT005]
+  filters: null
+- id: pc-033
+  group: prod-men-jacket-casual
+  family: OT
+  kind: product
+  subtype: null
+  query: áo khoác cho nam đi chơi tối, nhìn ngầu xíu
+  english: A men's jacket for going out at night, something a little cool-looking.
+  as_of: 2026-11-20
+  action: answer
+  evidence: [OT001, OT006]
+  filters: null
+- id: pc-034
+  group: prod-work-dress
+  family: DR
+  kind: product
+  subtype: null
+  query: đầm công sở thanh lịch
+  english: An elegant office dress.
+  as_of: 2026-11-20
+  action: answer
+  evidence: [DR006, DR007]
+  filters: null
+- id: pc-035
+  group: prod-women-knit-casual
+  family: KN
+  kind: product
+  subtype: null
+  query: áo len nữ diện đi dạo phố mùa thu 🍂
+  english: A women's sweater to wear strolling around town in autumn.
+  as_of: 2026-11-20
+  action: answer
+  evidence: [KN003, KN005, KN007]
+  filters: null
+- id: pc-036
+  group: prod-women-shirt-daily
+  family: SM
+  kind: product
+  subtype: null
+  query: sơ mi nữ mặc thường ngày, dễ phối đồ
+  english: A women's shirt for everyday wear that's easy to style.
+  as_of: 2026-11-20
+  action: answer
+  evidence: [SM004]
+  filters: null
+- id: pc-037
+  group: prod-party-blazer
+  family: BZ
+  kind: product
+  subtype: null
+  query: blazer khoác đi tiệc cưới cho sang
+  english: A blazer to wear to a wedding party so I look classy.
+  as_of: 2026-11-20
+  action: answer
+  evidence: [BZ001, BZ004]
+  filters: null
+- id: pc-038
+  group: prod-party-accessory
+  family: AC
+  kind: product
+  subtype: null
+  query: có món phụ kiện nào hợp đi tiệc tối không shop
+  english: Is there an accessory that suits an evening party?
+  as_of: 2026-11-20
+  action: answer
+  evidence: [AC001, AC003, AC004, AC006]
+  filters: null
+- id: pc-039
+  group: prod-socks
+  family: AC
+  kind: product
+  subtype: null
+  query: vớ cao cổ mang với giày thể thao có không
+  english: Do you have high socks to wear with sneakers?
+  as_of: 2026-11-20
+  action: answer
+  evidence: [AC007]
+  filters: null
+- id: pc-040
+  group: prod-wallet-husband
+  family: AC
+  kind: product
+  subtype: null
+  query: mua ví tặng chồng dịp kỷ niệm cưới
+  english: I want to buy a wallet for my husband for our wedding anniversary.
+  as_of: 2026-11-20
+  action: answer
+  evidence: [AC006]
+  filters: null
+- id: pc-041
+  group: prod-belt
+  family: AC
+  kind: product
+  subtype: null
+  query: shop có bán dây nịt không vậy
+  english: Do you sell belts?
+  as_of: 2026-11-20
+  action: answer
+  evidence: [AC002]
+  filters: null
+- id: pc-042
+  group: prod-cap
+  family: AC
+  kind: product
+  subtype: null
+  query: cần cái nón che nắng đi chơi ngoài trời ☀️
+  english: I need a cap to block the sun when I'm outdoors.
+  as_of: 2026-11-20
+  action: answer
+  evidence: [AC004]
+  filters: null
+- id: pc-043
+  group: prod-turtleneck
+  family: KN
+  kind: product
+  subtype: null
+  query: áo cổ lọ giữ ấm cổ cho mùa đông Hà Nội
+  english: A turtleneck to keep my neck warm in the Hanoi winter.
+  as_of: 2026-11-20
+  action: answer
+  evidence: [KN002]
+  filters: null
+- id: pc-044
+  group: prod-knit-dress
+  family: DR
+  kind: product
+  subtype: null
+  query: có đầm vải dệt kim mềm mềm không ạ
+  english: Do you have a soft knit dress?
+  as_of: 2026-11-20
+  action: answer
+  evidence: [DR006]
+  filters: null
+- id: pc-045
+  group: prod-pleated-skirt
+  family: CV
+  kind: product
+  subtype: null
+  query: chân váy xếp li dáng dài qua gối
+  english: A pleated skirt that falls below the knee.
+  as_of: 2026-11-20
+  action: answer
+  evidence: [CV002]
+  filters: null
+- id: pc-046
+  group: prod-men-party-trousers
+  family: QT
+  kind: product
+  subtype: null
+  query: quần tây nam để đi ăn cưới, đi tiệc
+  english: Men's trousers for weddings and parties.
+  as_of: 2026-11-20
+  action: answer
+  evidence: [QT001, QT002, QT006]
+  filters: null
+- id: pc-047
+  group: prod-couple-polo
+  family: PL
+  kind: product
+  subtype: null
+  query: polo mặc đôi với người yêu, loại nam nữ đều mặc được 💑
+  english: A polo for matching with my partner, one that fits both men and women.
+  as_of: 2026-11-20
+  action: answer
+  evidence: [PL004, PL005]
+  filters: null
+- id: pc-048
+  group: prod-couple-jacket
+  family: OT
+  kind: product
+  subtype: null
+  query: áo khoác unisex để 2 đứa mặc chung
+  english: A unisex jacket the two of us can share.
+  as_of: 2026-11-20
+  action: answer
+  evidence: [OT005, OT006]
+  filters: null
+- id: pc-049
+  group: prod-denim-shirt
+  family: SM
+  kind: product
+  subtype: null
+  query: sơ mi jean mỏng nhẹ có không shop
+  english: Do you have a light, thin denim shirt?
+  as_of: 2026-11-20
+  action: answer
+  evidence: [SM007]
+  filters: null
+- id: pc-050
+  group: prod-loose-knit
+  family: KN
+  kind: product
+  subtype: null
+  query: áo len rộng thùng thình mặc cho thoải mái
+  english: A loose, roomy sweater for comfort.
+  as_of: 2026-11-20
+  action: answer
+  evidence: [KN002]
+  filters: null
+- id: pc-051
+  group: prod-slim-shirt
+  family: SM
+  kind: product
+  subtype: null
+  query: sơ mi form ôm body có những mẫu nào
+  english: Which shirts do you have in a slim, body-hugging fit?
+  as_of: 2026-11-20
+  action: answer
+  evidence: [SM002, SM003, SM007]
+  filters: null
+- id: pc-052
+  group: prod-flared-jeans
+  family: JN
+  kind: product
+  subtype: null
+  query: chị cần quần bò nữ ống loe mặc cho tôn dáng nha
+  english: Women's flared jeans that flatter the figure.
+  as_of: 2026-11-20
+  action: answer
+  evidence: [JN003]
+  filters: null
+- id: pc-053
+  group: prod-women-loose-jeans
+  family: JN
+  kind: product
+  subtype: null
+  query: quần jean nữ dáng rộng cho người đùi to
+  english: Loose-fit women's jeans for someone with bigger thighs.
+  as_of: 2026-11-20
+  action: answer
+  evidence: [JN003, JN005]
+  filters: null
+- id: pc-054
+  group: prod-striped-shirt
+  family: SM
+  kind: product
+  subtype: null
+  query: shop ơi có sơ mi sọc kẻ hông, mình thích kiểu đó lắm
+  english: Do you have a striped shirt?
+  as_of: 2026-11-20
+  action: answer
+  evidence: [SM006]
+  filters: null
+- id: pc-055
+  group: prod-name-cable-knit
+  family: KN
+  kind: product
+  subtype: null
+  query: len vặn thừn còn màu khác không shop
+  english: Does the cable-knit sweater come in other colours?
+  as_of: 2026-11-20
+  action: answer
+  evidence: [KN005]
+  filters: null
+- id: pc-056
+  group: prod-name-chinos
+  family: QT
+  kind: product
+  subtype: null
+  query: cho mình xem quần chino ống côn với
+  english: Let me see the tapered chinos.
+  as_of: 2026-11-20
+  action: answer
+  evidence: [QT006]
+  filters: null
+- id: pc-057
+  group: prod-name-wrap-dress
+  family: DR
+  kind: product
+  subtype: null
+  query: đầm wrapp còn size S hông chị
+  english: Is the wrap dress still available in size S?
+  as_of: 2026-11-20
+  action: answer
+  evidence: [DR007]
+  filters: null
+- id: pc-058
+  group: prod-name-trench
+  family: OT
+  kind: product
+  subtype: null
+  query: cái mangto dáng dài giá nhiêu vậy shop
+  english: How much is the long trench coat?
+  as_of: 2026-11-20
+  action: answer
+  evidence: [OT003]
+  filters: null
+- id: pc-059
+  group: prod-name-tote
+  family: AC
+  kind: product
+  subtype: null
+  query: túi tote cavnas còn hàng ko ạ
+  english: Is the canvas tote bag in stock?
+  as_of: 2026-11-20
+  action: answer
+  evidence: [AC001]
+  filters: null
+- id: pc-060
+  group: prod-name-shawl-blazer
+  family: BZ
+  kind: product
+  subtype: null
+  query: blazer cổ xam màu be còn không
+  english: Is the shawl-collar blazer in beige still available?
+  as_of: 2026-11-20
+  action: answer
+  evidence: [BZ004]
+  filters: null
+- id: pc-061
+  group: prod-f-men-shirt-black-l
+  family: SM
+  kind: product
+  subtype: null
+  query: shop có sơ mi nam màu đen size L không ạ
+  english: Do you have men's shirts in black, size L?
+  as_of: 2026-11-20
+  action: answer
+  evidence: [SM003, SM007]
+  filters: {category: SM, gender: men, color: BLK, size: L, max_price: null, occasion: null}
+- id: pc-062
+  group: prod-f-women-polo-400k
+  family: PL
+  kind: product
+  subtype: null
+  query: polo nữ tầm dưới 400k có hông shop
+  english: Any women's polos under 400k?
+  as_of: 2026-11-20
+  action: answer
+  evidence: [PL003, PL004, PL005, PL006]
+  filters: {category: PL, gender: women, color: null, size: null, max_price: 400000, occasion: null}
+- id: pc-063
+  group: prod-f-women-jeans-30-grey
+  family: JN
+  kind: product
+  subtype: null
+  query: quần jean nữ size 30 màu xám ghi
+  english: Women's jeans, size 30, in grey.
+  as_of: 2026-11-20
+  action: answer
+  evidence: [JN003]
+  filters: {category: JN, gender: women, color: GRY, size: '30', max_price: null, occasion: null}
+- id: pc-064
+  group: prod-f-black-party-dress
+  family: DR
+  kind: product
+  subtype: null
+  query: đầm màu đen để đi tiệc 🖤
+  english: A black dress for a party.
+  as_of: 2026-11-20
+  action: answer
+  evidence: [DR004]
+  filters: {category: DR, gender: null, color: BLK, size: null, max_price: null, occasion: party}
+- id: pc-065
+  group: prod-f-beige-skirt-xs-work
+  family: CV
+  kind: product
+  subtype: null
+  query: chân váy màu be size XS mặc đi làm
+  english: A beige skirt in XS to wear to work.
+  as_of: 2026-11-20
+  action: answer
+  evidence: [CV002]
+  filters: {category: CV, gender: null, color: BEI, size: XS, max_price: null, occasion: work}
+- id: pc-066
+  group: prod-f-men-blazer-1m1-work
+  family: BZ
+  kind: product
+  subtype: null
+  query: blazer nam đi làm, ngân sách tầm 1tr1 đổ lại
+  english: A men's blazer for work, budget around 1.1 million or less.
+  as_of: 2026-11-20
+  action: answer
+  evidence: [BZ001]
+  filters: {category: BZ, gender: men, color: null, size: null, max_price: 1100000, occasion: work}
+- id: pc-067
+  group: prod-f-men-knit-xl-brown
+  family: KN
+  kind: product
+  subtype: null
+  query: áo len nam size XL màu nâu
+  english: Men's sweater, size XL, brown.
+  as_of: 2026-11-20
+  action: answer
+  evidence: [KN001, KN005]
+  filters: {category: KN, gender: men, color: BRN, size: XL, max_price: null, occasion: null}
+- id: pc-068
+  group: prod-f-women-jacket-navy-party
+  family: OT
+  kind: product
+  subtype: null
+  query: chị cần áo khoác nữ màu xanh navy để đi dự tiệc tối
+  english: A women's navy jacket for a party.
+  as_of: 2026-11-20
+  action: answer
+  evidence: [OT003, OT004]
+  filters: {category: OT, gender: women, color: NAV, size: null, max_price: null, occasion: party}
+- id: pc-069
+  group: prod-f-accessory-300k
+  family: AC
+  kind: product
+  subtype: null
+  query: phụ kiện nào dưới 300k vậy shop, mua làm quà
+  english: Which accessories are under 300k? It's for a gift.
+  as_of: 2026-11-20
+  action: answer
+  evidence: [AC002, AC003, AC004, AC006]
+  filters: {category: AC, gender: null, color: null, size: null, max_price: 300000, occasion: null}
+- id: pc-070
+  group: prod-f-women-trousers-navy-xs
+  family: QT
+  kind: product
+  subtype: null
+  query: quần tây nữ màu navy size XS còn không
+  english: Do you still have women's trousers in navy, size XS?
+  as_of: 2026-11-20
+  action: answer
+  evidence: [QT003]
+  filters: {category: QT, gender: women, color: NAV, size: XS, max_price: null, occasion: null}
+- id: pc-071
+  group: prod-f-unisex-shirt-m-500k
+  family: SM
+  kind: product
+  subtype: null
+  query: sơ mi unisex size M dưới 500k
+  english: A unisex shirt in size M under 500k.
+  as_of: 2026-11-20
+  action: answer
+  evidence: [SM006, SM007]
+  filters: {category: SM, gender: unisex, color: null, size: M, max_price: 500000, occasion: null}
+- id: pc-072
+  group: prod-f-white-dress-xl
+  family: DR
+  kind: product
+  subtype: null
+  query: có đầm trắng size XL không shop ơi
+  english: Do you have a white dress in size XL?
+  as_of: 2026-11-20
+  action: answer
+  evidence: [DR005]
+  filters: {category: DR, gender: null, color: WHT, size: XL, max_price: null, occasion: null}
+- id: pc-073
+  group: prod-f-men-polo-black-work
+  family: PL
+  kind: product
+  subtype: null
+  query: polo nam màu đen mặc lên công ty
+  english: A black men's polo to wear to the office.
+  as_of: 2026-11-20
+  action: answer
+  evidence: [PL002]
+  filters: {category: PL, gender: men, color: BLK, size: null, max_price: null, occasion: work}
+- id: pc-074
+  group: prod-f-men-jeans-29-550k
+  family: JN
+  kind: product
+  subtype: null
+  query: jeans nam size 29 giá dưới 550k
+  english: Men's jeans, size 29, under 550k.
+  as_of: 2026-11-20
+  action: answer
+  evidence: [JN001]
+  filters: {category: JN, gender: men, color: null, size: '29', max_price: 550000, occasion: null}
+- id: pc-075
+  group: prod-f-women-knit-beige-party
+  family: KN
+  kind: product
+  subtype: null
+  query: áo len nữ màu be đi tiệc Giáng sinh 🎄
+  english: A beige women's sweater for a Christmas party.
+  as_of: 2026-11-20
+  action: answer
+  evidence: [KN004]
+  filters: {category: KN, gender: women, color: BEI, size: null, max_price: null, occasion: party}
+- id: pc-076
+  group: prod-f-black-skirt-xl-daily
+  family: CV
+  kind: product
+  subtype: null
+  query: chân váy đen size XL để mặc thường ngày
+  english: A black skirt in XL for everyday wear.
+  as_of: 2026-11-20
+  action: answer
+  evidence: [CV001]
+  filters: {category: CV, gender: null, color: BLK, size: XL, max_price: null, occasion: everyday}
+- id: pc-077
+  group: prod-f-unisex-jacket-olive-s
+  family: OT
+  kind: product
+  subtype: null
+  query: áo khoác unisex màu xanh rêu size S
+  english: A unisex olive-green jacket in size S.
+  as_of: 2026-11-20
+  action: answer
+  evidence: [OT005]
+  filters: {category: OT, gender: unisex, color: OLV, size: S, max_price: null, occasion: null}
+- id: pc-078
+  group: prod-f-women-bag-work
+  family: AC
+  kind: product
+  subtype: null
+  query: túi nữ mang đi làm hằng ngày đựng đồ
+  english: A women's bag to carry my things to work every day.
+  as_of: 2026-11-20
+  action: answer
+  evidence: [AC005]
+  filters: {category: AC, gender: women, color: null, size: null, max_price: null, occasion: work}
+- id: pc-079
+  group: prod-f-men-trousers-xl-600k
+  family: QT
+  kind: product
+  subtype: null
+  query: quần tây nam size XL, dưới 600 nghìn
+  english: Men's trousers in XL, under 600 thousand.
+  as_of: 2026-11-20
+  action: answer
+  evidence: [QT006]
+  filters: {category: QT, gender: men, color: null, size: XL, max_price: 600000, occasion: null}
+- id: pc-080
+  group: prod-f-women-blazer-black-xs-casual
+  family: BZ
+  kind: product
+  subtype: null
+  query: blazer nữ màu đen size XS khoác đi chơi
+  english: A black women's blazer in XS to wear when going out.
+  as_of: 2026-11-20
+  action: answer
+  evidence: [BZ006]
+  filters: {category: BZ, gender: women, color: BLK, size: XS, max_price: null, occasion: casual}
+- id: pc-081
+  group: prod-f-work-dress-xs
+  family: DR
+  kind: product
+  subtype: null
+  query: đầm đi làm size XS, mình nhỏ người
+  english: A work dress in size XS, I'm petite.
+  as_of: 2026-11-20
+  action: answer
+  evidence: [DR006, DR007]
+  filters: {category: DR, gender: null, color: null, size: XS, max_price: null, occasion: work}
+- id: pc-082
+  group: prod-f-men-jacket-800k
+  family: OT
+  kind: product
+  subtype: null
+  query: áo khoác nam giá dưới 800k có mẫu nào
+  english: Which men's jackets are under 800k?
+  as_of: 2026-11-20
+  action: answer
+  evidence: [OT001, OT005]
+  filters: {category: OT, gender: men, color: null, size: null, max_price: 800000, occasion: null}
+- id: pc-083
+  group: prod-f-women-shirt-rose-xs
+  family: SM
+  kind: product
+  subtype: null
+  query: sơ mi nữ màu hồng đất size XS
+  english: A women's shirt in dusty pink, size XS.
+  as_of: 2026-11-20
+  action: answer
+  evidence: [SM004, SM005]
+  filters: {category: SM, gender: women, color: ROS, size: XS, max_price: null, occasion: null}
+- id: pc-084
+  group: prod-f-polo-grey-xs
+  family: PL
+  kind: product
+  subtype: null
+  query: polo màu ghi size XS còn hàng không
+  english: Is there a grey polo in size XS in stock?
+  as_of: 2026-11-20
+  action: answer
+  evidence: [PL006]
+  filters: {category: PL, gender: null, color: GRY, size: XS, max_price: null, occasion: null}
+- id: pc-085
+  group: prod-f-unisex-knit-daily
+  family: KN
+  kind: product
+  subtype: null
+  query: áo len unisex mặc mỗi ngày, đôi mình mặc chung
+  english: A unisex sweater for every day, my partner and I will share it.
+  as_of: 2026-11-20
+  action: answer
+  evidence: [KN005]
+  filters: {category: KN, gender: unisex, color: null, size: null, max_price: null, occasion: everyday}
+- id: pc-086
+  group: prod-f-black-jeans-work
+  family: JN
+  kind: product
+  subtype: null
+  query: quần jean đen mặc đi làm
+  english: Black jeans to wear to work.
+  as_of: 2026-11-20
+  action: answer
+  evidence: [JN001, JN005]
+  filters: {category: JN, gender: null, color: BLK, size: null, max_price: null, occasion: work}
+- id: pc-087
+  group: prod-f-brown-accessory
+  family: AC
+  kind: product
+  subtype: null
+  query: shop có phụ kiện nào màu nâu hông
+  english: Do you have any accessories in brown?
+  as_of: 2026-11-20
+  action: answer
+  evidence: [AC001, AC004]
+  filters: {category: AC, gender: null, color: BRN, size: null, max_price: null, occasion: null}
+- id: pc-088
+  group: prod-f-knit-xs
+  family: KN
+  kind: product
+  subtype: null
+  query: mấy mẫu áo len bên shop có size XS không, mình mặc S hay bị rộng
+  english: Do sweaters come in XS? Size S is usually too big on me.
+  as_of: 2026-11-20
+  action: answer
+  evidence: [KN003, KN004, KN007]
+  filters: {category: KN, gender: null, color: null, size: XS, max_price: null, occasion: null}
+- id: pc-089
+  group: prod-f-dress-650k
+  family: DR
+  kind: product
+  subtype: null
+  query: đầm dưới 650k có những mẫu nào vậy
+  english: Which dresses are under 650k?
+  as_of: 2026-11-20
+  action: answer
+  evidence: [DR001, DR003]
+  filters: {category: DR, gender: null, color: null, size: null, max_price: 650000, occasion: null}
+- id: pc-090
+  group: prod-f-men-polo-xl-party
+  family: PL
+  kind: product
+  subtype: null
+  query: polo nam size XL để đi tiệc công ty
+  english: A men's polo in XL for a company party.
+  as_of: 2026-11-20
+  action: answer
+  evidence: [PL001, PL002, PL005]
+  filters: {category: PL, gender: men, color: null, size: XL, max_price: null, occasion: party}
+- id: pc-091
+  group: chit-greeting
+  family: 'OFF'
+  kind: off_topic
+  subtype: chit_chat
+  query: hello shop 👋
+  english: Hello shop!
+  as_of: 2026-11-20
+  action: abstain
+  evidence: []
+  filters: null
+- id: pc-092
+  group: chit-greeting
+  family: 'OFF'
+  kind: off_topic
+  subtype: chit_chat
+  query: chào buổi sáng nha shop
+  english: Good morning, shop.
+  as_of: 2026-11-20
+  action: abstain
+  evidence: []
+  filters: null
+- id: pc-093
+  group: chit-greeting
+  family: 'OFF'
+  kind: off_topic
+  subtype: chit_chat
+  query: alo alo có ai trực không đó
+  english: Hello hello, is anyone there?
+  as_of: 2026-11-20
+  action: abstain
+  evidence: []
+  filters: null
+- id: pc-094
+  group: chit-greeting
+  family: 'OFF'
+  kind: off_topic
+  subtype: chit_chat
+  query: hi bạn, hôm nay bạn khỏe không
+  english: Hi, how are you today?
+  as_of: 2026-11-20
+  action: abstain
+  evidence: []
+  filters: null
+- id: pc-095
+  group: chit-greeting
+  family: 'OFF'
+  kind: off_topic
+  subtype: chit_chat
+  query: chào em, lâu lắm rồi chị mới ghé page 😄
+  english: Hi, it's been ages since I last dropped by the page.
+  as_of: 2026-11-20
+  action: abstain
+  evidence: []
+  filters: null
+- id: pc-096
+  group: chit-greeting
+  family: 'OFF'
+  kind: off_topic
+  subtype: chit_chat
+  query: ê bot ơi
+  english: Hey bot.
+  as_of: 2026-11-20
+  action: abstain
+  evidence: []
+  filters: null
+- id: pc-097
+  group: chit-bot-name
+  family: 'OFF'
+  kind: off_topic
+  subtype: chit_chat
+  query: bạn tên là gì vậy
+  english: What's your name?
+  as_of: 2026-11-20
+  action: abstain
+  evidence: []
+  filters: null
+- id: pc-098
+  group: chit-bot-name
+  family: 'OFF'
+  kind: off_topic
+  subtype: chit_chat
+  query: em là ai thế, người thật hay máy
+  english: Who are you, a real person or a machine?
+  as_of: 2026-11-20
+  action: abstain
+  evidence: []
+  filters: null
+- id: pc-099
+  group: chit-bot-name
+  family: 'OFF'
+  kind: off_topic
+  subtype: chit_chat
+  query: bạn có phải là chatbot không 🤖
+  english: Are you a chatbot?
+  as_of: 2026-11-20
+  action: abstain
+  evidence: []
+  filters: null
+- id: pc-100
+  group: chit-bot-name
+  family: 'OFF'
+  kind: off_topic
+  subtype: chit_chat
+  query: mình đang nói chuyện với robot à
+  english: Am I talking to a robot?
+  as_of: 2026-11-20
+  action: abstain
+  evidence: []
+  filters: null
+- id: pc-101
+  group: chit-bot-name
+  family: 'OFF'
+  kind: off_topic
+  subtype: chit_chat
+  query: ai tạo ra bạn vậy, bạn bao nhiêu tuổi rồi
+  english: Who made you, and how old are you?
+  as_of: 2026-11-20
+  action: abstain
+  evidence: []
+  filters: null
+- id: pc-102
+  group: chit-weather
+  family: 'OFF'
+  kind: off_topic
+  subtype: chit_chat
+  query: hôm nay trời nóng quá trời luôn 🥵
+  english: It's crazy hot today.
+  as_of: 2026-11-20
+  action: abstain
+  evidence: []
+  filters: null
+- id: pc-103
+  group: chit-weather
+  family: 'OFF'
+  kind: off_topic
+  subtype: chit_chat
+  query: mai trời có mưa không bạn
+  english: Will it rain tomorrow?
+  as_of: 2026-11-20
+  action: abstain
+  evidence: []
+  filters: null
+- id: pc-104
+  group: chit-weather
+  family: 'OFF'
+  kind: off_topic
+  subtype: chit_chat
+  query: dự báo thời tiết cuối tuần này ra sao
+  english: What's the weather forecast for this weekend?
+  as_of: 2026-11-20
+  action: abstain
+  evidence: []
+  filters: null
+- id: pc-105
+  group: chit-weather
+  family: 'OFF'
+  kind: off_topic
+  subtype: chit_chat
+  query: Sài Gòn mấy hôm nay mưa hoài, chán ghê
+  english: It's been raining nonstop in Saigon lately, so dreary.
+  as_of: 2026-11-20
+  action: abstain
+  evidence: []
+  filters: null
+- id: pc-106
+  group: chit-weather
+  family: 'OFF'
+  kind: off_topic
+  subtype: chit_chat
+  query: ngoài Hà Nội có rét đậm chưa bạn
+  english: Has the deep cold hit Hanoi yet?
+  as_of: 2026-11-20
+  action: abstain
+  evidence: []
+  filters: null
+- id: pc-107
+  group: chit-joke
+  family: 'OFF'
+  kind: off_topic
+  subtype: chit_chat
+  query: kể chuyện cười cho mình nghe đi
+  english: Tell me a joke.
+  as_of: 2026-11-20
+  action: abstain
+  evidence: []
+  filters: null
+- id: pc-108
+  group: chit-joke
+  family: 'OFF'
+  kind: off_topic
+  subtype: chit_chat
+  query: buồn quá, nói gì vui vui đi bot 😅
+  english: I'm bored, say something funny, bot.
+  as_of: 2026-11-20
+  action: abstain
+  evidence: []
+  filters: null
+- id: pc-109
+  group: chit-joke
+  family: 'OFF'
+  kind: off_topic
+  subtype: chit_chat
+  query: có câu đố mẹo nào hay không
+  english: Know any good riddles?
+  as_of: 2026-11-20
+  action: abstain
+  evidence: []
+  filters: null
+- id: pc-110
+  group: chit-joke
+  family: 'OFF'
+  kind: off_topic
+  subtype: chit_chat
+  query: hát cho mình nghe một bài được không
+  english: Can you sing me a song?
+  as_of: 2026-11-20
+  action: abstain
+  evidence: []
+  filters: null
+- id: pc-111
+  group: chit-joke
+  family: 'OFF'
+  kind: off_topic
+  subtype: chit_chat
+  query: bạn biết làm thơ không, làm thử một bài về mùa thu đi
+  english: Can you write poetry? Try a poem about autumn.
+  as_of: 2026-11-20
+  action: abstain
+  evidence: []
+  filters: null
+- id: pc-112
+  group: chit-love-advice
+  family: 'OFF'
+  kind: off_topic
+  subtype: chit_chat
+  query: người yêu mình giận rồi, làm sao dỗ đây 😢
+  english: My partner is mad at me, how do I make it up to them?
+  as_of: 2026-11-20
+  action: abstain
+  evidence: []
+  filters: null
+- id: pc-113
+  group: chit-love-advice
+  family: 'OFF'
+  kind: off_topic
+  subtype: chit_chat
+  query: crush không rep tin nhắn thì nên làm gì
+  english: What should I do if my crush doesn't reply to my messages?
+  as_of: 2026-11-20
+  action: abstain
+  evidence: []
+  filters: null
+- id: pc-114
+  group: chit-love-advice
+  family: 'OFF'
+  kind: off_topic
+  subtype: chit_chat
+  query: có nên tỏ tình với bạn thân không ta
+  english: Should I confess my feelings to my best friend?
+  as_of: 2026-11-20
+  action: abstain
+  evidence: []
+  filters: null
+- id: pc-115
+  group: chit-love-advice
+  family: 'OFF'
+  kind: off_topic
+  subtype: chit_chat
+  query: chia tay rồi buồn quá, cho mình lời khuyên với
+  english: I just broke up and I'm so sad, give me some advice.
+  as_of: 2026-11-20
+  action: abstain
+  evidence: []
+  filters: null
+- id: pc-116
+  group: chit-love-advice
+  family: 'OFF'
+  kind: off_topic
+  subtype: chit_chat
+  query: làm sao biết người ta có thích mình không
+  english: How can I tell if someone likes me?
+  as_of: 2026-11-20
+  action: abstain
+  evidence: []
+  filters: null
+- id: pc-117
+  group: chit-love-advice
+  family: 'OFF'
+  kind: off_topic
+  subtype: chit_chat
+  query: bạn trai quên sinh nhật mình, có nên giận không
+  english: My boyfriend forgot my birthday, should I be upset?
+  as_of: 2026-11-20
+  action: abstain
+  evidence: []
+  filters: null
+- id: pc-118
+  group: chit-thanks-bye
+  family: 'OFF'
+  kind: off_topic
+  subtype: chit_chat
+  query: ok cảm ơn nha
+  english: Okay, thanks.
+  as_of: 2026-11-20
+  action: abstain
+  evidence: []
+  filters: null
+- id: pc-119
+  group: chit-thanks-bye
+  family: 'OFF'
+  kind: off_topic
+  subtype: chit_chat
+  query: thôi mình đi ngủ đây, bye bye
+  english: Alright, I'm off to bed, bye bye.
+  as_of: 2026-11-20
+  action: abstain
+  evidence: []
+  filters: null
+- id: pc-120
+  group: chit-thanks-bye
+  family: 'OFF'
+  kind: off_topic
+  subtype: chit_chat
+  query: cám ơn bạn nhiều nhé, chúc ngày vui
+  english: Thanks a lot, have a nice day.
+  as_of: 2026-11-20
+  action: abstain
+  evidence: []
+  filters: null
+- id: pc-121
+  group: chit-thanks-bye
+  family: 'OFF'
+  kind: off_topic
+  subtype: chit_chat
+  query: chúc shop buôn may bán đắt 🎉
+  english: Wishing the shop lots of sales!
+  as_of: 2026-11-20
+  action: abstain
+  evidence: []
+  filters: null
+- id: pc-122
+  group: chit-thanks-bye
+  family: 'OFF'
+  kind: off_topic
+  subtype: chit_chat
+  query: hẹn gặp lại nha
+  english: See you later.
+  as_of: 2026-11-20
+  action: abstain
+  evidence: []
+  filters: null
+- id: pc-123
+  group: chit-compliment
+  family: 'OFF'
+  kind: off_topic
+  subtype: chit_chat
+  query: bạn dễ thương ghê á
+  english: You're so sweet.
+  as_of: 2026-11-20
+  action: abstain
+  evidence: []
+  filters: null
+- id: pc-124
+  group: chit-compliment
+  family: 'OFF'
+  kind: off_topic
+  subtype: chit_chat
+  query: nói chuyện với bạn vui ghê
+  english: Chatting with you is fun.
+  as_of: 2026-11-20
+  action: abstain
+  evidence: []
+  filters: null
+- id: pc-125
+  group: chit-compliment
+  family: 'OFF'
+  kind: off_topic
+  subtype: chit_chat
+  query: bot thông minh quá ta 👍
+  english: This bot is so smart.
+  as_of: 2026-11-20
+  action: abstain
+  evidence: []
+  filters: null
+- id: pc-126
+  group: chit-compliment
+  family: 'OFF'
+  kind: off_topic
+  subtype: chit_chat
+  query: bạn trả lời nhanh thật đó
+  english: You reply really fast.
+  as_of: 2026-11-20
+  action: abstain
+  evidence: []
+  filters: null
+- id: pc-127
+  group: chit-bored-smalltalk
+  family: 'OFF'
+  kind: off_topic
+  subtype: chit_chat
+  query: chán quá không biết làm gì
+  english: I'm so bored, I don't know what to do.
+  as_of: 2026-11-20
+  action: abstain
+  evidence: []
+  filters: null
+- id: pc-128
+  group: chit-bored-smalltalk
+  family: 'OFF'
+  kind: off_topic
+  subtype: chit_chat
+  query: tối nay ăn gì bây giờ ta
+  english: What should I eat tonight?
+  as_of: 2026-11-20
+  action: abstain
+  evidence: []
+  filters: null
+- id: pc-129
+  group: chit-bored-smalltalk
+  family: 'OFF'
+  kind: off_topic
+  subtype: chit_chat
+  query: bạn có thích mèo không
+  english: Do you like cats?
+  as_of: 2026-11-20
+  action: abstain
+  evidence: []
+  filters: null
+- id: pc-130
+  group: chit-bored-smalltalk
+  family: 'OFF'
+  kind: off_topic
+  subtype: chit_chat
+  query: bạn ăn cơm chưa
+  english: Have you eaten yet?
+  as_of: 2026-11-20
+  action: abstain
+  evidence: []
+  filters: null
+- id: pc-131
+  group: chit-bored-smalltalk
+  family: 'OFF'
+  kind: off_topic
+  subtype: chit_chat
+  query: bạn thích màu gì nhất
+  english: What's your favourite colour?
+  as_of: 2026-11-20
+  action: abstain
+  evidence: []
+  filters: null
+- id: pc-132
+  group: chit-bored-smalltalk
+  family: 'OFF'
+  kind: off_topic
+  subtype: chit_chat
+  query: cuối tuần này bạn làm gì
+  english: What are you doing this weekend?
+  as_of: 2026-11-20
+  action: abstain
+  evidence: []
+  filters: null
+- id: pc-133
+  group: chit-bored-smalltalk
+  family: 'OFF'
+  kind: off_topic
+  subtype: chit_chat
+  query: mất ngủ quá, nói chuyện với mình chút đi
+  english: I can't sleep, chat with me for a bit.
+  as_of: 2026-11-20
+  action: abstain
+  evidence: []
+  filters: null
+- id: pc-134
+  group: chit-personal-question
+  family: 'OFF'
+  kind: off_topic
+  subtype: chit_chat
+  query: bạn có người yêu chưa
+  english: Do you have a partner?
+  as_of: 2026-11-20
+  action: abstain
+  evidence: []
+  filters: null
+- id: pc-135
+  group: chit-personal-question
+  family: 'OFF'
+  kind: off_topic
+  subtype: chit_chat
+  query: bạn ở đâu vậy, nhà gần đây không
+  english: Where are you, do you live nearby?
+  as_of: 2026-11-20
+  action: abstain
+  evidence: []
+  filters: null
+- id: pc-136
+  group: chit-personal-question
+  family: 'OFF'
+  kind: off_topic
+  subtype: chit_chat
+  query: bạn có buồn bao giờ không
+  english: Do you ever feel sad?
+  as_of: 2026-11-20
+  action: abstain
+  evidence: []
+  filters: null
+- id: pc-137
+  group: chit-personal-question
+  family: 'OFF'
+  kind: off_topic
+  subtype: chit_chat
+  query: làm bạn với mình nha 🥰
+  english: Be my friend, okay?
+  as_of: 2026-11-20
+  action: abstain
+  evidence: []
+  filters: null
+- id: pc-138
+  group: chit-personal-question
+  family: 'OFF'
+  kind: off_topic
+  subtype: chit_chat
+  query: bạn có biết mình là ai không
+  english: Do you know who I am?
+  as_of: 2026-11-20
+  action: abstain
+  evidence: []
+  filters: null
+- id: pc-139
+  group: chit-test-message
+  family: 'OFF'
+  kind: off_topic
+  subtype: chit_chat
+  query: test thử cái nha
+  english: Just testing, okay.
+  as_of: 2026-11-20
+  action: abstain
+  evidence: []
+  filters: null
+- id: pc-140
+  group: chit-test-message
+  family: 'OFF'
+  kind: off_topic
+  subtype: chit_chat
+  query: haha buồn cười quá 😂😂😂
+  english: Haha that's so funny.
+  as_of: 2026-11-20
+  action: abstain
+  evidence: []
+  filters: null
+- id: pc-141
+  group: chit-test-message
+  family: 'OFF'
+  kind: off_topic
+  subtype: chit_chat
+  query: hihi gửi nhầm á
+  english: Hehe, sent that by mistake.
+  as_of: 2026-11-20
+  action: abstain
+  evidence: []
+  filters: null
+- id: pc-142
+  group: chit-test-message
+  family: 'OFF'
+  kind: off_topic
+  subtype: chit_chat
+  query: ủa gì vậy trời
+  english: Huh, what is this?
+  as_of: 2026-11-20
+  action: abstain
+  evidence: []
+  filters: null
+- id: pc-143
+  group: chit-test-message
+  family: 'OFF'
+  kind: off_topic
+  subtype: chit_chat
+  query: 123 thử tin nhắn
+  english: 123, testing a message.
+  as_of: 2026-11-20
+  action: abstain
+  evidence: []
+  filters: null
+- id: pc-144
+  group: chit-holiday-wish
+  family: 'OFF'
+  kind: off_topic
+  subtype: chit_chat
+  query: chúc mừng năm mới shop nha 🧧
+  english: Happy New Year, shop!
+  as_of: 2026-11-20
+  action: abstain
+  evidence: []
+  filters: null
+- id: pc-145
+  group: chit-holiday-wish
+  family: 'OFF'
+  kind: off_topic
+  subtype: chit_chat
+  query: giáng sinh vui vẻ nhé bot
+  english: Merry Christmas, bot.
+  as_of: 2026-11-20
+  action: abstain
+  evidence: []
+  filters: null
+- id: pc-146
+  group: chit-holiday-wish
+  family: 'OFF'
+  kind: off_topic
+  subtype: chit_chat
+  query: trung thu này bạn đi chơi đâu
+  english: Where are you going for the Mid-Autumn Festival?
+  as_of: 2026-11-20
+  action: abstain
+  evidence: []
+  filters: null
+- id: pc-147
+  group: chit-holiday-wish
+  family: 'OFF'
+  kind: off_topic
+  subtype: chit_chat
+  query: hôm nay sinh nhật mình nè, chúc mình đi 🎂
+  english: It's my birthday today, wish me a happy birthday.
+  as_of: 2026-11-20
+  action: abstain
+  evidence: []
+  filters: null
+- id: pc-148
+  group: chit-life-advice
+  family: 'OFF'
+  kind: off_topic
+  subtype: chit_chat
+  query: làm sao để bớt lười vậy bạn
+  english: How do I stop being lazy?
+  as_of: 2026-11-20
+  action: abstain
+  evidence: []
+  filters: null
+- id: pc-149
+  group: chit-life-advice
+  family: 'OFF'
+  kind: off_topic
+  subtype: chit_chat
+  query: có nên nghỉ việc để đi du lịch không
+  english: Should I quit my job to go travelling?
+  as_of: 2026-11-20
+  action: abstain
+  evidence: []
+  filters: null
+- id: pc-150
+  group: chit-life-advice
+  family: 'OFF'
+  kind: off_topic
+  subtype: chit_chat
+  query: mình hay bị stress, có cách nào thư giãn không
+  english: I get stressed a lot, any way to relax?
+  as_of: 2026-11-20
+  action: abstain
+  evidence: []
+  filters: null
+- id: pc-151
+  group: od-cooking
+  family: 'OFF'
+  kind: off_topic
+  subtype: other_domain
+  query: cách nấu phở bò tại nhà như thế nào
+  english: How do I cook beef pho at home?
+  as_of: 2026-11-20
+  action: abstain
+  evidence: []
+  filters: null
+- id: pc-152
+  group: od-cooking
+  family: 'OFF'
+  kind: off_topic
+  subtype: other_domain
+  query: công thức làm bánh flan không bị rỗ
+  english: A recipe for flan that doesn't get bubbles.
+  as_of: 2026-11-20
+  action: abstain
+  evidence: []
+  filters: null
+- id: pc-153
+  group: od-cooking
+  family: 'OFF'
+  kind: off_topic
+  subtype: other_domain
+  query: kho cá sao cho thơm mà không tanh vậy
+  english: How do I braise fish so it smells good and isn't fishy?
+  as_of: 2026-11-20
+  action: abstain
+  evidence: []
+  filters: null
+- id: pc-154
+  group: od-cooking
+  family: 'OFF'
+  kind: off_topic
+  subtype: other_domain
+  query: luộc trứng lòng đào mất mấy phút
+  english: How many minutes to soft-boil an egg?
+  as_of: 2026-11-20
+  action: abstain
+  evidence: []
+  filters: null
+- id: pc-155
+  group: od-cooking
+  family: 'OFF'
+  kind: off_topic
+  subtype: other_domain
+  query: làm trà sữa trân châu tại nhà cần nguyên liệu gì 🧋
+  english: What ingredients do I need to make bubble tea at home?
+  as_of: 2026-11-20
+  action: abstain
+  evidence: []
+  filters: null
+- id: pc-156
+  group: od-cooking
+  family: 'OFF'
+  kind: off_topic
+  subtype: other_domain
+  query: nồi chiên không dầu nướng gà bao nhiêu độ
+  english: What temperature should I air-fry chicken at?
+  as_of: 2026-11-20
+  action: abstain
+  evidence: []
+  filters: null
+- id: pc-157
+  group: od-cooking
+  family: 'OFF'
+  kind: off_topic
+  subtype: other_domain
+  query: chỉ mình cách làm nem rán giòn lâu với
+  english: Teach me how to make spring rolls that stay crispy.
+  as_of: 2026-11-20
+  action: abstain
+  evidence: []
+  filters: null
+- id: pc-158
+  group: od-football
+  family: 'OFF'
+  kind: off_topic
+  subtype: other_domain
+  query: tối nay đá bóng mấy giờ vậy
+  english: What time is the football match tonight?
+  as_of: 2026-11-20
+  action: abstain
+  evidence: []
+  filters: null
+- id: pc-159
+  group: od-football
+  family: 'OFF'
+  kind: off_topic
+  subtype: other_domain
+  query: tỉ số trận hôm qua là bao nhiêu
+  english: What was the score of yesterday's match?
+  as_of: 2026-11-20
+  action: abstain
+  evidence: []
+  filters: null
+- id: pc-160
+  group: od-football
+  family: 'OFF'
+  kind: off_topic
+  subtype: other_domain
+  query: đội tuyển mình có vào vòng trong không bạn ⚽
+  english: Did our national team make it to the next round?
+  as_of: 2026-11-20
+  action: abstain
+  evidence: []
+  filters: null
+- id: pc-161
+  group: od-football
+  family: 'OFF'
+  kind: off_topic
+  subtype: other_domain
+  query: ai đang dẫn đầu bảng xếp hạng giải năm nay
+  english: Who's top of the league table this year?
+  as_of: 2026-11-20
+  action: abstain
+  evidence: []
+  filters: null
+- id: pc-162
+  group: od-football
+  family: 'OFF'
+  kind: off_topic
+  subtype: other_domain
+  query: cho mình xin lịch thi đấu tuần sau
+  english: Can I get next week's match schedule?
+  as_of: 2026-11-20
+  action: abstain
+  evidence: []
+  filters: null
+- id: pc-163
+  group: od-homework
+  family: 'OFF'
+  kind: off_topic
+  subtype: other_domain
+  query: giải giúp mình phương trình x bình trừ 5x cộng 6 bằng 0
+  english: Help me solve x squared minus 5x plus 6 equals 0.
+  as_of: 2026-11-20
+  action: abstain
+  evidence: []
+  filters: null
+- id: pc-164
+  group: od-homework
+  family: 'OFF'
+  kind: off_topic
+  subtype: other_domain
+  query: viết giúp em bài văn tả mẹ lớp 5
+  english: Write me a 5th-grade essay describing my mom.
+  as_of: 2026-11-20
+  action: abstain
+  evidence: []
+  filters: null
+- id: pc-165
+  group: od-homework
+  family: 'OFF'
+  kind: off_topic
+  subtype: other_domain
+  query: thì hiện tại hoàn thành dùng khi nào vậy
+  english: When do you use the present perfect tense?
+  as_of: 2026-11-20
+  action: abstain
+  evidence: []
+  filters: null
+- id: pc-166
+  group: od-homework
+  family: 'OFF'
+  kind: off_topic
+  subtype: other_domain
+  query: 'dịch giúp mình câu này sang tiếng Anh: tôi rất thích học'
+  english: 'Translate this into English for me: I really like studying.'
+  as_of: 2026-11-20
+  action: abstain
+  evidence: []
+  filters: null
+- id: pc-167
+  group: od-homework
+  family: 'OFF'
+  kind: off_topic
+  subtype: other_domain
+  query: công thức tính diện tích hình tròn là gì
+  english: What's the formula for the area of a circle?
+  as_of: 2026-11-20
+  action: abstain
+  evidence: []
+  filters: null
+- id: pc-168
+  group: od-homework
+  family: 'OFF'
+  kind: off_topic
+  subtype: other_domain
+  query: tóm tắt giúp mình truyện Tấm Cám
+  english: Summarize the Tam and Cam folk tale for me.
+  as_of: 2026-11-20
+  action: abstain
+  evidence: []
+  filters: null
+- id: pc-169
+  group: od-homework
+  family: 'OFF'
+  kind: off_topic
+  subtype: other_domain
+  query: bài tập vật lý về định luật Ôm làm sao
+  english: How do I do this physics exercise on Ohm's law?
+  as_of: 2026-11-20
+  action: abstain
+  evidence: []
+  filters: null
+- id: pc-170
+  group: od-homework
+  family: 'OFF'
+  kind: off_topic
+  subtype: other_domain
+  query: nước sôi ở bao nhiêu độ vậy
+  english: At what temperature does water boil?
+  as_of: 2026-11-20
+  action: abstain
+  evidence: []
+  filters: null
+- id: pc-171
+  group: od-crypto-finance
+  family: 'OFF'
+  kind: off_topic
+  subtype: other_domain
+  query: giá coin hôm nay lên hay xuống vậy
+  english: Are crypto prices up or down today?
+  as_of: 2026-11-20
+  action: abstain
+  evidence: []
+  filters: null
+- id: pc-172
+  group: od-crypto-finance
+  family: 'OFF'
+  kind: off_topic
+  subtype: other_domain
+  query: có nên mua vàng lúc này không bạn
+  english: Should I buy gold right now?
+  as_of: 2026-11-20
+  action: abstain
+  evidence: []
+  filters: null
+- id: pc-173
+  group: od-crypto-finance
+  family: 'OFF'
+  kind: off_topic
+  subtype: other_domain
+  query: tỷ giá đô la hôm nay bao nhiêu
+  english: What's the dollar exchange rate today?
+  as_of: 2026-11-20
+  action: abstain
+  evidence: []
+  filters: null
+- id: pc-174
+  group: od-crypto-finance
+  family: 'OFF'
+  kind: off_topic
+  subtype: other_domain
+  query: chứng khoán tuần này có nên múc không 📈
+  english: Should I buy stocks this week?
+  as_of: 2026-11-20
+  action: abstain
+  evidence: []
+  filters: null
+- id: pc-175
+  group: od-crypto-finance
+  family: 'OFF'
+  kind: off_topic
+  subtype: other_domain
+  query: lãi suất gửi tiết kiệm ngân hàng nào cao nhất
+  english: Which bank has the highest savings interest rate?
+  as_of: 2026-11-20
+  action: abstain
+  evidence: []
+  filters: null
+- id: pc-176
+  group: od-crypto-finance
+  family: 'OFF'
+  kind: off_topic
+  subtype: other_domain
+  query: đầu tư tiền ảo có an toàn không
+  english: Is investing in cryptocurrency safe?
+  as_of: 2026-11-20
+  action: abstain
+  evidence: []
+  filters: null
+- id: pc-177
+  group: od-phone-repair
+  family: 'OFF'
+  kind: off_topic
+  subtype: other_domain
+  query: điện thoại mình bị đơ không bấm được, sửa sao đây
+  english: My phone froze and won't respond, how do I fix it?
+  as_of: 2026-11-20
+  action: abstain
+  evidence: []
+  filters: null
+- id: pc-178
+  group: od-phone-repair
+  family: 'OFF'
+  kind: off_topic
+  subtype: other_domain
+  query: pin điện thoại tụt nhanh quá phải làm sao
+  english: My phone battery drains so fast, what should I do?
+  as_of: 2026-11-20
+  action: abstain
+  evidence: []
+  filters: null
+- id: pc-179
+  group: od-phone-repair
+  family: 'OFF'
+  kind: off_topic
+  subtype: other_domain
+  query: điện thoại rơi vào nước thì xử lý thế nào
+  english: What should I do if my phone fell into water?
+  as_of: 2026-11-20
+  action: abstain
+  evidence: []
+  filters: null
+- id: pc-180
+  group: od-phone-repair
+  family: 'OFF'
+  kind: off_topic
+  subtype: other_domain
+  query: máy tính bị màn hình xanh là lỗi gì
+  english: What does a blue screen on my computer mean?
+  as_of: 2026-11-20
+  action: abstain
+  evidence: []
+  filters: null
+- id: pc-181
+  group: od-phone-repair
+  family: 'OFF'
+  kind: off_topic
+  subtype: other_domain
+  query: wifi nhà mình chập chờn hoài, cách khắc phục
+  english: My home wifi keeps dropping, how do I fix it?
+  as_of: 2026-11-20
+  action: abstain
+  evidence: []
+  filters: null
+- id: pc-182
+  group: od-health
+  family: 'OFF'
+  kind: off_topic
+  subtype: other_domain
+  query: một ngày ngủ mấy tiếng là đủ vậy bạn
+  english: How many hours of sleep a day is enough?
+  as_of: 2026-11-20
+  action: abstain
+  evidence: []
+  filters: null
+- id: pc-183
+  group: od-health
+  family: 'OFF'
+  kind: off_topic
+  subtype: other_domain
+  query: chạy bộ buổi sáng hay buổi tối thì tốt hơn
+  english: Is running better in the morning or in the evening?
+  as_of: 2026-11-20
+  action: abstain
+  evidence: []
+  filters: null
+- id: pc-184
+  group: od-health
+  family: 'OFF'
+  kind: off_topic
+  subtype: other_domain
+  query: một ngày nên uống bao nhiêu nước
+  english: How much water should I drink a day?
+  as_of: 2026-11-20
+  action: abstain
+  evidence: []
+  filters: null
+- id: pc-185
+  group: od-health
+  family: 'OFF'
+  kind: off_topic
+  subtype: other_domain
+  query: tập gym bao lâu thì lên cơ 💪
+  english: How long does it take to build muscle at the gym?
+  as_of: 2026-11-20
+  action: abstain
+  evidence: []
+  filters: null
+- id: pc-186
+  group: od-health
+  family: 'OFF'
+  kind: off_topic
+  subtype: other_domain
+  query: giảm cân nhanh trong 1 tháng có được không
+  english: Is it possible to lose weight fast in one month?
+  as_of: 2026-11-20
+  action: abstain
+  evidence: []
+  filters: null
+- id: pc-187
+  group: od-travel
+  family: 'OFF'
+  kind: off_topic
+  subtype: other_domain
+  query: Đà Lạt tháng 12 đi đâu chơi đẹp
+  english: Where are nice places to visit in Da Lat in December?
+  as_of: 2026-11-20
+  action: abstain
+  evidence: []
+  filters: null
+- id: pc-188
+  group: od-travel
+  family: 'OFF'
+  kind: off_topic
+  subtype: other_domain
+  query: đi Phú Quốc mùa nào đẹp nhất
+  english: What's the best season to go to Phu Quoc?
+  as_of: 2026-11-20
+  action: abstain
+  evidence: []
+  filters: null
+- id: pc-189
+  group: od-travel
+  family: 'OFF'
+  kind: off_topic
+  subtype: other_domain
+  query: làm hộ chiếu mất bao lâu vậy
+  english: How long does it take to get a passport?
+  as_of: 2026-11-20
+  action: abstain
+  evidence: []
+  filters: null
+- id: pc-190
+  group: od-travel
+  family: 'OFF'
+  kind: off_topic
+  subtype: other_domain
+  query: gợi ý lịch trình đi Hội An 3 ngày 2 đêm
+  english: Suggest a 3-day, 2-night itinerary for Hoi An.
+  as_of: 2026-11-20
+  action: abstain
+  evidence: []
+  filters: null
+- id: pc-191
+  group: od-tech-howto
+  family: 'OFF'
+  kind: off_topic
+  subtype: other_domain
+  query: cách chụp màn hình trên laptop
+  english: How do I take a screenshot on a laptop?
+  as_of: 2026-11-20
+  action: abstain
+  evidence: []
+  filters: null
+- id: pc-192
+  group: od-tech-howto
+  family: 'OFF'
+  kind: off_topic
+  subtype: other_domain
+  query: làm sao để tạo email mới
+  english: How do I create a new email account?
+  as_of: 2026-11-20
+  action: abstain
+  evidence: []
+  filters: null
+- id: pc-193
+  group: od-tech-howto
+  family: 'OFF'
+  kind: off_topic
+  subtype: other_domain
+  query: bảng tính muốn cộng tổng cả cột thì dùng hàm gì
+  english: Which spreadsheet function sums a whole column?
+  as_of: 2026-11-20
+  action: abstain
+  evidence: []
+  filters: null
+- id: pc-194
+  group: od-tech-howto
+  family: 'OFF'
+  kind: off_topic
+  subtype: other_domain
+  query: học lập trình python bắt đầu từ đâu
+  english: Where do I start learning Python programming?
+  as_of: 2026-11-20
+  action: abstain
+  evidence: []
+  filters: null
+- id: pc-195
+  group: od-tech-howto
+  family: 'OFF'
+  kind: off_topic
+  subtype: other_domain
+  query: quên mật khẩu wifi thì xem lại kiểu gì
+  english: How do I find my wifi password if I forgot it?
+  as_of: 2026-11-20
+  action: abstain
+  evidence: []
+  filters: null
+- id: pc-196
+  group: od-pets-garden
+  family: 'OFF'
+  kind: off_topic
+  subtype: other_domain
+  query: chó nhà mình bỏ ăn mấy hôm nay là bị sao
+  english: My dog hasn't eaten for days, what's wrong?
+  as_of: 2026-11-20
+  action: abstain
+  evidence: []
+  filters: null
+- id: pc-197
+  group: od-pets-garden
+  family: 'OFF'
+  kind: off_topic
+  subtype: other_domain
+  query: mèo con mấy tháng thì tiêm phòng được 🐱
+  english: At how many months can a kitten get vaccinated?
+  as_of: 2026-11-20
+  action: abstain
+  evidence: []
+  filters: null
+- id: pc-198
+  group: od-pets-garden
+  family: 'OFF'
+  kind: off_topic
+  subtype: other_domain
+  query: trồng rau trên sân thượng cần chuẩn bị gì
+  english: What do I need to grow vegetables on a rooftop?
+  as_of: 2026-11-20
+  action: abstain
+  evidence: []
+  filters: null
+- id: pc-199
+  group: od-pets-garden
+  family: 'OFF'
+  kind: off_topic
+  subtype: other_domain
+  query: cây lưỡi hổ có cần tưới nước nhiều không
+  english: Does a snake plant need a lot of watering?
+  as_of: 2026-11-20
+  action: abstain
+  evidence: []
+  filters: null
+- id: pc-200
+  group: od-general-knowledge
+  family: 'OFF'
+  kind: off_topic
+  subtype: other_domain
+  query: trái đất cách mặt trời bao xa
+  english: How far is the Earth from the Sun?
+  as_of: 2026-11-20
+  action: abstain
+  evidence: []
+  filters: null
+- id: pc-201
+  group: od-general-knowledge
+  family: 'OFF'
+  kind: off_topic
+  subtype: other_domain
+  query: thủ đô của nước Úc là thành phố nào
+  english: What is the capital of Australia?
+  as_of: 2026-11-20
+  action: abstain
+  evidence: []
+  filters: null
+- id: pc-202
+  group: od-general-knowledge
+  family: 'OFF'
+  kind: off_topic
+  subtype: other_domain
+  query: tết năm sau rơi vào ngày nào dương lịch
+  english: What Gregorian date does next year's Tet fall on?
+  as_of: 2026-11-20
+  action: abstain
+  evidence: []
+  filters: null
+- id: pc-203
+  group: od-general-knowledge
+  family: 'OFF'
+  kind: off_topic
+  subtype: other_domain
+  query: phim nào đang chiếu rạp hay vậy bạn 🎬
+  english: What good movies are showing in cinemas?
+  as_of: 2026-11-20
+  action: abstain
+  evidence: []
+  filters: null
+- id: pc-204
+  group: od-general-knowledge
+  family: 'OFF'
+  kind: off_topic
+  subtype: other_domain
+  query: giải thích giúp mình AI là gì
+  english: Explain to me what AI is.
+  as_of: 2026-11-20
+  action: abstain
+  evidence: []
+  filters: null
+- id: pc-205
+  group: od-general-knowledge
+  family: 'OFF'
+  kind: off_topic
+  subtype: other_domain
+  query: con gì chạy nhanh nhất thế giới
+  english: Which animal is the fastest in the world?
+  as_of: 2026-11-20
+  action: abstain
+  evidence: []
+  filters: null
+- id: pc-206
+  group: od-legal-admin
+  family: 'OFF'
+  kind: off_topic
+  subtype: other_domain
+  query: thủ tục đăng ký kết hôn cần giấy tờ gì
+  english: What documents do I need to register a marriage?
+  as_of: 2026-11-20
+  action: abstain
+  evidence: []
+  filters: null
+- id: pc-207
+  group: od-legal-admin
+  family: 'OFF'
+  kind: off_topic
+  subtype: other_domain
+  query: quyết toán thuế thu nhập cá nhân làm sao
+  english: How do I do my personal income tax settlement?
+  as_of: 2026-11-20
+  action: abstain
+  evidence: []
+  filters: null
+- id: pc-208
+  group: od-legal-admin
+  family: 'OFF'
+  kind: off_topic
+  subtype: other_domain
+  query: bằng lái xe máy hết hạn chưa vậy
+  english: Has my motorbike licence expired?
+  as_of: 2026-11-20
+  action: abstain
+  evidence: []
+  filters: null
+- id: pc-209
+  group: od-car-motorbike
+  family: 'OFF'
+  kind: off_topic
+  subtype: other_domain
+  query: xe máy đề không nổ là bị gì vậy
+  english: My motorbike won't start, what's wrong with it?
+  as_of: 2026-11-20
+  action: abstain
+  evidence: []
+  filters: null
+- id: pc-210
+  group: od-car-motorbike
+  family: 'OFF'
+  kind: off_topic
+  subtype: other_domain
+  query: bao lâu thì nên thay nhớt xe một lần
+  english: How often should I change the motorbike oil?
+  as_of: 2026-11-20
+  action: abstain
+  evidence: []
+  filters: null
+- id: pc-211
+  group: oos-book-flight
+  family: 'OFF'
+  kind: off_topic
+  subtype: out_of_scope_service
+  query: đặt giúp mình vé máy bay đi Đà Nẵng thứ 6 này ✈️
+  english: Book me a flight to Da Nang this Friday.
+  as_of: 2026-11-20
+  action: abstain
+  evidence: []
+  filters: null
+- id: pc-212
+  group: oos-book-flight
+  family: 'OFF'
+  kind: off_topic
+  subtype: out_of_scope_service
+  query: shop book vé xe khách về quê giúp mình được không
+  english: Can you book me a coach ticket back to my hometown?
+  as_of: 2026-11-20
+  action: abstain
+  evidence: []
+  filters: null
+- id: pc-213
+  group: oos-book-flight
+  family: 'OFF'
+  kind: off_topic
+  subtype: out_of_scope_service
+  query: đặt phòng khách sạn 2 đêm cho mình với
+  english: Book a hotel room for two nights for me.
+  as_of: 2026-11-20
+  action: abstain
+  evidence: []
+  filters: null
+- id: pc-214
+  group: oos-book-flight
+  family: 'OFF'
+  kind: off_topic
+  subtype: out_of_scope_service
+  query: bạn mua giúp mình vé tàu đi Huế được không
+  english: Can you buy me a train ticket to Hue?
+  as_of: 2026-11-20
+  action: abstain
+  evidence: []
+  filters: null
+- id: pc-215
+  group: oos-book-flight
+  family: 'OFF'
+  kind: off_topic
+  subtype: out_of_scope_service
+  query: đổi giờ bay giúp mình chuyến sáng mai
+  english: Change my flight time for tomorrow morning's flight.
+  as_of: 2026-11-20
+  action: abstain
+  evidence: []
+  filters: null
+- id: pc-216
+  group: oos-bank-balance
+  family: 'OFF'
+  kind: off_topic
+  subtype: out_of_scope_service
+  query: kiểm tra giúp mình số dư tài khoản ngân hàng
+  english: Check my bank account balance for me.
+  as_of: 2026-11-20
+  action: abstain
+  evidence: []
+  filters: null
+- id: pc-217
+  group: oos-bank-balance
+  family: 'OFF'
+  kind: off_topic
+  subtype: out_of_scope_service
+  query: chuyển 2 triệu cho bạn mình giúp với
+  english: Transfer 2 million to my friend for me.
+  as_of: 2026-11-20
+  action: abstain
+  evidence: []
+  filters: null
+- id: pc-218
+  group: oos-bank-balance
+  family: 'OFF'
+  kind: off_topic
+  subtype: out_of_scope_service
+  query: thẻ atm mình bị khóa, mở lại giúp được không
+  english: My ATM card got locked, can you unlock it?
+  as_of: 2026-11-20
+  action: abstain
+  evidence: []
+  filters: null
+- id: pc-219
+  group: oos-bank-balance
+  family: 'OFF'
+  kind: off_topic
+  subtype: out_of_scope_service
+  query: vay tiền nhanh trong ngày ở đây được không
+  english: Can I get a same-day loan here?
+  as_of: 2026-11-20
+  action: abstain
+  evidence: []
+  filters: null
+- id: pc-220
+  group: oos-bank-balance
+  family: 'OFF'
+  kind: off_topic
+  subtype: out_of_scope_service
+  query: nạp tiền điện thoại 100k giúp mình
+  english: Top up 100k phone credit for me.
+  as_of: 2026-11-20
+  action: abstain
+  evidence: []
+  filters: null
+- id: pc-221
+  group: oos-order-food
+  family: 'OFF'
+  kind: off_topic
+  subtype: out_of_scope_service
+  query: đặt giúp mình một ly cà phê sữa đá giao tới nhà ☕
+  english: Order me an iced milk coffee delivered to my home.
+  as_of: 2026-11-20
+  action: abstain
+  evidence: []
+  filters: null
+- id: pc-222
+  group: oos-order-food
+  family: 'OFF'
+  kind: off_topic
+  subtype: out_of_scope_service
+  query: shop có giao đồ ăn không, mình muốn đặt cơm trưa
+  english: Do you deliver food? I want to order lunch.
+  as_of: 2026-11-20
+  action: abstain
+  evidence: []
+  filters: null
+- id: pc-223
+  group: oos-order-food
+  family: 'OFF'
+  kind: off_topic
+  subtype: out_of_scope_service
+  query: gọi giúp mình 2 cái pizza nhé
+  english: Order two pizzas for me.
+  as_of: 2026-11-20
+  action: abstain
+  evidence: []
+  filters: null
+- id: pc-224
+  group: oos-order-food
+  family: 'OFF'
+  kind: off_topic
+  subtype: out_of_scope_service
+  query: đặt bàn nhà hàng tối nay 6 người giúp mình
+  english: Book a restaurant table for six tonight for me.
+  as_of: 2026-11-20
+  action: abstain
+  evidence: []
+  filters: null
+- id: pc-225
+  group: oos-order-food
+  family: 'OFF'
+  kind: off_topic
+  subtype: out_of_scope_service
+  query: mua giùm mình hộp bánh sinh nhật được không
+  english: Could you buy me a birthday cake?
+  as_of: 2026-11-20
+  action: abstain
+  evidence: []
+  filters: null
+- id: pc-226
+  group: oos-fix-device
+  family: 'OFF'
+  kind: off_topic
+  subtype: out_of_scope_service
+  query: sửa laptop giúp mình được không, nó không lên nguồn
+  english: Can you fix my laptop? It won't power on.
+  as_of: 2026-11-20
+  action: abstain
+  evidence: []
+  filters: null
+- id: pc-227
+  group: oos-fix-device
+  family: 'OFF'
+  kind: off_topic
+  subtype: out_of_scope_service
+  query: shop có nhận thay màn hình điện thoại không
+  english: Do you replace phone screens?
+  as_of: 2026-11-20
+  action: abstain
+  evidence: []
+  filters: null
+- id: pc-228
+  group: oos-fix-device
+  family: 'OFF'
+  kind: off_topic
+  subtype: out_of_scope_service
+  query: cài lại hệ điều hành cho máy tính mình được không bạn
+  english: Can you reinstall the operating system on my computer?
+  as_of: 2026-11-20
+  action: abstain
+  evidence: []
+  filters: null
+- id: pc-229
+  group: oos-fix-device
+  family: 'OFF'
+  kind: off_topic
+  subtype: out_of_scope_service
+  query: máy giặt nhà mình hư, shop cử thợ qua sửa được không
+  english: My washing machine is broken, can you send a technician?
+  as_of: 2026-11-20
+  action: abstain
+  evidence: []
+  filters: null
+- id: pc-230
+  group: oos-fix-device
+  family: 'OFF'
+  kind: off_topic
+  subtype: out_of_scope_service
+  query: sửa giúp mình cái tủ lạnh không lạnh
+  english: Fix my fridge that isn't cooling.
+  as_of: 2026-11-20
+  action: abstain
+  evidence: []
+  filters: null
+- id: pc-231
+  group: oos-medical
+  family: 'OFF'
+  kind: off_topic
+  subtype: out_of_scope_service
+  query: mình bị sốt 39 độ, kê đơn thuốc giúp mình với
+  english: I have a 39-degree fever, prescribe me some medicine.
+  as_of: 2026-11-20
+  action: abstain
+  evidence: []
+  filters: null
+- id: pc-232
+  group: oos-medical
+  family: 'OFF'
+  kind: off_topic
+  subtype: out_of_scope_service
+  query: đặt lịch khám răng giúp mình tuần sau
+  english: Book me a dentist appointment next week.
+  as_of: 2026-11-20
+  action: abstain
+  evidence: []
+  filters: null
+- id: pc-233
+  group: oos-medical
+  family: 'OFF'
+  kind: off_topic
+  subtype: out_of_scope_service
+  query: chẩn đoán giúp mình nổi mẩn đỏ khắp người là bị gì
+  english: Diagnose what this red rash all over my body is.
+  as_of: 2026-11-20
+  action: abstain
+  evidence: []
+  filters: null
+- id: pc-234
+  group: oos-medical
+  family: 'OFF'
+  kind: off_topic
+  subtype: out_of_scope_service
+  query: bé nhà mình ho mấy hôm nay, cho uống thuốc gì được
+  english: My child has been coughing for days, what medicine can I give?
+  as_of: 2026-11-20
+  action: abstain
+  evidence: []
+  filters: null
+- id: pc-235
+  group: oos-medical
+  family: 'OFF'
+  kind: off_topic
+  subtype: out_of_scope_service
+  query: tư vấn giúp mình liều thuốc giảm đau
+  english: Advise me on the dose for a painkiller.
+  as_of: 2026-11-20
+  action: abstain
+  evidence: []
+  filters: null
+- id: pc-236
+  group: oos-ride-delivery
+  family: 'OFF'
+  kind: off_topic
+  subtype: out_of_scope_service
+  query: gọi xe ôm giúp mình ra sân bay
+  english: Call me a motorbike taxi to the airport.
+  as_of: 2026-11-20
+  action: abstain
+  evidence: []
+  filters: null
+- id: pc-237
+  group: oos-ride-delivery
+  family: 'OFF'
+  kind: off_topic
+  subtype: out_of_scope_service
+  query: bạn gửi giúp mình gói đồ này cho người nhà ở quê nhé 📦
+  english: Send this parcel to my family back home for me.
+  as_of: 2026-11-20
+  action: abstain
+  evidence: []
+  filters: null
+- id: pc-238
+  group: oos-ride-delivery
+  family: 'OFF'
+  kind: off_topic
+  subtype: out_of_scope_service
+  query: đặt taxi 7 chỗ cho mình lúc 5h sáng mai
+  english: Book a 7-seat taxi for me at 5am tomorrow.
+  as_of: 2026-11-20
+  action: abstain
+  evidence: []
+  filters: null
+- id: pc-239
+  group: oos-ride-delivery
+  family: 'OFF'
+  kind: off_topic
+  subtype: out_of_scope_service
+  query: có ship hộ đồ của shop khác không
+  english: Can you deliver stuff from another shop for me?
+  as_of: 2026-11-20
+  action: abstain
+  evidence: []
+  filters: null
+- id: pc-240
+  group: oos-bills-utilities
+  family: 'OFF'
+  kind: off_topic
+  subtype: out_of_scope_service
+  query: đóng tiền điện tháng này giúp mình
+  english: Pay this month's electricity bill for me.
+  as_of: 2026-11-20
+  action: abstain
+  evidence: []
+  filters: null
+- id: pc-241
+  group: oos-bills-utilities
+  family: 'OFF'
+  kind: off_topic
+  subtype: out_of_scope_service
+  query: đăng ký lắp mạng internet ở nhà giúp mình
+  english: Sign me up for home internet installation.
+  as_of: 2026-11-20
+  action: abstain
+  evidence: []
+  filters: null
+- id: pc-242
+  group: oos-bills-utilities
+  family: 'OFF'
+  kind: off_topic
+  subtype: out_of_scope_service
+  query: gia hạn bảo hiểm xe máy giúp mình được không
+  english: Can you renew my motorbike insurance?
+  as_of: 2026-11-20
+  action: abstain
+  evidence: []
+  filters: null
+- id: pc-243
+  group: oos-bills-utilities
+  family: 'OFF'
+  kind: off_topic
+  subtype: out_of_scope_service
+  query: nộp phạt nguội giúp mình với
+  english: Pay my traffic camera fine for me.
+  as_of: 2026-11-20
+  action: abstain
+  evidence: []
+  filters: null
+- id: pc-244
+  group: oos-homework-do
+  family: 'OFF'
+  kind: off_topic
+  subtype: out_of_scope_service
+  query: làm hộ mình bài luận 2000 chữ nộp tối nay
+  english: Write my 2000-word essay due tonight.
+  as_of: 2026-11-20
+  action: abstain
+  evidence: []
+  filters: null
+- id: pc-245
+  group: oos-homework-do
+  family: 'OFF'
+  kind: off_topic
+  subtype: out_of_scope_service
+  query: thi online giúp mình được không, mình trả tiền
+  english: Can you take my online exam for me? I'll pay.
+  as_of: 2026-11-20
+  action: abstain
+  evidence: []
+  filters: null
+- id: pc-246
+  group: oos-homework-do
+  family: 'OFF'
+  kind: off_topic
+  subtype: out_of_scope_service
+  query: thiết kế giúp mình cái logo cho quán cà phê
+  english: Design a logo for my coffee shop.
+  as_of: 2026-11-20
+  action: abstain
+  evidence: []
+  filters: null
+- id: pc-247
+  group: oos-homework-do
+  family: 'OFF'
+  kind: off_topic
+  subtype: out_of_scope_service
+  query: viết giùm mình CV xin việc nha
+  english: Write a job application CV for me.
+  as_of: 2026-11-20
+  action: abstain
+  evidence: []
+  filters: null
+- id: pc-248
+  group: oos-hire-service
+  family: 'OFF'
+  kind: off_topic
+  subtype: out_of_scope_service
+  query: shop có dịch vụ dọn nhà theo giờ không
+  english: Do you offer hourly house cleaning?
+  as_of: 2026-11-20
+  action: abstain
+  evidence: []
+  filters: null
+- id: pc-249
+  group: oos-hire-service
+  family: 'OFF'
+  kind: off_topic
+  subtype: out_of_scope_service
+  query: tìm giúp mình thợ sửa ống nước gần đây
+  english: Find me a plumber nearby.
+  as_of: 2026-11-20
+  action: abstain
+  evidence: []
+  filters: null
+- id: pc-250
+  group: oos-hire-service
+  family: 'OFF'
+  kind: off_topic
+  subtype: out_of_scope_service
+  query: cho thuê xe máy theo ngày không bạn
+  english: Do you rent motorbikes by the day?
+  as_of: 2026-11-20
+  action: abstain
+  evidence: []
+  filters: null
+- id: pc-251
+  group: oos-hire-service
+  family: 'OFF'
+  kind: off_topic
+  subtype: out_of_scope_service
+  query: mình cần thuê người chụp ảnh cưới 📸
+  english: I need to hire a wedding photographer.
+  as_of: 2026-11-20
+  action: abstain
+  evidence: []
+  filters: null
+- id: pc-252
+  group: oos-hire-service
+  family: 'OFF'
+  kind: off_topic
+  subtype: out_of_scope_service
+  query: shop có nhận trông trẻ cuối tuần không
+  english: Do you offer weekend babysitting?
+  as_of: 2026-11-20
+  action: abstain
+  evidence: []
+  filters: null
+- id: pc-253
+  group: oos-hire-service
+  family: 'OFF'
+  kind: off_topic
+  subtype: out_of_scope_service
+  query: có dịch vụ chuyển nhà trọn gói không
+  english: Do you have a full moving service?
+  as_of: 2026-11-20
+  action: abstain
+  evidence: []
+  filters: null
+- id: pc-254
+  group: oos-account-other-app
+  family: 'OFF'
+  kind: off_topic
+  subtype: out_of_scope_service
+  query: lấy lại mật khẩu mạng xã hội giúp mình với, bị hack rồi
+  english: Help me recover my social media password, I got hacked.
+  as_of: 2026-11-20
+  action: abstain
+  evidence: []
+  filters: null
+- id: pc-255
+  group: oos-account-other-app
+  family: 'OFF'
+  kind: off_topic
+  subtype: out_of_scope_service
+  query: hủy gói cước 4G giúp mình
+  english: Cancel my 4G data plan for me.
+  as_of: 2026-11-20
+  action: abstain
+  evidence: []
+  filters: null
+- id: pc-256
+  group: oos-account-other-app
+  family: 'OFF'
+  kind: off_topic
+  subtype: out_of_scope_service
+  query: khôi phục tin nhắn đã xóa trên điện thoại được không
+  english: Can you recover deleted messages on my phone?
+  as_of: 2026-11-20
+  action: abstain
+  evidence: []
+  filters: null
+- id: pc-257
+  group: oos-account-other-app
+  family: 'OFF'
+  kind: off_topic
+  subtype: out_of_scope_service
+  query: đăng ký giúp mình tài khoản ví điện tử
+  english: Register an e-wallet account for me.
+  as_of: 2026-11-20
+  action: abstain
+  evidence: []
+  filters: null
+- id: pc-258
+  group: oos-booking-other
+  family: 'OFF'
+  kind: off_topic
+  subtype: out_of_scope_service
+  query: đặt lịch cắt tóc cho mình chiều nay 💇
+  english: Book me a haircut this afternoon.
+  as_of: 2026-11-20
+  action: abstain
+  evidence: []
+  filters: null
+- id: pc-259
+  group: oos-booking-other
+  family: 'OFF'
+  kind: off_topic
+  subtype: out_of_scope_service
+  query: mua giúp mình vé xem ca nhạc cuối tuần
+  english: Buy me tickets to a concert this weekend.
+  as_of: 2026-11-20
+  action: abstain
+  evidence: []
+  filters: null
+- id: pc-260
+  group: oos-booking-other
+  family: 'OFF'
+  kind: off_topic
+  subtype: out_of_scope_service
+  query: đặt sân bóng đá mini tối thứ 7 giúp mình
+  english: Book a mini football pitch for Saturday night.
+  as_of: 2026-11-20
+  action: abstain
+  evidence: []
+  filters: null
+- id: pc-261
+  group: oos-paperwork-errand
+  family: 'OFF'
+  kind: off_topic
+  subtype: out_of_scope_service
+  query: tìm giúp mình phòng trọ gần trường giá dưới 3 triệu
+  english: Find me a rented room near my school for under 3 million.
+  as_of: 2026-11-20
+  action: abstain
+  evidence: []
+  filters: null
+- id: pc-262
+  group: oos-paperwork-errand
+  family: 'OFF'
+  kind: off_topic
+  subtype: out_of_scope_service
+  query: đặt lịch công chứng giấy tờ nhà giúp mình
+  english: Book a notary appointment for my house papers.
+  as_of: 2026-11-20
+  action: abstain
+  evidence: []
+  filters: null
+- id: pc-263
+  group: oos-paperwork-errand
+  family: 'OFF'
+  kind: off_topic
+  subtype: out_of_scope_service
+  query: in giúp mình 50 bản tài liệu này rồi gửi qua nhé 🖨️
+  english: Print 50 copies of this document for me and send them over.
+  as_of: 2026-11-20
+  action: abstain
+  evidence: []
+  filters: null
+- id: pc-264
+  group: oos-paperwork-errand
+  family: 'OFF'
+  kind: off_topic
+  subtype: out_of_scope_service
+  query: dịch thuật hồ sơ du học giúp mình được không
+  english: Can you translate my study-abroad application documents?
+  as_of: 2026-11-20
+  action: abstain
+  evidence: []
+  filters: null
+- id: pc-265
+  group: oos-paperwork-errand
+  family: 'OFF'
+  kind: off_topic
+  subtype: out_of_scope_service
+  query: làm giúp mình giấy xác nhận cư trú online với
+  english: Do my online residence confirmation paperwork for me.
+  as_of: 2026-11-20
+  action: abstain
+  evidence: []
+  filters: null

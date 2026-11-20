@@ -1,6 +1,6 @@
 ---
 phase_id: phase-03-rag
-status: pending
+status: in_progress
 effort: large
 ---
 
@@ -171,3 +171,80 @@ Tier 2, local, real model:
 - Vietnamese lexical search weaker than expected: dense retrieval and trigram carry recall; the bake-off measures a word segmenter as an option.
 - Calibrated thresholds drift when the model or corpus changes: thresholds live in the generation manifest and are re-tuned on dev with every new generation.
 - Verifier too strict: false-reject rate is tracked; the fallback is safe, so strictness costs fluency, not correctness.
+
+## Implementation record (2026-11-21, uncommitted, awaiting owner approval)
+
+Deviations with their reasons: `.claude/artifacts/phase3-rag/implementation-notes.md`.
+
+- **Index**: `kb_chunks` (one table for policy, FAQ, guide and product docs, `doc_type` column), content-addressed builds (`index_builds`, `index_build_members`), atomic publish through the `index_pointer` singleton, `kb_vectors_g1` keyed by text hash; migrations `0004` and `0005`.
+  A re-index with no change writes nothing; a param change adds `@r2` chunks and embeds only the changed text; a build killed before its commit leaves the old build live; a pinned read keeps its build across a cutover (integration tests).
+  `plan_build` refuses knowledge with a missing or cyclic `depends_on` (shared with `fashioncs validate`).
+- **Normalizer**: `knowledge/normalize.py` is the only accent-stripping code (`domain/text.py` removed); teencode in `knowledge/teencode.yaml`; syllable bigrams feed the lexical index.
+- **Retrieval**: one SQL round trip (lexical `ts_rank_cd`, trigram, exact cosine against accented and unaccented doc vectors), weighted RRF per route and query mode, decision from calibrated signals plus a vocabulary-coverage signal, clause expansion with the `depends_on` closure.
+  Both port contract suites pass against the real index (the gate Phase 4 waits on).
+- **Embedding model**: bake-off report `eval/reports/bakeoff-2026-11-21.md`; bge-m3 int8 won recall (0.876 accented) but its p95 was 109 ms against the 100 ms budget, so the rule chose no model; generation 1 = bge-m3 int8 is provisional until the owner decides.
+- **Golden set**: 665 items after the leakage filter (dev 336, test 329), five variants each; authored by agents (`eval/golden/AUTHORING.md`); the owner's 30-item audit and the freeze are still open, so the test split has not been scored.
+
+### Dev gate (deterministic path): FAILS
+
+**The dev retrieval gate fails** (accented kb recall@5 0.891 and MRR 0.719 against 0.90 and 0.75; unaccented 0.49 and 0.34), and **the dev index was published with `--skip-gate`** because the gated `fashioncs index` refuses it.
+Phase 3 was committed in this state on the coordinator's decision (2026-11-21); Phase 3.x below must make the gate pass on both accented and unaccented variants before Phase 4 starts.
+
+`uv run fashioncs eval retrieval --split dev`, report `eval/reports/retrieval-g1-dev.json`, after the review fixes and a re-tune that holds every variant to the error budgets:
+
+| Variant | kb recall@5 | kb MRR | product recall@5 | hard-negative wrong | off-topic wrong | false abstain |
+|---|---|---|---|---|---|---|
+| accented | 0.891 | 0.719 | 0.933 | 0.035 | 0.000 | 0.005 |
+| no_accent | 0.491 | 0.342 | 0.823 | 0.093 | 0.000 | 0.005 |
+| teencode | 0.861 | 0.707 | 0.929 | 0.000 | 0.000 | 0.005 |
+| typo | 0.891 | 0.701 | 0.906 | 0.023 | 0.000 | 0.009 |
+| english (not gated) | 0.752 | 0.497 | 0.825 | 0.000 | 0.000 | 0.324 |
+
+Gate: recall@5 ≥ 0.90 and MRR ≥ 0.75 per variant, product recall@5 ≥ 0.85, variant gap ≤ 5 points, error budgets per variant.
+Every error budget now holds in every variant; the 10 failures left are ranking quality only (kb recall@5 and MRR in all four variants, no-accent product recall and the no-accent gap).
+The price of the per-variant budgets is a lower answer rate on dev: policy and FAQ answer 15% of answerable queries directly (most get clarify), products 51%.
+Before the re-tune only no-accent broke the hard-negative budget (0.198, accented 0.093); thresholds are per route, not per variant, so accented queries now pay for the unaccented ones.
+The runtime path (`recorded_normalized_query` from the Phase 4 understanding call, which restores accents) is wired (the dense query embeds it and the decision signals judge it) but not measured, because recording it needs API spend.
+Tuning stopped there to avoid overfitting dev; thresholds were not lowered; no dev baseline is written until a pass.
+Raw English without a strong dense match abstains (false-abstain 0.32): clarify needs at least one content word shared with the corpus.
+
+## Review (one pass: code, Python, security reviewers)
+
+0 CRITICAL.
+HIGH, owner decisions (in the done record): the failing dev gate, and generation 1 = bge-m3 against a bake-off rule that chose no model (the migration docstring now says provisional).
+Fixed:
+- HIGH a reverted knowledge state hashed to a retired build that the gated path could never publish again (reset to `building`, integration test for gate pass and fail).
+- HIGH the baseline check read `product_off_topic_wrong` as higher-is-better (direction from the metric name, unit tests).
+- MEDIUM tuning pooled the variants while the gate holds each one (tune on the worst variant, unit test; thresholds re-tuned).
+- MEDIUM gate comparisons on rounded means and strict floats (exact means, `EPS`; reports round).
+- MEDIUM `eval tune` cleared `frozen` and wrote files when a route was infeasible (frozen preserved and re-checked, refuses infeasible, atomic writes); the golden checksum now covers every item field.
+- MEDIUM retriever errors escaped the adapters as `INTERNAL` (now `UNAVAILABLE`, `QueryTooLong` is `INVALID_INPUT`); the product port held a pooled connection during the query embedding.
+- MEDIUM the normalized query was not embedded (the runtime path now embeds it and its signals judge it, tests).
+- MEDIUM size extraction read "có 30", "áo cơm" and "sizes" as sizes (negative tests).
+- MEDIUM no concurrency cap on the encoder (thread semaphore of 2) and no length cap inside the retriever (300 characters); `model_dir` needed the network for a cached model and passed the disk budget on unknown sizes; a cache miss message carried customer text (digest now).
+- MEDIUM inserts could pass the asyncpg parameter cap (batches of 500); `exact_scan_max_rows` is enforced (`IndexTooLarge`); a missing tuned value now fails at startup (`require_tuned`) instead of falling back to defaults; CLI prints domain errors without a traceback and no longer reports a missing file as a database error.
+- MEDIUM test gaps: gate, regressions, tune, checksum, transitive `depends_on` closure, a build killed inside its transaction.
+  Still without a test: `check_splits` and the test-split freeze refusal, and the negation-disagreement clarify of the runtime path.
+
+Not changed, with reasons:
+- Gates compare point rates, as plan 3.10 states them ("at most 8 of 80"); intervals are reported beside them. "Wrongly answered" for a hard negative means answered without its evidence in the top 5, or answered when nothing covers it, as the docstring says.
+- The tuned file stays under the package (`retrieval/thresholds/g1.json`): the app runs from the repository, not from a wheel; revisit with Phase 8 packaging.
+- The cache encoder on the serving path (security M3): no serving wiring exists yet; Phase 4 must construct the live encoder and assert it at startup.
+
+### LOW findings recorded, not fixed (owner policy)
+
+- Vector integrity checksums sit beside the vectors (catch corruption, not tampering); cache writes are not atomic; no sha256 pin of the ONNX file; a row index past the array end raises `IndexError`.
+- `--skip-gate` publishes ungated (marked by `eval_report=None`); two concurrent `index` runs can race on the pointer or the build row; no composite FK from the pointer to its build's generation.
+- No NaN guard on vectors; float16 cache rows are not exactly unit length; `vector_literal` keeps 7 significant digits.
+- A renamed style can be returned under its old name while the catalog index is stale (only a warning).
+- `pipeline_version` hashes raw source bytes, so a comment edit re-embeds everything; old chunk and vector rows are never pruned.
+- Duplication: `route_of`, `content_tokens` and `Kind` exist twice; `build_index` and `retrieve` run past 50 lines.
+- Phase 4 ergonomics: a standalone `knowledge_hash()` for `IndexedPolicyLookup`; pinning is per adapter instance.
+- `fold` uses NFC not NFKC (ligatures and fullwidth text drop); `has_accents("café")` is true; the tokenizer pad id is the default 0.
+- `p95([])` is 0.0 in the bake-off; the bake-off report stem uses the UTC date; synchronous model load in the CLI's async code; a positional `INSERT` in a test; the integration suite is not safe under pytest-xdist.
+
+### Open items
+
+- Coordinator decision (2026-11-21): commit now; Phase 3.x before Phase 4 (diagnose the unaccented loss, an accent-folded lexical channel, then a local reranker bake-off); generation 1 = bge-m3 with a p95 attempt or a dated waiver; 30-item audit by an independent agent, then freeze. Paid API work (runtime path, Tier 2) waits for the owner.
+- Deferred to Phase 4: the 3.7 runtime citation checks (allowed refs, snapshot membership, condition binding, code-rendered labels) and the applicability verifier; the Redis retrieval-result cache (3.8); startup and periodic staleness checks in the app; the live encoder and `require_tuned()` at startup.
+- Deferred to Tier 2 (local, API spend): reranker evaluation, full-context arm, parity probe of the live encoder against the cache.

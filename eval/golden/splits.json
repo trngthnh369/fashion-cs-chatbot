@@ -1,0 +1,8 @@
+{
+ "dev_checksum": "92411cfa26f2582a3066fabc8078bf5dd70ea921f58a6f0cb8bec0aa8147525e",
+ "dev_items": 336,
+ "dropped_by_overlap": 40,
+ "frozen": false,
+ "test_checksum": "038212df6adc32809338b00629dd3fa4d2b9121f7608c21ea4012be9d1af2aec",
+ "test_items": 329
+}

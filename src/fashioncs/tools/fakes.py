@@ -9,7 +9,7 @@ from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 
 from fashioncs.data.dataset import Dataset
-from fashioncs.domain.text import tokens
+from fashioncs.knowledge.normalize import tokens
 from fashioncs.knowledge.snapshot import snapshot_at
 from fashioncs.knowledge.sources import Clause, PolicyRevision
 from fashioncs.tools.base import ErrorCode, Ok, ToolContext, ToolError, ok

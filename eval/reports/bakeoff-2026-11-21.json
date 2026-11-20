@@ -1,0 +1,548 @@
+{
+ "items": 222,
+ "models": [
+  {
+   "name": "multilingual-e5-small-int8",
+   "fingerprint": {
+    "name": "multilingual-e5-small-int8",
+    "model_id": "Xenova/multilingual-e5-small",
+    "revision": "761b726dd34fb83930e26aab4e9ac3899aa1fa78",
+    "onnx_file": "onnx/model_quantized.onnx",
+    "dim": 384,
+    "query_prefix": "query: ",
+    "doc_prefix": "passage: ",
+    "pooling": "mean",
+    "dtype": "int8",
+    "max_length": 512,
+    "normalize": true,
+    "normalizer_version": "vi-norm-1"
+   },
+   "variants": {
+    "accented": {
+     "recall5": {
+      "mean": 0.7736,
+      "low": 0.7167,
+      "high": 0.8229,
+      "n": 222
+     },
+     "mrr": {
+      "mean": 0.6376,
+      "low": 0.5864,
+      "high": 0.6879,
+      "n": 222
+     },
+     "ndcg10": {
+      "mean": 0.6916,
+      "low": 0.6465,
+      "high": 0.7349,
+      "n": 222
+     }
+    },
+    "no_accent": {
+     "recall5": {
+      "mean": 0.3312,
+      "low": 0.2703,
+      "high": 0.3948,
+      "n": 222
+     },
+     "mrr": {
+      "mean": 0.2825,
+      "low": 0.2315,
+      "high": 0.3357,
+      "n": 222
+     },
+     "ndcg10": {
+      "mean": 0.307,
+      "low": 0.2543,
+      "high": 0.3609,
+      "n": 222
+     }
+    },
+    "teencode": {
+     "recall5": {
+      "mean": 0.7446,
+      "low": 0.69,
+      "high": 0.7974,
+      "n": 222
+     },
+     "mrr": {
+      "mean": 0.593,
+      "low": 0.5365,
+      "high": 0.6465,
+      "n": 222
+     },
+     "ndcg10": {
+      "mean": 0.6502,
+      "low": 0.5999,
+      "high": 0.6962,
+      "n": 222
+     }
+    },
+    "typo": {
+     "recall5": {
+      "mean": 0.7309,
+      "low": 0.6739,
+      "high": 0.783,
+      "n": 222
+     },
+     "mrr": {
+      "mean": 0.582,
+      "low": 0.528,
+      "high": 0.6359,
+      "n": 222
+     },
+     "ndcg10": {
+      "mean": 0.644,
+      "low": 0.5963,
+      "high": 0.6914,
+      "n": 222
+     }
+    },
+    "english": {
+     "recall5": {
+      "mean": 0.6275,
+      "low": 0.5607,
+      "high": 0.6883,
+      "n": 222
+     },
+     "mrr": {
+      "mean": 0.4554,
+      "low": 0.4017,
+      "high": 0.5101,
+      "n": 222
+     },
+     "ndcg10": {
+      "mean": 0.5222,
+      "low": 0.4691,
+      "high": 0.5715,
+      "n": 222
+     }
+    }
+   },
+   "query_ms": {
+    "p50": 8.4,
+    "p95": 16.1
+   }
+  },
+  {
+   "name": "paraphrase-multilingual-minilm-l12-int8",
+   "fingerprint": {
+    "name": "paraphrase-multilingual-minilm-l12-int8",
+    "model_id": "Xenova/paraphrase-multilingual-MiniLM-L12-v2",
+    "revision": "2c4055b12046f11709e9df2c122e59ffbdc2f900",
+    "onnx_file": "onnx/model_quantized.onnx",
+    "dim": 384,
+    "query_prefix": "",
+    "doc_prefix": "",
+    "pooling": "mean",
+    "dtype": "int8",
+    "max_length": 512,
+    "normalize": true,
+    "normalizer_version": "vi-norm-1"
+   },
+   "variants": {
+    "accented": {
+     "recall5": {
+      "mean": 0.53,
+      "low": 0.468,
+      "high": 0.592,
+      "n": 222
+     },
+     "mrr": {
+      "mean": 0.378,
+      "low": 0.3225,
+      "high": 0.429,
+      "n": 222
+     },
+     "ndcg10": {
+      "mean": 0.4475,
+      "low": 0.3981,
+      "high": 0.4963,
+      "n": 222
+     }
+    },
+    "no_accent": {
+     "recall5": {
+      "mean": 0.1869,
+      "low": 0.1357,
+      "high": 0.2421,
+      "n": 222
+     },
+     "mrr": {
+      "mean": 0.1497,
+      "low": 0.1069,
+      "high": 0.1953,
+      "n": 222
+     },
+     "ndcg10": {
+      "mean": 0.1702,
+      "low": 0.1242,
+      "high": 0.2199,
+      "n": 222
+     }
+    },
+    "teencode": {
+     "recall5": {
+      "mean": 0.4984,
+      "low": 0.4296,
+      "high": 0.5625,
+      "n": 222
+     },
+     "mrr": {
+      "mean": 0.3748,
+      "low": 0.318,
+      "high": 0.4273,
+      "n": 222
+     },
+     "ndcg10": {
+      "mean": 0.4357,
+      "low": 0.3822,
+      "high": 0.4862,
+      "n": 222
+     }
+    },
+    "typo": {
+     "recall5": {
+      "mean": 0.5068,
+      "low": 0.4397,
+      "high": 0.5692,
+      "n": 222
+     },
+     "mrr": {
+      "mean": 0.3483,
+      "low": 0.2926,
+      "high": 0.4006,
+      "n": 222
+     },
+     "ndcg10": {
+      "mean": 0.4098,
+      "low": 0.3567,
+      "high": 0.4601,
+      "n": 222
+     }
+    },
+    "english": {
+     "recall5": {
+      "mean": 0.6664,
+      "low": 0.604,
+      "high": 0.7267,
+      "n": 222
+     },
+     "mrr": {
+      "mean": 0.5273,
+      "low": 0.4664,
+      "high": 0.5822,
+      "n": 222
+     },
+     "ndcg10": {
+      "mean": 0.5922,
+      "low": 0.5365,
+      "high": 0.6426,
+      "n": 222
+     }
+    }
+   },
+   "query_ms": {
+    "p50": 6.9,
+    "p95": 10.7
+   }
+  },
+  {
+   "name": "multilingual-e5-base-int8",
+   "fingerprint": {
+    "name": "multilingual-e5-base-int8",
+    "model_id": "Xenova/multilingual-e5-base",
+    "revision": "1ec9243030a27d1a115d5c340572074c125b58b2",
+    "onnx_file": "onnx/model_quantized.onnx",
+    "dim": 768,
+    "query_prefix": "query: ",
+    "doc_prefix": "passage: ",
+    "pooling": "mean",
+    "dtype": "int8",
+    "max_length": 512,
+    "normalize": true,
+    "normalizer_version": "vi-norm-1"
+   },
+   "variants": {
+    "accented": {
+     "recall5": {
+      "mean": 0.7491,
+      "low": 0.6874,
+      "high": 0.8067,
+      "n": 222
+     },
+     "mrr": {
+      "mean": 0.6064,
+      "low": 0.5532,
+      "high": 0.6606,
+      "n": 222
+     },
+     "ndcg10": {
+      "mean": 0.6556,
+      "low": 0.6066,
+      "high": 0.7027,
+      "n": 222
+     }
+    },
+    "no_accent": {
+     "recall5": {
+      "mean": 0.2534,
+      "low": 0.1947,
+      "high": 0.3128,
+      "n": 222
+     },
+     "mrr": {
+      "mean": 0.197,
+      "low": 0.1535,
+      "high": 0.2438,
+      "n": 222
+     },
+     "ndcg10": {
+      "mean": 0.2338,
+      "low": 0.1881,
+      "high": 0.2823,
+      "n": 222
+     }
+    },
+    "teencode": {
+     "recall5": {
+      "mean": 0.6849,
+      "low": 0.6243,
+      "high": 0.7444,
+      "n": 222
+     },
+     "mrr": {
+      "mean": 0.5354,
+      "low": 0.4817,
+      "high": 0.5906,
+      "n": 222
+     },
+     "ndcg10": {
+      "mean": 0.59,
+      "low": 0.5396,
+      "high": 0.6428,
+      "n": 222
+     }
+    },
+    "typo": {
+     "recall5": {
+      "mean": 0.7086,
+      "low": 0.6525,
+      "high": 0.7636,
+      "n": 222
+     },
+     "mrr": {
+      "mean": 0.5749,
+      "low": 0.5235,
+      "high": 0.6328,
+      "n": 222
+     },
+     "ndcg10": {
+      "mean": 0.627,
+      "low": 0.5787,
+      "high": 0.6798,
+      "n": 222
+     }
+    },
+    "english": {
+     "recall5": {
+      "mean": 0.6716,
+      "low": 0.61,
+      "high": 0.7287,
+      "n": 222
+     },
+     "mrr": {
+      "mean": 0.5232,
+      "low": 0.4678,
+      "high": 0.58,
+      "n": 222
+     },
+     "ndcg10": {
+      "mean": 0.583,
+      "low": 0.5312,
+      "high": 0.6331,
+      "n": 222
+     }
+    }
+   },
+   "query_ms": {
+    "p50": 24.9,
+    "p95": 46.7
+   }
+  },
+  {
+   "name": "bge-m3-int8",
+   "fingerprint": {
+    "name": "bge-m3-int8",
+    "model_id": "Xenova/bge-m3",
+    "revision": "4de13258303883538bd53b696b452bf8099f0858",
+    "onnx_file": "onnx/model_quantized.onnx",
+    "dim": 1024,
+    "query_prefix": "",
+    "doc_prefix": "",
+    "pooling": "cls",
+    "dtype": "int8",
+    "max_length": 1024,
+    "normalize": true,
+    "normalizer_version": "vi-norm-1"
+   },
+   "variants": {
+    "accented": {
+     "recall5": {
+      "mean": 0.8764,
+      "low": 0.8341,
+      "high": 0.9173,
+      "n": 222
+     },
+     "mrr": {
+      "mean": 0.7627,
+      "low": 0.7134,
+      "high": 0.8068,
+      "n": 222
+     },
+     "ndcg10": {
+      "mean": 0.7965,
+      "low": 0.7558,
+      "high": 0.8341,
+      "n": 222
+     }
+    },
+    "no_accent": {
+     "recall5": {
+      "mean": 0.3156,
+      "low": 0.2568,
+      "high": 0.3807,
+      "n": 222
+     },
+     "mrr": {
+      "mean": 0.2416,
+      "low": 0.1932,
+      "high": 0.2936,
+      "n": 222
+     },
+     "ndcg10": {
+      "mean": 0.2824,
+      "low": 0.2348,
+      "high": 0.3357,
+      "n": 222
+     }
+    },
+    "teencode": {
+     "recall5": {
+      "mean": 0.8718,
+      "low": 0.8298,
+      "high": 0.9134,
+      "n": 222
+     },
+     "mrr": {
+      "mean": 0.7322,
+      "low": 0.6829,
+      "high": 0.7789,
+      "n": 222
+     },
+     "ndcg10": {
+      "mean": 0.7741,
+      "low": 0.7329,
+      "high": 0.815,
+      "n": 222
+     }
+    },
+    "typo": {
+     "recall5": {
+      "mean": 0.8705,
+      "low": 0.8289,
+      "high": 0.9101,
+      "n": 222
+     },
+     "mrr": {
+      "mean": 0.7355,
+      "low": 0.6896,
+      "high": 0.7808,
+      "n": 222
+     },
+     "ndcg10": {
+      "mean": 0.7781,
+      "low": 0.7388,
+      "high": 0.8145,
+      "n": 222
+     }
+    },
+    "english": {
+     "recall5": {
+      "mean": 0.8577,
+      "low": 0.8104,
+      "high": 0.9018,
+      "n": 222
+     },
+     "mrr": {
+      "mean": 0.7384,
+      "low": 0.689,
+      "high": 0.7822,
+      "n": 222
+     },
+     "ndcg10": {
+      "mean": 0.7795,
+      "low": 0.7375,
+      "high": 0.8165,
+      "n": 222
+     }
+    }
+   },
+   "query_ms": {
+    "p50": 64.9,
+    "p95": 109.3
+   }
+  }
+ ],
+ "decision": {
+  "best": "bge-m3-int8",
+  "chosen": null,
+  "candidates": [
+   {
+    "name": "multilingual-e5-small-int8",
+    "diff_vs_best": {
+     "mean": -0.0885,
+     "low": -0.135,
+     "high": -0.0417,
+     "n": 888
+    },
+    "overlaps_best": false,
+    "p95_ok": true
+   },
+   {
+    "name": "paraphrase-multilingual-minilm-l12-int8",
+    "diff_vs_best": {
+     "mean": -0.3031,
+     "low": -0.3499,
+     "high": -0.2606,
+     "n": 888
+    },
+    "overlaps_best": false,
+    "p95_ok": true
+   },
+   {
+    "name": "multilingual-e5-base-int8",
+    "diff_vs_best": {
+     "mean": -0.1346,
+     "low": -0.176,
+     "high": -0.0913,
+     "n": 888
+    },
+    "overlaps_best": false,
+    "p95_ok": true
+   },
+   {
+    "name": "bge-m3-int8",
+    "diff_vs_best": {
+     "mean": 0.0,
+     "low": 0.0,
+     "high": 0.0,
+     "n": 888
+    },
+    "overlaps_best": true,
+    "p95_ok": false
+   }
+  ]
+ },
+ "dev_checksum": "d5845d03de0539e1728c3e7d555da070207aaef82dc83f654b5e1a5aca916f25"
+}

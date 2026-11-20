@@ -1,0 +1,17 @@
+# Queries the tests send besides the golden set (contract suites, integration
+# tests). `fashioncs embed-cache refresh` embeds these, the golden variants, every
+# style name and every chunk, so the keyless tests never need a model.
+- trả hàng
+- thời hạn trả hàng
+- sản phẩm giảm giá trả hàng
+- giảm giá
+- giao hàng
+- áo sơ mi
+- áo quần đầm
+- quần jeans xanh
+- qwxz plmokn zzzyx
+- đổi hàng giảm giá được không
+- shop có giao hàng toàn quốc không
+- áo SM001 còn không shop
+- phí ship bao nhiêu
+- miễn phí giao hàng

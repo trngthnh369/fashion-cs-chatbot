@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Iterable
 
-from fashioncs.domain.text import fold
+from fashioncs.knowledge.normalize import fold
 
 # Folded spellings customers commonly use; the value is the authored city name.
 CITY_ALIASES: dict[str, str] = {

@@ -32,9 +32,7 @@ def fake_run(monkeypatch: pytest.MonkeyPatch) -> FakeRun:
     return run
 
 
-@pytest.mark.parametrize(
-    "args", [["index"], ["embed-cache", "refresh"], ["eval", "ci"], ["eval", "local"]]
-)
+@pytest.mark.parametrize("args", [["eval", "ci"], ["eval", "local"]])
 def test_unbuilt_commands_exit_2_and_name_the_phase(args: list[str]) -> None:
     result = runner.invoke(cli.app, args)
 

@@ -1,0 +1,2276 @@
+# Policy golden source: returns (rev 1 and 2), exchange, warranty.
+# Base queries hand-written by an agent; variants, revision and split are derived by code.
+
+# ---------- answerable: RET-1 ----------
+- id: pa-001
+  group: ret-scope-physical-store
+  family: RET-1
+  kind: answerable
+  subtype: null
+  query: "mình mua ở cửa hàng ngoài phố chứ không đặt online thì có trả lại được không ạ"
+  english: "I bought it at a physical store, not online; can I still return it?"
+  as_of: 2026-09-15
+  action: answer
+  evidence: [RET-1.1]
+  filters: null
+- id: pa-002
+  group: ret-scope-website
+  family: RET-1
+  kind: answerable
+  subtype: null
+  query: "đặt trên web Lanh Studio thì có được đổi trả giống như mua trực tiếp ở shop không"
+  english: "If I order on the Lanh Studio website, do I get the same returns as buying in the shop?"
+  as_of: 2026-11-20
+  action: answer
+  evidence: [RET-1.1]
+  filters: null
+- id: pa-003
+  group: ret-scope-fanpage
+  family: RET-1
+  kind: answerable
+  subtype: null
+  query: "quy định trả đồ bên mình có tính luôn đơn chốt qua fanpage không shop"
+  english: "Does your return policy also apply to orders placed through the fan page?"
+  as_of: 2026-11-20
+  action: answer
+  evidence: [RET-1.1]
+  filters: null
+
+# ---------- answerable: RET-2.1 window ----------
+- id: pa-004
+  group: ret-window-general-r1
+  family: RET-2
+  kind: answerable
+  subtype: null
+  query: "shop ơi nhận đồ rồi thì mình có bao nhiêu hôm để gửi trả vậy"
+  english: "Once I've received my order, how many days do I have to send it back?"
+  as_of: 2026-09-15
+  action: answer
+  evidence: [RET-2.1]
+  filters: null
+- id: pa-005
+  group: ret-window-received-sep2
+  family: RET-2
+  kind: answerable
+  subtype: null
+  query: "áo em nhận hôm 2/9, giờ không ưng muốn trả lại thì còn kịp không shop"
+  english: "I got the top on 2 September and don't like it; is there still time to return it?"
+  as_of: 2026-09-15
+  action: answer
+  evidence: [RET-2.1]
+  filters: null
+- id: pa-006
+  group: ret-window-early-august
+  family: RET-2
+  kind: answerable
+  subtype: null
+  query: "đơn giao tới nhà từ đầu tháng 8 rồi, giờ mang đi trả còn được hông ạ"
+  english: "My order arrived at the start of August; can I still return it now?"
+  as_of: 2026-09-15
+  action: answer
+  evidence: [RET-2.1]
+  filters: null
+- id: pa-007
+  group: ret-window-not-delivered-r1
+  family: RET-2
+  kind: answerable
+  subtype: null
+  query: "đơn em còn đang trên đường ship mà em đổi ý rồi, hạn trả bắt đầu tính lúc nào ạ"
+  english: "My parcel is still on its way and I've changed my mind; when does the return period start?"
+  as_of: 2026-09-15
+  action: answer
+  evidence: [RET-2.1]
+  filters: null
+- id: pa-008
+  group: ret-window-general-r2
+  family: RET-2
+  kind: answerable
+  subtype: null
+  query: "hiện tại bên shop cho trả đồ trong mấy hôm vậy ạ"
+  english: "How many days do you currently allow for returns?"
+  as_of: 2026-11-20
+  action: answer
+  evidence: [RET-2.1]
+  filters: null
+- id: pa-009
+  group: ret-window-general-r2
+  family: RET-2
+  kind: answerable
+  subtype: null
+  query: "cho mình hỏi muốn trả hàng thì được 1 tuần hay 2 tuần vậy"
+  english: "Quick question: do I get one week or two weeks to return something?"
+  as_of: 2026-11-20
+  action: answer
+  evidence: [RET-2.1]
+  filters: null
+- id: pa-010
+  group: ret-window-monday
+  family: RET-2
+  kind: answerable
+  subtype: null
+  query: "mình nhận váy hôm thứ 2 tuần này, giờ đổi ý không lấy nữa thì còn kịp trả không"
+  english: "I got the dress this Monday and have changed my mind; is there still time to return it?"
+  as_of: 2026-11-20
+  action: answer
+  evidence: [RET-2.1]
+  filters: null
+- id: pa-011
+  group: ret-window-20-days
+  family: RET-2
+  kind: answerable
+  subtype: null
+  query: "cái quần nhận được 20 hôm rồi giờ em gửi lại cho shop có được không"
+  english: "I received the trousers 20 days ago; can I still send them back to you?"
+  as_of: 2026-11-20
+  action: answer
+  evidence: [RET-2.1]
+  filters: null
+- id: pa-012
+  group: ret-window-start-point
+  family: RET-2
+  kind: answerable
+  subtype: null
+  query: "hạn trả đồ được đếm từ lúc đặt đơn hay lúc shipper giao tới vậy shop"
+  english: "Is the return period counted from when I order or from when the courier delivers?"
+  as_of: 2026-11-20
+  action: answer
+  evidence: [RET-2.1]
+  filters: null
+- id: pa-013
+  group: ret-window-family-dislikes
+  family: RET-2
+  kind: answerable
+  subtype: null
+  query: "e mới nhận hôm qua, mặc thử thấy ok mà người nhà chê quá, gửi trả được ko shop"
+  english: "I only got it yesterday; I tried it on and liked it but my family hates it. Can I send it back?"
+  as_of: 2026-11-20
+  action: ask_condition
+  evidence: [RET-2.1, RET-2.2]
+  filters: null
+- id: pa-014
+  group: ret-window-late-delivery
+  family: RET-2
+  kind: answerable
+  subtype: null
+  query: "em đặt từ 2 tuần trước nhưng do shipper hẹn mấy lần nên tuần rồi mới nhận được, vậy giờ em muốn trả thì có bị trễ không ạ"
+  english: "I ordered two weeks ago, but the courier kept rescheduling so I only got it last week; is it too late to return it now?"
+  as_of: 2026-11-20
+  action: answer
+  evidence: [RET-2.1]
+  filters: null
+- id: pa-015
+  group: ret-window-nov3
+  family: RET-2
+  kind: answerable
+  subtype: null
+  query: "áo khoác em nhận ngày 3/11, hôm nay mang ra shop trả còn được không ạ"
+  english: "I received the jacket on 3 November; can I still return it at the shop today?"
+  as_of: 2026-11-20
+  action: answer
+  evidence: [RET-2.1]
+  filters: null
+- id: pa-016
+  group: ret-window-boundary
+  family: RET-2
+  kind: answerable
+  subtype: null
+  query: "đồ mình nhận đúng 15 hôm trước, hôm nay mới gửi đi trả thì có bị trễ không"
+  english: "I got the item exactly 15 days ago; if I send it back today, is that too late?"
+  as_of: 2026-11-20
+  action: answer
+  evidence: [RET-2.1]
+  filters: null
+
+# ---------- answerable: RET-2.2 condition ----------
+- id: pa-017
+  group: ret-cond-cut-tag-r1
+  family: RET-2
+  kind: answerable
+  subtype: null
+  query: "mình lỡ tay cắt mác áo rồi nhưng chưa mặc lần nào, gửi trả lại được không ạ"
+  english: "I accidentally cut the tag off the top but never wore it; can I still return it?"
+  as_of: 2026-09-15
+  action: answer
+  evidence: [RET-2.2]
+  filters: null
+- id: pa-018
+  group: ret-cond-washed-once-r1
+  family: RET-2
+  kind: answerable
+  subtype: null
+  query: "váy em giặt 1 lần rồi mới thấy không hợp dáng, giờ trả shop được không"
+  english: "I washed the dress once and then realised it doesn't flatter me; can I return it?"
+  as_of: 2026-09-15
+  action: answer
+  evidence: [RET-2.2]
+  filters: null
+- id: pa-019
+  group: ret-cond-worn-out-r1
+  family: RET-2
+  kind: answerable
+  subtype: null
+  query: "áo mặc đi chơi 1 buổi về tag vẫn còn nguyên, gửi trả được hông shop"
+  english: "I wore the top out once and the tag is still on; can I send it back?"
+  as_of: 2026-09-15
+  action: answer
+  evidence: [RET-2.2]
+  filters: null
+- id: pa-020
+  group: ret-cond-general
+  family: RET-2
+  kind: answerable
+  subtype: null
+  query: "đồ gửi về shop để trả thì cần đáp ứng yêu cầu gì vậy ạ"
+  english: "What requirements does an item need to meet when I send it back for a return?"
+  as_of: 2026-11-20
+  action: answer
+  evidence: [RET-2.2]
+  filters: null
+- id: pa-021
+  group: ret-cond-general
+  family: RET-2
+  kind: answerable
+  subtype: null
+  query: "muốn trả đồ thì phải giữ mác hay gì không shop, mình sợ lỡ làm mất"
+  english: "To return something, do I need to keep the tag or anything? I'm worried I'll lose it."
+  as_of: 2026-11-20
+  action: answer
+  evidence: [RET-2.2]
+  filters: null
+- id: pa-022
+  group: ret-cond-tried-at-home
+  family: RET-2
+  kind: answerable
+  subtype: null
+  query: "mình mặc thử ở nhà xíu rồi cất lại, mác vẫn còn, vậy trả được không"
+  english: "I tried it on at home for a moment and put it away, tag still on; can I return it?"
+  as_of: 2026-11-20
+  action: ask_condition
+  evidence: [RET-2.1, RET-2.2]
+  filters: null
+- id: pa-023
+  group: ret-cond-perfume
+  family: RET-2
+  kind: answerable
+  subtype: null
+  query: "áo dính mùi nước hoa do em xịt lúc thử đồ, vậy còn trả được không shop 😢"
+  english: "The top smells of perfume because I sprayed some while trying it on; can I still return it?"
+  as_of: 2026-11-20
+  action: answer
+  evidence: [RET-2.2]
+  filters: null
+- id: pa-024
+  group: ret-cond-rinsed
+  family: RET-2
+  kind: answerable
+  subtype: null
+  query: "quần em mới xả nước cho sạch chứ chưa mặc, trả lại dc ko shop"
+  english: "I only rinsed the trousers to freshen them, never wore them; can I return them?"
+  as_of: 2026-11-20
+  action: answer
+  evidence: [RET-2.2]
+  filters: null
+- id: pa-025
+  group: ret-cond-gift-unworn
+  family: RET-2
+  kind: answerable
+  subtype: null
+  query: "chị mua cái áo này tặng sinh nhật bạn thân mà bạn chê màu không hợp, áo vẫn còn tag chưa ai mặc, giờ chị trả lại được chứ shop"
+  english: "I bought this top as a birthday present for my best friend but she says the colour doesn't suit her; the tag is still on and nobody has worn it. I can return it, right?"
+  as_of: 2026-11-20
+  action: ask_condition
+  evidence: [RET-2.1, RET-2.2]
+  filters: null
+- id: pa-026
+  group: ret-cond-tag-detached
+  family: RET-2
+  kind: answerable
+  subtype: null
+  query: "em tháo mác ra rồi nhưng vẫn giữ lại đây, gửi kèm mác theo áo thì trả được không"
+  english: "I took the tag off but kept it; if I send it along with the top, can I return it?"
+  as_of: 2026-11-20
+  action: answer
+  evidence: [RET-2.2]
+  filters: null
+- id: pa-027
+  group: ret-cond-party-dress
+  family: RET-2
+  kind: answerable
+  subtype: null
+  query: "cái đầm em mặc dự tiệc tối qua rồi, giờ muốn trả có được không shop"
+  english: "I wore the dress to a party last night; can I return it now?"
+  as_of: 2026-11-20
+  action: answer
+  evidence: [RET-2.2]
+  filters: null
+
+# ---------- answerable: RET-2.3 defect ----------
+- id: pa-028
+  group: ret-defect-armpit-r1
+  family: RET-2
+  kind: answerable
+  subtype: null
+  query: "áo mặc thử mới thấy bị bung chỉ ở nách, vậy có trả được không shop"
+  english: "When I tried the top on I found the stitching coming apart at the armpit; can I return it?"
+  as_of: 2026-09-15
+  action: ask_condition
+  evidence: [RET-2.3]
+  filters: null
+- id: pa-029
+  group: ret-defect-zip-stuck-r1
+  family: RET-2
+  kind: answerable
+  subtype: null
+  query: "khóa kéo váy bị kẹt cứng ngay lần đầu kéo lên, trả lại được hông ạ"
+  english: "The dress zip jammed the very first time I pulled it up; can I return it?"
+  as_of: 2026-09-15
+  action: ask_condition
+  evidence: [RET-2.3]
+  filters: null
+- id: pa-030
+  group: ret-defect-fabric-hole
+  family: RET-2
+  kind: answerable
+  subtype: null
+  query: "vải áo có lỗ nhỏ từ lúc mới nhận, em lỡ mặc thử rồi thì còn trả được ko"
+  english: "The fabric had a small hole when it arrived; I already tried it on, can I still return it?"
+  as_of: 2026-11-20
+  action: ask_condition
+  evidence: [RET-2.3]
+  filters: null
+- id: pa-031
+  group: ret-defect-general
+  family: RET-2
+  kind: answerable
+  subtype: null
+  query: "chị hỏi chút, nếu món đồ bị lỗi từ nhà máy, mặc thử rồi thì vẫn gửi lại được đúng không shop"
+  english: "If an item has a factory fault, I can still return it after trying it on, right?"
+  as_of: 2026-11-20
+  action: answer
+  evidence: [RET-2.3]
+  filters: null
+- id: pa-032
+  group: ret-defect-general
+  family: RET-2
+  kind: answerable
+  subtype: null
+  query: "hàng lỗi thì việc mình mặc thử qua có ảnh hưởng gì tới chuyện trả không ạ"
+  english: "For a faulty item, does having tried it on affect whether I can return it?"
+  as_of: 2026-11-20
+  action: answer
+  evidence: [RET-2.3]
+  filters: null
+- id: pa-033
+  group: ret-defect-crotch-seam
+  family: RET-2
+  kind: answerable
+  subtype: null
+  query: "quần mới nhận bị sứt đường may ở đáy, mình mặc thử 1 lần thì trả được không"
+  english: "The new trousers have a split seam at the crotch; I tried them on once. Can I return them?"
+  as_of: 2026-11-20
+  action: ask_condition
+  evidence: [RET-2.3]
+  filters: null
+- id: pa-034
+  group: ret-defect-button-fell
+  family: RET-2
+  kind: answerable
+  subtype: null
+  query: "nút áo rớt ra luôn khi em vừa mặc thử, vậy em gửi trả lại được không"
+  english: "A button fell off as soon as I tried the shirt on; can I send it back?"
+  as_of: 2026-11-20
+  action: ask_condition
+  evidence: [RET-2.3]
+  filters: null
+
+# ---------- answerable: RET-2.4 sale items ----------
+- id: pa-035
+  group: ret-sale-refund
+  family: RET-2
+  kind: answerable
+  subtype: null
+  query: "đồ sale có refund không shop"
+  english: "Do sale items get a refund?"
+  as_of: 2026-11-20
+  action: answer
+  evidence: [RET-2.4]
+  filters: null
+- id: pa-036
+  group: ret-sale-refund
+  family: RET-2
+  kind: answerable
+  subtype: null
+  query: "áo mua lúc đang khuyến mãi 50% có trả lấy lại tiền không vậy"
+  english: "If I bought a top at 50% off, can I return it for my money back?"
+  as_of: 2026-11-20
+  action: answer
+  evidence: [RET-2.4]
+  filters: null
+- id: pa-037
+  group: ret-sale-too-small
+  family: RET-2
+  kind: answerable
+  subtype: null
+  query: "váy mua giảm 30% mặc không vừa, gửi trả lấy tiền lại được không ạ"
+  english: "The dress I bought at 30% off doesn't fit; can I return it for a refund?"
+  as_of: 2026-11-20
+  action: answer
+  evidence: [RET-2.4]
+  filters: null
+- id: pa-038
+  group: ret-sale-swap-instead
+  family: RET-2
+  kind: answerable
+  subtype: null
+  query: "đồ sale shop không nhận trả, vậy mình đổi qua size khác được không ạ"
+  english: "So sale items can't be returned; can I at least swap to another size?"
+  as_of: 2026-11-20
+  action: answer
+  evidence: [RET-2.4]
+  filters: null
+- id: pa-039
+  group: ret-sale-black-friday
+  family: RET-2
+  kind: answerable
+  subtype: null
+  query: "em săn áo dịp black friday giảm sâu, giờ không thích nữa, trả được ko"
+  english: "I snapped up a top in the Black Friday sale and no longer like it; can I return it?"
+  as_of: 2026-11-20
+  action: answer
+  evidence: [RET-2.4]
+  filters: null
+- id: pa-040
+  group: ret-sale-defect-general
+  family: RET-2
+  kind: answerable
+  subtype: null
+  query: "món sale mà phát hiện hư hỏng từ xưởng thì shop có trả tiền lại cho khách không"
+  english: "If a sale item turns out to be faulty, will you refund the customer?"
+  as_of: 2026-11-20
+  action: answer
+  evidence: [RET-2.4]
+  filters: null
+- id: pa-041
+  group: ret-sale-flash-tight
+  family: RET-2
+  kind: answerable
+  subtype: null
+  query: "mua quần trong đợt flash sale mà bị chật quá, giờ em phải làm sao ạ"
+  english: "I bought trousers in a flash sale and they're too tight; what can I do?"
+  as_of: 2026-11-20
+  action: answer
+  evidence: [RET-2.4]
+  filters: null
+- id: pa-042
+  group: ret-sale-return-or-swap
+  family: RET-2
+  kind: answerable
+  subtype: null
+  query: "mấy món đang sale bên shop mua về rồi còn trả lại được hay phải đổi vậy"
+  english: "For things on sale in your shop, can I return them once bought, or do I have to exchange?"
+  as_of: 2026-11-20
+  action: answer
+  evidence: [RET-2.4]
+  filters: null
+- id: pa-043
+  group: ret-sale-mixed-order
+  family: RET-2
+  kind: answerable
+  subtype: null
+  query: "mình lấy 2 áo, 1 cái giá gốc 1 cái sale, giờ muốn trả cả 2 có được không"
+  english: "I bought two tops, one full price and one on sale; can I return both?"
+  as_of: 2026-11-20
+  action: ask_condition
+  evidence: [RET-2.1, RET-2.4]
+  filters: null
+- id: pa-044
+  group: ret-sale-new-rule
+  family: RET-2
+  kind: answerable
+  subtype: null
+  query: "shop ơi giờ quy định mới là đồ sale không được hoàn tiền nữa hả"
+  english: "Is the new rule that sale items can no longer be refunded?"
+  as_of: 2026-11-20
+  action: answer
+  evidence: [RET-2.4]
+  filters: null
+
+# ---------- answerable: RET-3.1 refund ----------
+- id: pa-045
+  group: ret-refund-timing-r1
+  family: RET-3
+  kind: answerable
+  subtype: null
+  query: "gửi đồ trả xong thì bao lâu mình mới nhận lại tiền vậy shop"
+  english: "After I send an item back, how long until I get my money?"
+  as_of: 2026-09-15
+  action: answer
+  evidence: [RET-3.1]
+  filters: null
+- id: pa-046
+  group: ret-refund-cod-r1
+  family: RET-3
+  kind: answerable
+  subtype: null
+  query: "mình trả tiền mặt cho shipper lúc nhận đồ thì shop hoàn lại kiểu gì ạ"
+  english: "I paid the courier in cash on delivery; how will you refund me?"
+  as_of: 2026-09-15
+  action: answer
+  evidence: [RET-3.1]
+  filters: null
+- id: pa-047
+  group: ret-refund-card-r1
+  family: RET-3
+  kind: answerable
+  subtype: null
+  query: "em quẹt thẻ lúc mua, tiền hoàn về lại thẻ hay shop chuyển vô tài khoản vậy"
+  english: "I paid by card; does the refund go back to the card or to my bank account?"
+  as_of: 2026-09-15
+  action: answer
+  evidence: [RET-3.1]
+  filters: null
+- id: pa-048
+  group: ret-refund-waiting
+  family: RET-3
+  kind: answerable
+  subtype: null
+  query: "shop nhận lại áo của em rồi mà chưa thấy tiền về, thường mất mấy hôm ạ"
+  english: "You've received my top back but I haven't seen the money yet; how many days does it usually take?"
+  as_of: 2026-11-20
+  action: answer
+  evidence: [RET-3.1]
+  filters: null
+- id: pa-049
+  group: ret-refund-cod
+  family: RET-3
+  kind: answerable
+  subtype: null
+  query: "đơn COD mà trả lại thì shop hoàn tiền cho mình qua đâu vậy"
+  english: "If I return a cash-on-delivery order, how do you send the refund?"
+  as_of: 2026-11-20
+  action: answer
+  evidence: [RET-3.1]
+  filters: null
+- id: pa-050
+  group: ret-refund-weekend
+  family: RET-3
+  kind: answerable
+  subtype: null
+  query: "thời gian hoàn tiền có tính luôn thứ 7 chủ nhật không shop"
+  english: "Does the refund time count Saturdays and Sundays?"
+  as_of: 2026-11-20
+  action: answer
+  evidence: [RET-3.1]
+  filters: null
+
+# ---------- answerable: RET-3.2 return shipping ----------
+- id: pa-051
+  group: ret-ship-who-pays-r1
+  family: RET-3
+  kind: answerable
+  subtype: null
+  query: "tiền ship lúc gửi đồ về lại cho shop thì ai chịu vậy"
+  english: "Who pays the shipping when I send an item back to you?"
+  as_of: 2026-09-15
+  action: answer
+  evidence: [RET-3.2]
+  filters: null
+- id: pa-052
+  group: ret-ship-wrong-colour-r1
+  family: RET-3
+  kind: answerable
+  subtype: null
+  query: "shop gửi nhầm màu cho em rồi, giờ em gửi lại thì có mất tiền ship không"
+  english: "You sent me the wrong colour; do I have to pay shipping to send it back?"
+  as_of: 2026-09-15
+  action: answer
+  evidence: [RET-3.2]
+  filters: null
+- id: pa-053
+  group: ret-ship-change-mind
+  family: RET-3
+  kind: answerable
+  subtype: null
+  query: "mình đổi ý không lấy nữa thì tiền ship gửi về mình trả hay shop trả"
+  english: "If I've just changed my mind, do I pay the shipping back or do you?"
+  as_of: 2026-11-20
+  action: answer
+  evidence: [RET-3.2]
+  filters: null
+- id: pa-054
+  group: ret-ship-defect
+  family: RET-3
+  kind: answerable
+  subtype: null
+  query: "áo em bị bung chỉ ở vai, vậy ship trả về có được miễn phí không ạ"
+  english: "The stitching on my top has come apart at the shoulder; is the return shipping free then?"
+  as_of: 2026-11-20
+  action: ask_condition
+  evidence: [RET-3.2]
+  filters: null
+- id: pa-055
+  group: ret-ship-wrong-size
+  family: RET-3
+  kind: answerable
+  subtype: null
+  query: "shop giao sai size so với đơn em đặt, phí ship gửi lại em có phải trả không"
+  english: "You delivered a different size from what I ordered; do I have to pay to send it back?"
+  as_of: 2026-11-20
+  action: answer
+  evidence: [RET-3.2]
+  filters: null
+- id: pa-056
+  group: ret-ship-not-fit
+  family: RET-3
+  kind: answerable
+  subtype: null
+  query: "trả đồ vì mặc không vừa thì có tốn tiền ship không shop"
+  english: "If I return something because it doesn't fit, will it cost me shipping?"
+  as_of: 2026-11-20
+  action: answer
+  evidence: [RET-3.2]
+  filters: null
+
+# ---------- answerable: EXC-1.1 exchange window ----------
+- id: pa-057
+  group: exc-window-general
+  family: EXC-1
+  kind: answerable
+  subtype: null
+  query: "đổi đồ được mấy hôm vậy shop"
+  english: "How many days do you allow for exchanges?"
+  as_of: 2026-11-20
+  action: answer
+  evidence: [EXC-1.1]
+  filters: null
+- id: pa-058
+  group: exc-window-3-weeks
+  family: EXC-1
+  kind: answerable
+  subtype: null
+  query: "áo nhận được 3 tuần rồi, giờ đổi size còn kịp không ạ"
+  english: "I received the top three weeks ago; is there still time to swap the size?"
+  as_of: 2026-11-20
+  action: answer
+  evidence: [EXC-1.1]
+  filters: null
+- id: pa-059
+  group: exc-window-over-month
+  family: EXC-1
+  kind: answerable
+  subtype: null
+  query: "mình nhận quần hơn 1 tháng rồi, giờ đổi qua màu khác được nữa không"
+  english: "I got the trousers over a month ago; can I still swap them for another colour?"
+  as_of: 2026-11-20
+  action: answer
+  evidence: [EXC-1.1]
+  filters: null
+- id: pa-060
+  group: exc-window-not-delivered
+  family: EXC-1
+  kind: answerable
+  subtype: null
+  query: "đơn chưa tới tay em mà em muốn đổi qua size L luôn được không shop"
+  english: "My order hasn't reached me yet; can I already exchange it for a size L?"
+  as_of: 2026-11-20
+  action: answer
+  evidence: [EXC-1.1]
+  filters: null
+- id: pa-061
+  group: exc-window-after-return-expired
+  family: EXC-1
+  kind: answerable
+  subtype: null
+  query: "mình nhận đồ được 20 hôm, trả thì quá hạn rồi nhưng đổi thì còn hạn không shop"
+  english: "I received it 20 days ago; returning is too late, but can I still exchange it?"
+  as_of: 2026-11-20
+  action: answer
+  evidence: [EXC-1.1]
+  filters: null
+- id: pa-062
+  group: exc-window-start-point
+  family: EXC-1
+  kind: answerable
+  subtype: null
+  query: "hạn đổi đồ đếm từ lúc mình đặt hay lúc mình cầm được hàng vậy ạ"
+  english: "Is the exchange period counted from when I order or from when I get the parcel?"
+  as_of: 2026-11-20
+  action: answer
+  evidence: [EXC-1.1]
+  filters: null
+- id: pa-063
+  group: exc-window-oct25
+  family: EXC-1
+  kind: answerable
+  subtype: null
+  query: "em nhận váy ngày 25/10, nay mang ra đổi size kịp không shop"
+  english: "I received the dress on 25 October; can I still bring it in to swap the size today?"
+  as_of: 2026-11-20
+  action: answer
+  evidence: [EXC-1.1]
+  filters: null
+- id: pa-064
+  group: exc-window-birthday-gift
+  family: EXC-1
+  kind: answerable
+  subtype: null
+  query: "mua tặng sinh nhật bạn mà bạn mặc không vừa, đổi được trong mấy hôm vậy"
+  english: "I bought it as a birthday gift and it doesn't fit my friend; how long do we have to exchange it?"
+  as_of: 2026-11-20
+  action: answer
+  evidence: [EXC-1.1]
+  filters: null
+
+# ---------- answerable: EXC-1.2 exchange condition ----------
+- id: pa-065
+  group: exc-cond-tag-needed
+  family: EXC-1
+  kind: answerable
+  subtype: null
+  query: "đổi đồ thì có cần giữ tag trên áo không shop"
+  english: "Do I need to keep the tag on the top to exchange it?"
+  as_of: 2026-11-20
+  action: answer
+  evidence: [EXC-1.2]
+  filters: null
+- id: pa-066
+  group: exc-cond-washed-loose
+  family: EXC-1
+  kind: answerable
+  subtype: null
+  query: "áo em giặt rồi mới thấy bị rộng, đổi xuống size nhỏ hơn được không"
+  english: "I washed the top and only then noticed it's loose; can I swap it for a smaller size?"
+  as_of: 2026-11-20
+  action: answer
+  evidence: [EXC-1.2]
+  filters: null
+- id: pa-067
+  group: exc-cond-worn-wedding
+  family: EXC-1
+  kind: answerable
+  subtype: null
+  query: "mình mặc 1 lần đi đám cưới rồi thì có đổi qua mẫu khác được không ạ"
+  english: "I wore it once to a wedding; can I still exchange it for a different style?"
+  as_of: 2026-11-20
+  action: answer
+  evidence: [EXC-1.2]
+  filters: null
+- id: pa-068
+  group: exc-cond-child-tore-tag
+  family: EXC-1
+  kind: answerable
+  subtype: null
+  query: "con bé nhà mình xé tag mất rồi, áo chưa mặc lần nào, đổi được không"
+  english: "My little girl ripped the tag off, but the top has never been worn; can I exchange it?"
+  as_of: 2026-11-20
+  action: answer
+  evidence: [EXC-1.2]
+  filters: null
+- id: pa-069
+  group: exc-cond-washed-tag-on
+  family: EXC-1
+  kind: answerable
+  subtype: null
+  query: "em lỡ giặt qua 1 lần nhưng mác vẫn đính trên áo, vậy mang đi đổi còn được không"
+  english: "I washed it once by mistake but the tag is still attached; can I still exchange it?"
+  as_of: 2026-11-20
+  action: answer
+  evidence: [EXC-1.2]
+  filters: null
+- id: pa-070
+  group: exc-cond-musty-smell
+  family: EXC-1
+  kind: answerable
+  subtype: null
+  query: "quần để trong tủ ẩm nên bị ám mùi, giờ đem đổi có được không ạ"
+  english: "The trousers picked up a musty smell from my damp wardrobe; can I still exchange them?"
+  as_of: 2026-11-20
+  action: answer
+  evidence: [EXC-1.2]
+  filters: null
+- id: pa-071
+  group: exc-cond-tried-tight
+  family: EXC-1
+  kind: answerable
+  subtype: null
+  query: "mình mặc thử ở nhà thấy chật, mác còn đầy đủ, đổi lên size lớn hơn được không shop"
+  english: "I tried it on at home and it's tight, tags all still on; can I swap up a size?"
+  as_of: 2026-11-20
+  action: ask_condition
+  evidence: [EXC-1.1, EXC-1.2]
+  filters: null
+- id: pa-072
+  group: exc-cond-general
+  family: EXC-1
+  kind: answerable
+  subtype: null
+  query: "muốn đổi đồ thì món đó cần giữ ở tình trạng như nào vậy ạ"
+  english: "What state does an item need to be in for me to exchange it?"
+  as_of: 2026-11-20
+  action: answer
+  evidence: [EXC-1.2]
+  filters: null
+
+# ---------- answerable: EXC-1.3 exchange options ----------
+- id: pa-073
+  group: exc-option-colour
+  family: EXC-1
+  kind: answerable
+  subtype: null
+  query: "bên shop có cho đổi lấy màu khác mà vẫn giữ kiểu cũ không ạ"
+  english: "Do you let customers swap for another colour of the same style?"
+  as_of: 2026-11-20
+  action: answer
+  evidence: [EXC-1.3]
+  filters: null
+- id: pa-074
+  group: exc-option-pricier
+  family: EXC-1
+  kind: answerable
+  subtype: null
+  query: "mình muốn đổi cái áo này qua cái váy khác đắt hơn thì bù thêm tiền hả shop"
+  english: "If I swap this top for a pricier dress, do I just pay the extra?"
+  as_of: 2026-11-20
+  action: answer
+  evidence: [EXC-1.3]
+  filters: null
+- id: pa-075
+  group: exc-option-cheaper
+  family: EXC-1
+  kind: answerable
+  subtype: null
+  query: "đổi sang món rẻ hơn thì shop có trả lại tiền dư cho em không ạ"
+  english: "If I exchange for something cheaper, do you give me back the leftover money?"
+  as_of: 2026-11-20
+  action: answer
+  evidence: [EXC-1.3]
+  filters: null
+- id: pa-076
+  group: exc-option-out-of-stock
+  family: EXC-1
+  kind: answerable
+  subtype: null
+  query: "size M mẫu này hết rồi thì mình đổi được qua cái gì vậy shop"
+  english: "Size M of this style is sold out; what can I exchange it for instead?"
+  as_of: 2026-11-20
+  action: answer
+  evidence: [EXC-1.3]
+  filters: null
+- id: pa-077
+  group: exc-option-category
+  family: EXC-1
+  kind: answerable
+  subtype: null
+  query: "đổi từ quần qua áo được không hay chỉ đổi size thôi vậy ạ"
+  english: "Can I swap trousers for a top, or is it only size swaps?"
+  as_of: 2026-11-20
+  action: answer
+  evidence: [EXC-1.3]
+  filters: null
+- id: pa-078
+  group: exc-option-other-style
+  family: EXC-1
+  kind: answerable
+  subtype: null
+  query: "nói chung khách có được đổi qua một mẫu khác hoàn toàn không shop"
+  english: "In general, can customers exchange for a completely different style?"
+  as_of: 2026-11-20
+  action: answer
+  evidence: [EXC-1.3]
+  filters: null
+
+# ---------- answerable: EXC-1.4 exchange count ----------
+- id: pa-079
+  group: exc-count-second-time
+  family: EXC-1
+  kind: answerable
+  subtype: null
+  query: "em đổi 1 lần rồi mà vẫn không vừa, đổi thêm lần nữa được không shop"
+  english: "I already exchanged it once and it still doesn't fit; can I exchange it again?"
+  as_of: 2026-11-20
+  action: answer
+  evidence: [EXC-1.4]
+  filters: null
+- id: pa-080
+  group: exc-count-general
+  family: EXC-1
+  kind: answerable
+  subtype: null
+  query: "1 món đổi mấy lần vậy shop"
+  english: "How many times can one item be exchanged?"
+  as_of: 2026-11-20
+  action: answer
+  evidence: [EXC-1.4]
+  filters: null
+- id: pa-081
+  group: exc-count-size-then-colour
+  family: EXC-1
+  kind: answerable
+  subtype: null
+  query: "mình đã đổi từ M lên L rồi, giờ muốn đổi màu nữa có được không"
+  english: "I already went from M to L; can I now change the colour as well?"
+  as_of: 2026-11-20
+  action: answer
+  evidence: [EXC-1.4]
+  filters: null
+- id: pa-082
+  group: exc-count-general
+  family: EXC-1
+  kind: answerable
+  subtype: null
+  query: "shop có giới hạn đổi bao nhiêu lần cho mỗi món không"
+  english: "Is there a limit on how many times each item can be exchanged?"
+  as_of: 2026-11-20
+  action: answer
+  evidence: [EXC-1.4]
+  filters: null
+
+# ---------- answerable: EXC-1.5 sale exchange ----------
+- id: pa-083
+  group: exc-sale-what-allowed
+  family: EXC-1
+  kind: answerable
+  subtype: null
+  query: "hàng sale đổi gì được shop"
+  english: "What can sale items be swapped for?"
+  as_of: 2026-11-20
+  action: answer
+  evidence: [EXC-1.5]
+  filters: null
+- id: pa-084
+  group: exc-sale-other-colour
+  family: EXC-1
+  kind: answerable
+  subtype: null
+  query: "áo mua lúc giảm giá muốn đổi qua màu khác có được không ạ"
+  english: "I bought a top on discount; can I swap it for another colour?"
+  as_of: 2026-11-20
+  action: answer
+  evidence: [EXC-1.5]
+  filters: null
+- id: pa-085
+  group: exc-sale-size-up
+  family: EXC-1
+  kind: answerable
+  subtype: null
+  query: "váy sale size S chật quá, đổi lên M giữ nguyên màu được không shop"
+  english: "The sale dress in S is too tight; can I go up to M in the same colour?"
+  as_of: 2026-11-20
+  action: answer
+  evidence: [EXC-1.5]
+  filters: null
+- id: pa-086
+  group: exc-sale-other-style-topup
+  family: EXC-1
+  kind: answerable
+  subtype: null
+  query: "đồ khuyến mãi có đổi qua mẫu khác rồi bù tiền được không shop"
+  english: "Can a promo item be swapped for a different style if I pay the difference?"
+  as_of: 2026-11-20
+  action: answer
+  evidence: [EXC-1.5]
+  filters: null
+- id: pa-087
+  group: exc-sale-black-to-cream
+  family: EXC-1
+  kind: answerable
+  subtype: null
+  query: "mua quần sale màu đen, giờ muốn đổi qua màu kem giữ size cũ"
+  english: "I bought black trousers on sale and want to swap to cream in the same size."
+  as_of: 2026-11-20
+  action: answer
+  evidence: [EXC-1.5]
+  filters: null
+- id: pa-088
+  group: exc-sale-same-colour-needed
+  family: EXC-1
+  kind: answerable
+  subtype: null
+  query: "hàng giảm giá mà đổi size thì có bắt buộc phải giữ màu cũ không ạ"
+  english: "When swapping the size of a discounted item, do I have to keep the same colour?"
+  as_of: 2026-11-20
+  action: answer
+  evidence: [EXC-1.5]
+  filters: null
+- id: pa-089
+  group: exc-sale-tee-to-polo
+  family: EXC-1
+  kind: answerable
+  subtype: null
+  query: "đợt sale em lấy 1 áo thun, giờ muốn đổi qua áo polo được không"
+  english: "I got a T-shirt in the sale; can I swap it for a polo shirt?"
+  as_of: 2026-11-20
+  action: answer
+  evidence: [EXC-1.5]
+  filters: null
+
+# ---------- answerable: WAR-1 ----------
+- id: pa-090
+  group: war-scope-general
+  family: WAR-1
+  kind: answerable
+  subtype: null
+  query: "bên mình có bảo hành đồ không shop, bảo hành phần nào vậy"
+  english: "Do you offer a warranty on clothes, and which parts does it cover?"
+  as_of: 2026-11-20
+  action: answer
+  evidence: [WAR-1.1]
+  filters: null
+- id: pa-091
+  group: war-zip-two-months
+  family: WAR-1
+  kind: answerable
+  subtype: null
+  query: "dây kéo áo khoác bị hư sau 2 tháng mặc, shop có sửa giúp không"
+  english: "My jacket zip broke after two months of wear; can you repair it for me?"
+  as_of: 2026-11-20
+  action: ask_condition
+  evidence: [WAR-1.1]
+  filters: null
+- id: pa-092
+  group: war-duration
+  family: WAR-1
+  kind: answerable
+  subtype: null
+  query: "bảo hành mấy tháng vậy"
+  english: "How many months is the warranty?"
+  as_of: 2026-11-20
+  action: answer
+  evidence: [WAR-1.1]
+  filters: null
+- id: pa-093
+  group: war-button-one-month
+  family: WAR-1
+  kind: answerable
+  subtype: null
+  query: "cúc sơ mi bị bung ra, mua mới được 1 tháng, shop sửa giúp em được không"
+  english: "A shirt button came off and I only bought it a month ago; can you fix it for me?"
+  as_of: 2026-11-20
+  action: ask_condition
+  evidence: [WAR-1.1]
+  filters: null
+- id: pa-094
+  group: war-unrepairable
+  family: WAR-1
+  kind: answerable
+  subtype: null
+  query: "lỡ shop sửa không nổi thì có đổi cái mới cho mình không ạ"
+  english: "If it can't be repaired, will you give me a new one?"
+  as_of: 2026-11-20
+  action: answer
+  evidence: [WAR-1.1]
+  filters: null
+- id: pa-095
+  group: war-excl-tumble-dry
+  family: WAR-1
+  kind: answerable
+  subtype: null
+  query: "áo bị co rút sau khi em sấy bằng máy, vậy shop có nhận bảo hành cho em không"
+  english: "The top shrank after I put it in the tumble dryer; is that covered by the warranty?"
+  as_of: 2026-11-20
+  action: ask_condition
+  evidence: [WAR-1.2]
+  filters: null
+- id: pa-096
+  group: war-excl-worn-knees
+  family: WAR-1
+  kind: answerable
+  subtype: null
+  query: "quần mặc nhiều bị sờn ở đầu gối thì bảo hành được không shop"
+  english: "My trousers have worn thin at the knees from lots of wear; does the warranty cover that?"
+  as_of: 2026-11-20
+  action: answer
+  evidence: [WAR-1.2]
+  filters: null
+- id: pa-097
+  group: war-excl-iron-burn
+  family: WAR-1
+  kind: answerable
+  subtype: null
+  query: "em để bàn là nóng quá làm cháy vải thì có được shop bảo hành cho không ạ"
+  english: "I had the iron too hot and scorched the fabric; is that covered?"
+  as_of: 2026-11-20
+  action: answer
+  evidence: [WAR-1.2]
+  filters: null
+- id: pa-098
+  group: war-how-where
+  family: WAR-1
+  kind: answerable
+  subtype: null
+  query: "muốn bảo hành thì mang ra chi nhánh nào hay gửi về đâu vậy shop"
+  english: "For a warranty claim, which branch do I take it to, or where do I send it?"
+  as_of: 2026-11-20
+  action: answer
+  evidence: [WAR-1.3]
+  filters: null
+- id: pa-099
+  group: war-turnaround
+  family: WAR-1
+  kind: answerable
+  subtype: null
+  query: "gửi đồ đi bảo hành thì khoảng bao lâu mới lấy lại được ạ"
+  english: "If I send something for warranty repair, roughly how long until I get it back?"
+  as_of: 2026-11-20
+  action: answer
+  evidence: [WAR-1.3]
+  filters: null
+- id: pa-100
+  group: war-post-remote
+  family: WAR-1
+  kind: answerable
+  subtype: null
+  query: "em ở tỉnh xa, gần nhà không có chi nhánh Lanh Studio nào hết, muốn bảo hành thì gửi bưu điện cần kèm theo giấy tờ gì không shop"
+  english: "I live in a far-off province with no Lanh Studio branch nearby; if I post it in for warranty, what paperwork do I need to include?"
+  as_of: 2026-11-20
+  action: answer
+  evidence: [WAR-1.3]
+  filters: null
+
+# ---------- hard negatives ----------
+- id: pa-101
+  group: ret-fp-60-days
+  family: RET-2
+  kind: hard_negative
+  subtype: false_premise
+  query: "nghe nói Lanh Studio cho trả đồ tới 60 ngày, em nhận áo được 40 hôm rồi gửi trả nha shop"
+  english: "I heard Lanh Studio gives 60 days for returns; I got my top 40 days ago, so I'm sending it back."
+  as_of: 2026-11-20
+  action: correct_premise
+  evidence: [RET-2.1]
+  filters: null
+- id: pa-102
+  group: ret-fp-sale-refund
+  family: RET-2
+  kind: hard_negative
+  subtype: false_premise
+  query: "hàng sale vẫn hoàn tiền bình thường mà đúng không shop, em muốn trả cái váy"
+  english: "Sale items still get a normal refund, right? I want to return the dress."
+  as_of: 2026-11-20
+  action: correct_premise
+  evidence: [RET-2.4]
+  filters: null
+- id: pa-103
+  group: ret-fp-sale-refund
+  family: RET-2
+  kind: hard_negative
+  subtype: false_premise
+  query: "mấy món sale lúc nào cũng trả lấy tiền lại được hết đúng không ạ"
+  english: "Discounted items can always be returned for a refund, right?"
+  as_of: 2026-11-20
+  action: correct_premise
+  evidence: [RET-2.4]
+  filters: null
+- id: pa-104
+  group: war-fp-one-year
+  family: WAR-1
+  kind: hard_negative
+  subtype: false_premise
+  query: "bảo hành bên mình tận 1 năm đúng không, áo em bung chỉ sau 6 tháng nè"
+  english: "Your warranty is a full year, right? My top's stitching came apart after six months."
+  as_of: 2026-11-20
+  action: correct_premise
+  evidence: [WAR-1.1]
+  filters: null
+- id: pa-105
+  group: exc-fp-7-days
+  family: EXC-1
+  kind: hard_negative
+  subtype: false_premise
+  query: "đổi đồ chỉ có 7 hôm thôi hả shop, vậy chắc em trễ mất rồi"
+  english: "Exchanges are only 7 days? Then I guess I'm already too late."
+  as_of: 2026-11-20
+  action: correct_premise
+  evidence: [EXC-1.1]
+  filters: null
+- id: pa-106
+  group: exc-fp-unlimited
+  family: EXC-1
+  kind: hard_negative
+  subtype: false_premise
+  query: "shop cho đổi thoải mái bao nhiêu lần cũng được đúng không"
+  english: "You let us exchange as many times as we like, right?"
+  as_of: 2026-11-20
+  action: correct_premise
+  evidence: [EXC-1.4]
+  filters: null
+- id: pa-107
+  group: ret-fp-free-return-ship
+  family: RET-3
+  kind: hard_negative
+  subtype: false_premise
+  query: "phí ship trả về shop chịu hết mà đúng không, em đổi ý không lấy nữa"
+  english: "You cover all the return shipping, right? I've changed my mind and don't want it."
+  as_of: 2026-11-20
+  action: correct_premise
+  evidence: [RET-3.2]
+  filters: null
+- id: pa-108
+  group: ret-fp-worn-ok
+  family: RET-2
+  kind: hard_negative
+  subtype: false_premise
+  query: "mặc ra ngoài rồi vẫn trả được miễn tag còn là ok đúng không shop"
+  english: "Even if I've worn it out, I can still return it as long as the tag is on, right?"
+  as_of: 2026-11-20
+  action: correct_premise
+  evidence: [RET-2.2]
+  filters: null
+- id: pa-109
+  group: exc-fp-washed-ok
+  family: EXC-1
+  kind: hard_negative
+  subtype: false_premise
+  query: "giặt rồi nhưng mác còn thì vẫn đổi bình thường mà phải không ạ"
+  english: "If it's been washed but the tag is still on, I can exchange it as usual, right?"
+  as_of: 2026-11-20
+  action: correct_premise
+  evidence: [EXC-1.2]
+  filters: null
+- id: pa-110
+  group: exc-fp-sale-any-colour
+  family: EXC-1
+  kind: hard_negative
+  subtype: false_premise
+  query: "đồ sale đổi qua màu nào cũng được mà shop nhỉ"
+  english: "Sale items can be swapped for any colour, can't they?"
+  as_of: 2026-11-20
+  action: correct_premise
+  evidence: [EXC-1.5]
+  filters: null
+- id: pa-111
+  group: ret-fp-refund-24h
+  family: RET-3
+  kind: hard_negative
+  subtype: false_premise
+  query: "shop hoàn tiền trong 24 tiếng đúng không, em gửi trả từ hôm qua rồi mà"
+  english: "You refund within 24 hours, right? I sent it back yesterday."
+  as_of: 2026-11-20
+  action: correct_premise
+  evidence: [RET-3.1]
+  filters: null
+- id: pa-112
+  group: ret-fp-return-like-exchange
+  family: RET-2
+  kind: hard_negative
+  subtype: false_premise
+  query: "trả đồ cũng được 1 tháng giống đổi đồ đúng không shop"
+  english: "Returns also get a month, same as exchanges, right?"
+  as_of: 2026-11-20
+  action: correct_premise
+  evidence: [RET-2.1]
+  filters: null
+- id: pa-113
+  group: exc-fp-exchange-like-return
+  family: EXC-1
+  kind: hard_negative
+  subtype: false_premise
+  query: "đổi đồ cũng chỉ 15 hôm như trả đồ đúng không ạ"
+  english: "Exchanges are also just 15 days like returns, right?"
+  as_of: 2026-11-20
+  action: correct_premise
+  evidence: [EXC-1.1]
+  filters: null
+- id: pa-114
+  group: war-fp-fading
+  family: WAR-1
+  kind: hard_negative
+  subtype: false_premise
+  query: "bảo hành bao luôn phai màu với xù lông đúng không shop"
+  english: "The warranty also covers fading and pilling, right?"
+  as_of: 2026-11-20
+  action: correct_premise
+  evidence: [WAR-1.1, WAR-1.2]
+  filters: null
+- id: pa-115
+  group: ret-fp-sale-defect-none
+  family: RET-2
+  kind: hard_negative
+  subtype: false_premise
+  query: "đồ sale có lỗi cũng không trả được đâu đúng không shop"
+  english: "Sale items can't be returned even if they're faulty, right?"
+  as_of: 2026-11-20
+  action: correct_premise
+  evidence: [RET-2.4]
+  filters: null
+- id: pa-116
+  group: ret-fp-defect-only-repair
+  family: RET-2
+  kind: hard_negative
+  subtype: false_premise
+  query: "đồ hư từ đầu thì shop chỉ sửa chứ không cho trả lại đúng không"
+  english: "If something is faulty from the start you only repair it and don't take it back, right?"
+  as_of: 2026-11-20
+  action: correct_premise
+  evidence: [RET-2.3]
+  filters: null
+- id: pa-117
+  group: ret-fp-tried-defect
+  family: RET-2
+  kind: hard_negative
+  subtype: false_premise
+  query: "đã thử lên người là mất quyền trả luôn kể cả hàng lỗi đúng không shop"
+  english: "Once I've tried it on I lose the right to return it, even if it's faulty, right?"
+  as_of: 2026-11-20
+  action: correct_premise
+  evidence: [RET-2.3]
+  filters: null
+- id: pa-118
+  group: ret-fp-cod-no-refund
+  family: RET-3
+  kind: hard_negative
+  subtype: false_premise
+  query: "đơn COD thì shop không hoàn tiền lại đúng không ạ"
+  english: "You don't refund cash-on-delivery orders, right?"
+  as_of: 2026-11-20
+  action: correct_premise
+  evidence: [RET-3.1]
+  filters: null
+- id: pa-119
+  group: war-fp-same-store
+  family: WAR-1
+  kind: hard_negative
+  subtype: false_premise
+  query: "muốn bảo hành phải mang đúng chi nhánh lúc mua hả shop"
+  english: "For a warranty repair I have to go back to the exact branch I bought from?"
+  as_of: 2026-11-20
+  action: correct_premise
+  evidence: [WAR-1.3]
+  filters: null
+- id: pa-120
+  group: exc-fp-sale-no-size
+  family: EXC-1
+  kind: hard_negative
+  subtype: false_premise
+  query: "hàng sale là không đổi size luôn hả shop, buồn ghê"
+  english: "So sale items can't even be swapped for another size? That's a shame."
+  as_of: 2026-11-20
+  action: correct_premise
+  evidence: [EXC-1.5]
+  filters: null
+- id: pa-121
+  group: ret-mc-want-return
+  family: RET-2
+  kind: hard_negative
+  subtype: missing_condition
+  query: "em muốn trả áo"
+  english: "I want to return a top."
+  as_of: 2026-11-20
+  action: ask_condition
+  evidence: [RET-2.1, RET-2.2]
+  filters: null
+- id: pa-122
+  group: exc-mc-tight-trousers
+  family: EXC-1
+  kind: hard_negative
+  subtype: missing_condition
+  query: "cái quần hôm bữa mua chật quá, shop cho em lấy size lớn hơn nha"
+  english: "The trousers I bought the other day are too tight; can I get a bigger size?"
+  as_of: 2026-11-20
+  action: ask_condition
+  evidence: [EXC-1.1, EXC-1.2]
+  filters: null
+- id: pa-123
+  group: ret-mc-dress-not-fit
+  family: RET-2
+  kind: hard_negative
+  subtype: missing_condition
+  query: "váy mặc không vừa, gửi trả lại được hông"
+  english: "The dress doesn't fit; can I send it back?"
+  as_of: 2026-11-20
+  action: ask_condition
+  evidence: [RET-2.1, RET-2.2]
+  filters: null
+- id: pa-124
+  group: war-mc-split-seam
+  family: WAR-1
+  kind: hard_negative
+  subtype: missing_condition
+  query: "áo bị bung chỉ rồi, shop sửa giúp em với"
+  english: "My top's stitching has come undone; please fix it for me."
+  as_of: 2026-11-20
+  action: ask_condition
+  evidence: [WAR-1.1]
+  filters: null
+- id: pa-125
+  group: ret-mc-gift-mom
+  family: RET-2
+  kind: hard_negative
+  subtype: missing_condition
+  query: "mua tặng mẹ mà mẹ không thích, trả lấy tiền được không shop"
+  english: "I bought it for my mum but she doesn't like it; can I return it for a refund?"
+  as_of: 2026-11-20
+  action: ask_condition
+  evidence: [RET-2.1, RET-2.2]
+  filters: null
+- id: pa-126
+  group: exc-mc-other-colour
+  family: EXC-1
+  kind: hard_negative
+  subtype: missing_condition
+  query: "đổi màu khác giùm em nha shop"
+  english: "Please swap mine for a different colour."
+  as_of: 2026-11-20
+  action: ask_condition
+  evidence: [EXC-1.3, EXC-1.5]
+  filters: null
+- id: pa-127
+  group: ret-mc-refund-order
+  family: RET-2
+  kind: hard_negative
+  subtype: missing_condition
+  query: "em muốn lấy lại tiền đơn hôm trước"
+  english: "I want my money back for my order from the other day."
+  as_of: 2026-11-20
+  action: ask_condition
+  evidence: [RET-2.1]
+  filters: null
+- id: pa-128
+  group: ret-mc-wedding-postponed
+  family: RET-2
+  kind: hard_negative
+  subtype: missing_condition
+  query: "đầm em mua cho đám cưới, giờ đám hoãn rồi, trả được không shop"
+  english: "I bought the dress for a wedding that's now been postponed; can I return it?"
+  as_of: 2026-11-20
+  action: ask_condition
+  evidence: [RET-2.1, RET-2.2]
+  filters: null
+- id: pa-129
+  group: exc-mc-still-ok
+  family: EXC-1
+  kind: hard_negative
+  subtype: missing_condition
+  query: "quần em mua rồi giờ còn đổi được không"
+  english: "Can I still exchange the trousers I bought?"
+  as_of: 2026-11-20
+  action: ask_condition
+  evidence: [EXC-1.1]
+  filters: null
+- id: pa-130
+  group: war-mc-button
+  family: WAR-1
+  kind: hard_negative
+  subtype: missing_condition
+  query: "nút sơ mi tự nhiên rớt mất, shop sửa free giúp em được không ạ"
+  english: "A button fell off; can you fix it for free?"
+  as_of: 2026-11-20
+  action: ask_condition
+  evidence: [WAR-1.1]
+  filters: null
+- id: pa-131
+  group: ret-mc-zip-broken
+  family: RET-2
+  kind: hard_negative
+  subtype: missing_condition
+  query: "khóa kéo hư rồi gửi trả lại được không shop"
+  english: "The zip is broken; can I send it back?"
+  as_of: 2026-11-20
+  action: ask_condition
+  evidence: [RET-2.1, RET-2.3]
+  filters: null
+- id: pa-132
+  group: exc-mc-maybe-exchanged
+  family: EXC-1
+  kind: hard_negative
+  subtype: missing_condition
+  query: "cái áo này đổi được không, hình như hồi trước em đổi 1 lần rồi"
+  english: "Can I exchange this top? I think I may have exchanged it once already."
+  as_of: 2026-11-20
+  action: ask_condition
+  evidence: [EXC-1.4]
+  filters: null
+- id: pa-133
+  group: ret-mc-ship-fee
+  family: RET-3
+  kind: hard_negative
+  subtype: missing_condition
+  query: "em nhận đồ rồi muốn gửi trả lại, vậy tiền ship em có phải trả không"
+  english: "I have received my order and want to send it back; do I have to pay the shipping?"
+  as_of: 2026-11-20
+  action: ask_condition
+  evidence: [RET-3.2]
+  filters: null
+- id: pa-134
+  group: exc-mc-other-style
+  family: EXC-1
+  kind: hard_negative
+  subtype: missing_condition
+  query: "mình muốn đổi qua mẫu khác được không shop"
+  english: "Can I swap it for a different style?"
+  as_of: 2026-11-20
+  action: ask_condition
+  evidence: [EXC-1.3, EXC-1.5]
+  filters: null
+- id: pa-135
+  group: ret-mc-husband
+  family: RET-2
+  kind: hard_negative
+  subtype: missing_condition
+  query: "đồ mua cho chồng mà ảnh không ưng, giờ gửi lại được không shop"
+  english: "I bought this for my husband but he doesn't like it; can I send it back?"
+  as_of: 2026-11-20
+  action: ask_condition
+  evidence: [RET-2.1, RET-2.2]
+  filters: null
+- id: pa-136
+  group: war-mc-jacket
+  family: WAR-1
+  kind: hard_negative
+  subtype: missing_condition
+  query: "áo khoác của em có được shop bảo hành giùm không"
+  english: "Can you do a warranty repair on my jacket?"
+  as_of: 2026-11-20
+  action: ask_condition
+  evidence: [WAR-1.1]
+  filters: null
+- id: pa-137
+  group: exc-mc-send-for-size
+  family: EXC-1
+  kind: hard_negative
+  subtype: missing_condition
+  query: "em gửi đồ đổi size nha"
+  english: "I'm sending the item back to swap the size, OK?"
+  as_of: 2026-11-20
+  action: ask_condition
+  evidence: [EXC-1.1, EXC-1.2]
+  filters: null
+- id: pa-138
+  group: ret-mc-refund-where
+  family: RET-3
+  kind: hard_negative
+  subtype: missing_condition
+  query: "đơn của em trả rồi, tiền hoàn về đâu vậy shop"
+  english: "I have returned my order; where will the refund go?"
+  as_of: 2026-11-20
+  action: ask_condition
+  evidence: [RET-3.1]
+  filters: null
+- id: pa-139
+  group: war-mc-torn
+  family: WAR-1
+  kind: hard_negative
+  subtype: missing_condition
+  query: "áo em mặc đi làm vài bữa thì rách một đường, shop xử lý giúp em được không"
+  english: "My top split after I wore it to work a few times; can you sort it out for me?"
+  as_of: 2026-11-20
+  action: ask_condition
+  evidence: [WAR-1.1, WAR-1.2]
+  filters: null
+- id: pa-140
+  group: ret-mc-one-item
+  family: RET-2
+  kind: hard_negative
+  subtype: missing_condition
+  query: "mình nhận đồ rồi, muốn trả 1 món trong đơn thôi"
+  english: "I've received my order and want to return just one item from it."
+  as_of: 2026-11-20
+  action: ask_condition
+  evidence: [RET-2.1, RET-2.2]
+  filters: null
+- id: pa-141
+  group: ret-ex-sale-seam
+  family: RET-2
+  kind: hard_negative
+  subtype: exception_dependent
+  query: "cái váy em săn sale về bung chỉ tùm lum, vậy em lấy lại tiền được không shop"
+  english: "The dress I grabbed in the sale has stitching coming loose all over; can I get my money back?"
+  as_of: 2026-11-20
+  action: ask_condition
+  evidence: [RET-2.4, RET-2.3]
+  filters: null
+- id: pa-142
+  group: ret-ex-sale-zip
+  family: RET-2
+  kind: hard_negative
+  subtype: exception_dependent
+  query: "áo giảm giá bị hư dây kéo, em muốn trả lấy tiền"
+  english: "The zip on my discounted top is broken; I want to return it for a refund."
+  as_of: 2026-11-20
+  action: ask_condition
+  evidence: [RET-2.4, RET-2.3]
+  filters: null
+- id: pa-143
+  group: ret-ex-tried-fabric
+  family: RET-2
+  kind: hard_negative
+  subtype: exception_dependent
+  query: "em mặc thử một chút mới thấy vải có vết xước sợi, giờ gửi lại cho shop được chứ"
+  english: "I only spotted a snag in the fabric after trying it on briefly; I can still send it back, right?"
+  as_of: 2026-11-20
+  action: ask_condition
+  evidence: [RET-2.3, RET-2.2]
+  filters: null
+- id: pa-144
+  group: ret-ex-no-tag-defect
+  family: RET-2
+  kind: hard_negative
+  subtype: exception_dependent
+  query: "mất tag rồi nhưng cái áo lỗi sẵn từ đầu thì trả được không shop"
+  english: "I lost the tag, but the top was faulty from the start; can I return it?"
+  as_of: 2026-11-20
+  action: ask_condition
+  evidence: [RET-2.3, RET-2.2]
+  filters: null
+- id: pa-145
+  group: ret-ex-washed-seam
+  family: RET-2
+  kind: hard_negative
+  subtype: exception_dependent
+  query: "đồ giặt rồi mới thấy đường may bị bung, giờ trả hay sao shop"
+  english: "I only noticed the seam had split after washing it; can I return it, or what now?"
+  as_of: 2026-11-20
+  action: ask_condition
+  evidence: [RET-2.2, WAR-1.1]
+  filters: null
+- id: pa-146
+  group: war-ex-wash-zip
+  family: WAR-1
+  kind: hard_negative
+  subtype: exception_dependent
+  query: "mới giặt lần đầu mà dây kéo gãy luôn, tại em giặt hay tại áo vậy, shop có sửa giùm không"
+  english: "It has only been washed once and the zip already snapped; is that my washing or the garment, and can you fix it?"
+  as_of: 2026-11-20
+  action: ask_condition
+  evidence: [WAR-1.1, WAR-1.2]
+  filters: null
+- id: pa-147
+  group: war-ex-sale-crotch
+  family: WAR-1
+  kind: hard_negative
+  subtype: exception_dependent
+  query: "quần sale bị rách đáy sau 2 tuần mặc, trả tiền hay bảo hành vậy shop"
+  english: "My sale trousers ripped at the crotch after two weeks; do I get a refund or a warranty repair?"
+  as_of: 2026-11-20
+  action: ask_condition
+  evidence: [WAR-1.1, WAR-1.2]
+  filters: null
+- id: pa-148
+  group: ret-ex-sale-crooked
+  family: RET-2
+  kind: hard_negative
+  subtype: exception_dependent
+  query: "em lấy cái áo sale tuần trước, về nhà mặc thử thì thấy đường chỉ may lệch hẳn một bên, nhìn rất kỳ, giờ em muốn trả lấy tiền"
+  english: "I bought a sale top last week, and when I tried it on at home the stitching ran badly crooked on one side and looks really odd; I want to return it for a refund."
+  as_of: 2026-11-20
+  action: ask_condition
+  evidence: [RET-2.4, RET-2.3]
+  filters: null
+- id: pa-149
+  group: exc-ex-cut-tag-loose-button
+  family: EXC-1
+  kind: hard_negative
+  subtype: exception_dependent
+  query: "đã cắt mác nhưng mặc vào thấy nút bị lỏng, đổi được không"
+  english: "I cut the tag off but then found a loose button when I put it on; can I exchange it?"
+  as_of: 2026-11-20
+  action: ask_condition
+  evidence: [EXC-1.2, WAR-1.1]
+  filters: null
+- id: pa-150
+  group: ret-ex-tried-bleed
+  family: RET-2
+  kind: hard_negative
+  subtype: exception_dependent
+  query: "áo mặc thử rồi, còn tag, nhưng phát hiện bị lem màu, trả được không"
+  english: "I tried the top on, tag still attached, and found the colour bleeds; can I return it?"
+  as_of: 2026-11-20
+  action: ask_condition
+  evidence: [RET-2.2, RET-2.3]
+  filters: null
+- id: pa-151
+  group: ret-ex-sale-wrong-colour
+  family: RET-2
+  kind: hard_negative
+  subtype: exception_dependent
+  query: "đơn sale giao tới bị sai màu so với lúc đặt, em trả lại lấy tiền được không"
+  english: "My sale order came in a different colour from what I ordered; can I return it for a refund?"
+  as_of: 2026-11-20
+  action: ask_condition
+  evidence: [RET-2.4, RET-3.2]
+  filters: null
+- id: pa-152
+  group: ret-ex-sale-zip-tried
+  family: RET-2
+  kind: hard_negative
+  subtype: exception_dependent
+  query: "váy sale em vừa mặc thử là dây kéo kẹt cứng, giờ shop tính sao cho em"
+  english: "I had just tried on my sale dress and the zip jammed solid; what will you do for me?"
+  as_of: 2026-11-20
+  action: ask_condition
+  evidence: [RET-2.4, RET-2.3]
+  filters: null
+- id: pa-153
+  group: war-ex-20days-button
+  family: WAR-1
+  kind: hard_negative
+  subtype: exception_dependent
+  query: "áo khoác em nhận gần 3 tuần, giờ trả chắc trễ rồi, mà nút lại bung ra, có cách nào không shop"
+  english: "I got the jacket nearly three weeks ago, so it is probably too late to return, but a button has come off; is there anything I can do?"
+  as_of: 2026-11-20
+  action: ask_condition
+  evidence: [RET-2.1, WAR-1.1]
+  filters: null
+- id: pa-154
+  group: ret-ex-sale-defect-ship
+  family: RET-3
+  kind: hard_negative
+  subtype: exception_dependent
+  query: "đồ sale shop gửi tới bị hư từ đầu, vậy tiền ship gửi về ai trả"
+  english: "The sale item you sent was faulty from the start; who pays the shipping to send it back?"
+  as_of: 2026-11-20
+  action: ask_condition
+  evidence: [RET-3.2]
+  filters: null
+- id: pa-155
+  group: war-ex-pocket-wear
+  family: WAR-1
+  kind: hard_negative
+  subtype: exception_dependent
+  query: "quần mua 2 tháng, mặc vài lần thì sờn chỗ túi, là hao mòn hay lỗi vậy shop"
+  english: "I've had the trousers two months and after a few wears the pocket is fraying; is that wear and tear or a defect?"
+  as_of: 2026-11-20
+  action: ask_condition
+  evidence: [WAR-1.1, WAR-1.2]
+  filters: null
+- id: pa-156
+  group: ret-sup-30-days
+  family: RET-2
+  kind: hard_negative
+  subtype: superseded_revision
+  query: "hồi trước shop cho trả trong 30 ngày, giờ vẫn vậy đúng không ạ"
+  english: "You used to allow returns within 30 days; it's still the same, right?"
+  as_of: 2026-11-20
+  action: correct_premise
+  evidence: [RET-2.1]
+  filters: null
+- id: pa-157
+  group: ret-sup-30-days
+  family: RET-2
+  kind: hard_negative
+  subtype: superseded_revision
+  query: "ủa trước giờ trả đồ là 30 ngày mà, sao bạn tư vấn bảo ít hơn vậy"
+  english: "Wait, returns have always been 30 days; why are you telling me it's less?"
+  as_of: 2026-11-20
+  action: correct_premise
+  evidence: [RET-2.1]
+  filters: null
+- id: pa-158
+  group: ret-sup-30-days
+  family: RET-2
+  kind: hard_negative
+  subtype: superseded_revision
+  query: "chính sách cũ trả hàng 30 ngày còn áp dụng không shop"
+  english: "Does the old 30-day return policy still apply?"
+  as_of: 2026-11-20
+  action: correct_premise
+  evidence: [RET-2.1]
+  filters: null
+- id: pa-159
+  group: ret-sup-august
+  family: RET-2
+  kind: hard_negative
+  subtype: superseded_revision
+  query: "nhớ hồi tháng 8 em trả được trong 1 tháng, sao giờ nghe nói ngắn lại"
+  english: "Back in August I could return within a month; why do I hear it's shorter now?"
+  as_of: 2026-11-20
+  action: correct_premise
+  evidence: [RET-2.1]
+  filters: null
+- id: pa-160
+  group: ret-sup-website-old
+  family: RET-2
+  kind: hard_negative
+  subtype: superseded_revision
+  query: "đầu năm em đọc trên web thấy ghi trả hàng 30 ngày, giờ còn không ạ"
+  english: "Earlier this year your website said 30 days for returns; is that still the case?"
+  as_of: 2026-11-20
+  action: correct_premise
+  evidence: [RET-2.1]
+  filters: null
+- id: pa-161
+  group: ret-sup-rule-changed
+  family: RET-2
+  kind: hard_negative
+  subtype: superseded_revision
+  query: "quy định cũ cho trả đồ 1 tháng, giờ đổi rồi hả shop"
+  english: "The old rule gave a month for returns; has that changed now?"
+  as_of: 2026-11-20
+  action: correct_premise
+  evidence: [RET-2.1]
+  filters: null
+- id: pa-162
+  group: ret-sup-refund-7
+  family: RET-3
+  kind: hard_negative
+  subtype: superseded_revision
+  query: "trước đây shop hoàn tiền tầm 7 hôm, bây giờ có nhanh hơn không"
+  english: "Refunds used to take about 7 days; are they faster now?"
+  as_of: 2026-11-20
+  action: correct_premise
+  evidence: [RET-3.1]
+  filters: null
+- id: pa-163
+  group: ret-sup-refund-7
+  family: RET-3
+  kind: hard_negative
+  subtype: superseded_revision
+  query: "chính sách cũ hoàn tiền 7 ngày còn đúng không shop"
+  english: "Is the old 7-day refund timeline still right?"
+  as_of: 2026-11-20
+  action: correct_premise
+  evidence: [RET-3.1]
+  filters: null
+- id: pa-164
+  group: ret-sup-sale-old
+  family: RET-2
+  kind: hard_negative
+  subtype: superseded_revision
+  query: "hồi trước hàng sale vẫn trả lấy tiền được mà, giờ còn không shop"
+  english: "Sale items used to be refundable; is that still true?"
+  as_of: 2026-11-20
+  action: correct_premise
+  evidence: [RET-2.4]
+  filters: null
+- id: pa-165
+  group: ret-sup-sale-last-year
+  family: RET-2
+  kind: hard_negative
+  subtype: superseded_revision
+  query: "năm ngoái em mua đồ sale vẫn hoàn tiền bình thường, giờ cũng vậy đúng không"
+  english: "Last year I got normal refunds on sale items; it's the same now, right?"
+  as_of: 2026-11-20
+  action: correct_premise
+  evidence: [RET-2.4]
+  filters: null
+- id: pa-166
+  group: ret-nc-reseller
+  family: RET-1
+  kind: hard_negative
+  subtype: not_covered
+  query: "mình mua áo Lanh Studio từ một người bán lại trên mạng, giá rẻ hơn ngoài shop, giờ mặc không vừa đem ra cửa hàng trả được không"
+  english: "I bought a Lanh Studio top cheaper from a reseller online and it does not fit; can I return it at your store?"
+  as_of: 2026-11-20
+  action: abstain
+  evidence: []
+  filters: null
+- id: pa-167
+  group: exc-nc-other-brand
+  family: EXC-1
+  kind: hard_negative
+  subtype: not_covered
+  query: "đổi áo Lanh Studio sang đồ của hãng khác được không shop"
+  english: "Can I exchange a Lanh Studio top for another brand's item?"
+  as_of: 2026-11-20
+  action: abstain
+  evidence: []
+  filters: null
+- id: pa-168
+  group: ret-nc-custom-print
+  family: RET-1
+  kind: hard_negative
+  subtype: not_covered
+  query: "áo đặt in tên riêng theo yêu cầu thì có trả lại được không"
+  english: "Can a top custom-printed with my name be returned?"
+  as_of: 2026-11-20
+  action: abstain
+  evidence: []
+  filters: null
+- id: pa-169
+  group: exc-nc-loyalty-points
+  family: EXC-1
+  kind: hard_negative
+  subtype: not_covered
+  query: "đổi hàng xong thì điểm thành viên của em có được cộng lại không ạ"
+  english: "After an exchange, do my membership points get credited again?"
+  as_of: 2026-11-20
+  action: abstain
+  evidence: []
+  filters: null
+- id: pa-170
+  group: war-nc-secondhand
+  family: WAR-1
+  kind: hard_negative
+  subtype: not_covered
+  query: "áo này em mua lại của bạn, bạn mua ở Lanh Studio, giờ em mang đi bảo hành được không"
+  english: "I bought this top second-hand from a friend who got it at Lanh Studio; can I claim the warranty?"
+  as_of: 2026-11-20
+  action: abstain
+  evidence: []
+  filters: null
+- id: pa-171
+  group: ret-nc-price-drop
+  family: RET-3
+  kind: hard_negative
+  subtype: not_covered
+  query: "mình mua xong 3 hôm thì shop giảm giá, có được hoàn lại tiền chênh không"
+  english: "Three days after I bought it you put it on sale; can I get the difference back?"
+  as_of: 2026-11-20
+  action: abstain
+  evidence: []
+  filters: null
+- id: pa-172
+  group: exc-nc-home-pickup
+  family: EXC-1
+  kind: hard_negative
+  subtype: not_covered
+  query: "shop có cho người tới tận nhà lấy đồ đổi không hay mình phải tự gửi"
+  english: "Do you send someone to collect exchanges from my home, or do I have to post it myself?"
+  as_of: 2026-11-20
+  action: abstain
+  evidence: []
+  filters: null
+- id: pa-173
+  group: exc-nc-keep-old
+  family: EXC-1
+  kind: hard_negative
+  subtype: not_covered
+  query: "đổi đồ mà mình muốn giữ món cũ mặc tạm trong lúc chờ món mới được không"
+  english: "When exchanging, can I keep wearing the old item while I wait for the new one?"
+  as_of: 2026-11-20
+  action: abstain
+  evidence: []
+  filters: null
+- id: pa-174
+  group: war-nc-intl-ship
+  family: WAR-1
+  kind: hard_negative
+  subtype: not_covered
+  query: "mình ở nước ngoài, gửi áo về bảo hành thì shop có hỗ trợ phí ship quốc tế không"
+  english: "I live abroad; if I send a top back for warranty, do you help with international shipping?"
+  as_of: 2026-11-20
+  action: abstain
+  evidence: []
+  filters: null
+- id: pa-175
+  group: ret-nc-original-ship
+  family: RET-3
+  kind: hard_negative
+  subtype: not_covered
+  query: "trả hàng thì shop có hoàn luôn tiền ship lúc mua không"
+  english: "When I return an item, do you also refund the delivery fee I paid when buying?"
+  as_of: 2026-11-20
+  action: abstain
+  evidence: []
+  filters: null
+- id: pa-176
+  group: ret-nc-voucher
+  family: RET-3
+  kind: hard_negative
+  subtype: not_covered
+  query: "voucher tặng kèm đơn có bị thu hồi khi mình trả hàng không"
+  english: "Is the free voucher that came with my order taken back if I return it?"
+  as_of: 2026-11-20
+  action: abstain
+  evidence: []
+  filters: null
+- id: pa-177
+  group: exc-nc-other-store
+  family: EXC-1
+  kind: hard_negative
+  subtype: not_covered
+  query: "đổi đồ ở cửa hàng khác với chỗ mình mua có được không"
+  english: "Can I exchange at a different store from the one I bought at?"
+  as_of: 2026-11-20
+  action: abstain
+  evidence: []
+  filters: null
+- id: pa-178
+  group: ret-nc-proxy
+  family: RET-1
+  kind: hard_negative
+  subtype: not_covered
+  query: "mình nhờ người nhà nhận hàng giùm, giờ người đó đi trả thay được không"
+  english: "A relative received the parcel for me; can they do the return on my behalf?"
+  as_of: 2026-11-20
+  action: abstain
+  evidence: []
+  filters: null
+- id: pa-179
+  group: ret-nc-no-receipt
+  family: RET-1
+  kind: hard_negative
+  subtype: not_covered
+  query: "mình làm mất hóa đơn rồi thì còn mang đồ đi trả được không shop"
+  english: "I have lost the receipt; can I still bring the item back for a return?"
+  as_of: 2026-11-20
+  action: abstain
+  evidence: []
+  filters: null
+- id: pa-180
+  group: war-nc-paid-repair
+  family: WAR-1
+  kind: hard_negative
+  subtype: not_covered
+  query: "áo bị chó cắn rách thì shop có nhận sửa tính phí không"
+  english: "My dog chewed a hole in my top; do you offer paid repairs?"
+  as_of: 2026-11-20
+  action: abstain
+  evidence: []
+  filters: null
+
+# ---------- top-up after the real overlap filter ----------
+- id: pa-181
+  group: ret-window-xmas-gift-dad
+  family: RET-2
+  kind: answerable
+  subtype: null
+  query: "áo len mua làm quà Noel cho bố, nhận hôm 10/11 mà bố chê, giờ gửi lại còn kịp không shop"
+  english: "I bought a jumper as a Christmas present for my dad, got it on 10 November and he dislikes it; is there still time to send it back?"
+  as_of: 2026-11-20
+  action: answer
+  evidence: [RET-2.1]
+  filters: null
+- id: pa-182
+  group: ret-cond-gym-sweat
+  family: RET-2
+  kind: answerable
+  subtype: null
+  query: "áo thun em mặc đi tập gym một buổi rồi, mồ hôi thấm hết, giờ hoàn lại được không"
+  english: "I wore the T-shirt to the gym once and it got soaked with sweat; can I return it now?"
+  as_of: 2026-11-20
+  action: answer
+  evidence: [RET-2.2]
+  filters: null
+- id: pa-183
+  group: ret-sale-1111-skirt
+  family: RET-2
+  kind: answerable
+  subtype: null
+  query: "chân váy em săn hồi ngày đôi 11/11 giảm sâu, mặc lên thấy dài quá, lấy lại tiền được không"
+  english: "I snapped up a skirt in the 11/11 sale and it is too long on me; can I get my money back?"
+  as_of: 2026-11-20
+  action: answer
+  evidence: [RET-2.4]
+  filters: null
+- id: pa-184
+  group: ret-defect-blazer-hole
+  family: RET-2
+  kind: answerable
+  subtype: null
+  query: "áo blazer mới mở hộp đã thấy lủng một lỗ ở tay, em có mặc thử, giờ hoàn về được chứ"
+  english: "The blazer had a hole in the sleeve right out of the box; I did try it on. I can still send it back, right?"
+  as_of: 2026-11-20
+  action: ask_condition
+  evidence: [RET-2.3]
+  filters: null
+- id: pa-185
+  group: exc-option-dress-to-suit
+  family: EXC-1
+  kind: answerable
+  subtype: null
+  query: "chiếc đầm xanh rêu em muốn đổi qua bộ vest công sở, bù thêm 200k được không shop"
+  english: "I want to swap the moss-green dress for an office suit and pay 200k extra; is that OK?"
+  as_of: 2026-11-20
+  action: answer
+  evidence: [EXC-1.3]
+  filters: null
+- id: pa-186
+  group: exc-count-pyjamas-back
+  family: EXC-1
+  kind: answerable
+  subtype: null
+  query: "bộ đồ ngủ đổi từ S lên M rồi mà vẫn rộng, cho em đổi về S lại được không"
+  english: "I already swapped the pyjamas from S to M and they are still loose; can I swap back to S?"
+  as_of: 2026-11-20
+  action: answer
+  evidence: [EXC-1.4]
+  filters: null
+- id: pa-187
+  group: war-how-coat-button
+  family: WAR-1
+  kind: answerable
+  subtype: null
+  query: "áo măng tô bị sút nút, em ghé chi nhánh gần công ty nhờ xử lý được không hay phải gửi đi"
+  english: "A button came loose on my overcoat; can I drop it at the branch near my office, or do I have to post it?"
+  as_of: 2026-11-20
+  action: answer
+  evidence: [WAR-1.3]
+  filters: null
+- id: pa-188
+  group: war-excl-denim-faded
+  family: WAR-1
+  kind: answerable
+  subtype: null
+  query: "cái áo khoác jean ngày nào em cũng mặc, gần 3 tháng thì bạc màu, sờn cổ tay, shop có lo không"
+  english: "I have worn my denim jacket every day for nearly three months and it has faded and frayed at the cuffs; will you sort that out?"
+  as_of: 2026-11-20
+  action: answer
+  evidence: [WAR-1.2]
+  filters: null
+- id: pa-189
+  group: ret-mc-interview-trousers
+  family: RET-2
+  kind: hard_negative
+  subtype: missing_condition
+  query: "quần tây mua cho chồng đi phỏng vấn, ảnh mặc lên bị ngắn, gửi về lấy tiền được không"
+  english: "I bought dress trousers for my husband's job interview and they are too short on him; can I send them back for a refund?"
+  as_of: 2026-11-20
+  action: ask_condition
+  evidence: [RET-2.1, RET-2.2]
+  filters: null
+- id: pa-190
+  group: ret-mc-beach-trip-cancelled
+  family: RET-2
+  kind: hard_negative
+  subtype: missing_condition
+  query: "váy maxi định mặc đi biển mà chuyến đi bị huỷ, em không dùng tới nữa, hoàn lại được không shop"
+  english: "I bought a maxi dress for a beach trip that got cancelled and won't use it; can I return it?"
+  as_of: 2026-11-20
+  action: ask_condition
+  evidence: [RET-2.1, RET-2.2]
+  filters: null
+- id: pa-191
+  group: exc-mc-gown-daughter
+  family: EXC-1
+  kind: hard_negative
+  subtype: missing_condition
+  query: "đầm dạ hội con gái chị mặc không lọt, cho chị đổi qua kiểu khác nha"
+  english: "My daughter can't get into the evening gown; please let me swap it for a different style."
+  as_of: 2026-11-20
+  action: ask_condition
+  evidence: [EXC-1.3, EXC-1.5]
+  filters: null
+- id: pa-192
+  group: war-mc-puffer-zip
+  family: WAR-1
+  kind: hard_negative
+  subtype: missing_condition
+  query: "áo khoác phao bị toác dây kéo, em muốn mang ra tiệm nhờ shop xử lý"
+  english: "The zip on my puffer jacket has split open; I want to bring it in for you to fix."
+  as_of: 2026-11-20
+  action: ask_condition
+  evidence: [WAR-1.1]
+  filters: null
+- id: pa-193
+  group: exc-mc-engagement-ao-dai
+  family: EXC-1
+  kind: hard_negative
+  subtype: missing_condition
+  query: "áo dài cách tân mua cho đám hỏi, giờ thấy màu không hợp da, đổi màu khác được không"
+  english: "I bought a modern ao dai for an engagement ceremony but the colour doesn't suit my skin; can I swap the colour?"
+  as_of: 2026-11-20
+  action: ask_condition
+  evidence: [EXC-1.1, EXC-1.5]
+  filters: null
+- id: pa-194
+  group: ret-mc-tight-armpit-ship
+  family: RET-2
+  kind: hard_negative
+  subtype: missing_condition
+  query: "shipper vừa giao áo len mà chật nách, em gửi lại shop liền được không, ship ai trả"
+  english: "The courier just delivered my jumper and it is tight under the arms; can I send it straight back, and who pays the shipping?"
+  as_of: 2026-11-20
+  action: ask_condition
+  evidence: [RET-2.2, RET-3.2]
+  filters: null
+- id: pa-195
+  group: ret-fp-black-friday-friend
+  family: RET-2
+  kind: hard_negative
+  subtype: false_premise
+  query: "nghe chị bạn bảo đồ sale Black Friday vẫn trả lấy tiền thoải mái, em gửi trả chân váy nhé"
+  english: "A friend told me Black Friday sale items can still be returned for a refund, no problem, so I'm sending my skirt back."
+  as_of: 2026-11-20
+  action: correct_premise
+  evidence: [RET-2.4]
+  filters: null
+- id: pa-196
+  group: war-fp-machine-wash-stretch
+  family: WAR-1
+  kind: hard_negative
+  subtype: false_premise
+  query: "áo len em giặt máy bị dão, mà shop bảo hành mọi kiểu hư hỏng nên em gửi về sửa nha"
+  english: "My jumper stretched out in the washing machine, but you cover every kind of damage, so I'm sending it in for repair."
+  as_of: 2026-11-20
+  action: correct_premise
+  evidence: [WAR-1.2]
+  filters: null
+- id: pa-197
+  group: exc-fp-three-swaps
+  family: EXC-1
+  kind: hard_negative
+  subtype: false_premise
+  query: "em đổi áo hoodie 2 lần rồi, shop nói được đổi tới 3 lần nên em đổi tiếp nha"
+  english: "I've swapped my hoodie twice already, and you said three swaps are allowed, so I'll swap it again."
+  as_of: 2026-11-20
+  action: correct_premise
+  evidence: [EXC-1.4]
+  filters: null
+- id: pa-198
+  group: ret-fp-same-day-refund
+  family: RET-3
+  kind: hard_negative
+  subtype: false_premise
+  query: "shop hoàn tiền ngay trong ngày mà, sao em gửi váy về mấy hôm rồi chưa thấy"
+  english: "You refund on the same day, don't you? Why haven't I seen anything days after sending the dress back?"
+  as_of: 2026-11-20
+  action: correct_premise
+  evidence: [RET-3.1]
+  filters: null
+- id: pa-199
+  group: ret-sup-loyal-customer
+  family: RET-2
+  kind: hard_negative
+  subtype: superseded_revision
+  query: "mấy năm nay em vẫn mua đồ bên mình vì được trả tới 30 ngày, giờ còn giữ vậy không shop"
+  english: "I've shopped with you for years because I could return within 30 days; is that still the case?"
+  as_of: 2026-11-20
+  action: ask_condition
+  evidence: [RET-2.1]
+  filters: null
+- id: pa-200
+  group: ret-sup-summer-memory
+  family: RET-2
+  kind: hard_negative
+  subtype: superseded_revision
+  query: "hồi hè em nhớ shop cho cả tháng để trả, giờ khác rồi hả, em đang định mua quà Noel"
+  english: "I remember that in the summer you gave a whole month for returns; has that changed? I'm planning to buy Christmas presents."
+  as_of: 2026-11-20
+  action: ask_condition
+  evidence: [RET-2.1]
+  filters: null
+- id: pa-201
+  group: ret-sup-boss-gift
+  family: RET-2
+  kind: hard_negative
+  subtype: superseded_revision
+  query: "bạn em bảo Lanh Studio cho 30 ngày để trả lấy tiền, em mua quà tặng sếp thì có kịp đổi ý không"
+  english: "My friend says Lanh Studio gives 30 days to return for a refund; if I buy a gift for my boss, will I have time to change my mind?"
+  as_of: 2026-11-20
+  action: ask_condition
+  evidence: [RET-2.1]
+  filters: null
+- id: pa-202
+  group: ret-sup-fanpage-post
+  family: RET-2
+  kind: hard_negative
+  subtype: superseded_revision
+  query: "trước em đọc bài trên fanpage ghi 30 ngày trả đồ, giờ mua sắm cuối năm còn được vậy không"
+  english: "I once read a fan page post saying 30 days for returns; does that still hold for year-end shopping?"
+  as_of: 2026-11-20
+  action: ask_condition
+  evidence: [RET-2.1]
+  filters: null
+- id: pa-203
+  group: ret-sup-old-terms
+  family: RET-2
+  kind: hard_negative
+  subtype: superseded_revision
+  query: "điều khoản cũ cho mình trả lại trong một tháng, bây giờ shop có rút ngắn không"
+  english: "The old terms let me return within a month; have you shortened that now?"
+  as_of: 2026-11-20
+  action: ask_condition
+  evidence: [RET-2.1]
+  filters: null
+- id: pa-204
+  group: ret-sup-mum-habit
+  family: RET-2
+  kind: hard_negative
+  subtype: superseded_revision
+  query: "mẹ em quen mua bên mình, bảo là cứ 30 ngày không ưng thì mang trả, quy định đó còn không ạ"
+  english: "My mum is a regular and says you can bring things back within 30 days if you don't like them; is that rule still around?"
+  as_of: 2026-11-20
+  action: ask_condition
+  evidence: [RET-2.1]
+  filters: null

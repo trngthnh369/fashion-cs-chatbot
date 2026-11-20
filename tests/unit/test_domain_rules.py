@@ -24,7 +24,7 @@ from fashioncs.domain.sizing import (
     SizeReason,
     recommend,
 )
-from fashioncs.domain.text import fold
+from fashioncs.knowledge.normalize import fold
 from fashioncs.knowledge.snapshot import PolicyContext, snapshot_at
 from fashioncs.knowledge.sources import Comparison, Decision, KnowledgeBase, Outcome
 

@@ -11,10 +11,12 @@ from __future__ import annotations
 from datetime import date, datetime
 from typing import Any
 
+from pgvector.sqlalchemy import Vector
 from sqlalchemy import (
     BigInteger,
     Boolean,
     CheckConstraint,
+    Computed,
     Date,
     DateTime,
     ForeignKey,
@@ -28,7 +30,7 @@ from sqlalchemy import (
     UniqueConstraint,
     false,
 )
-from sqlalchemy.dialects.postgresql import ARRAY, JSONB
+from sqlalchemy.dialects.postgresql import ARRAY, JSONB, TSVECTOR
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 NAMING = {
@@ -436,6 +438,139 @@ class StaffAlert(Base):
     )
 
 
+# --- Knowledge index (Phase 3) --------------------------------------------------
+
+
+class EmbeddingGeneration(Base):
+    """One embedding model setup; its vector table is created by its own migration.
+
+    The fingerprint (model, revision, prefixes, pooling, dtype, normalizer) must
+    match the encoder, the index and the committed embedding cache.
+    """
+
+    __tablename__ = "embedding_generations"
+    generation_id: Mapped[int] = mapped_column(SmallInteger, primary_key=True)
+    name: Mapped[str] = mapped_column(String(64))
+    fingerprint_hash: Mapped[str] = mapped_column(String(16), unique=True)
+    fingerprint: Mapped[dict[str, Any]] = mapped_column(JSONB)
+    dim: Mapped[int] = mapped_column(SmallInteger)
+    vector_table: Mapped[str] = mapped_column(String(32))
+    created_at: Mapped[datetime] = mapped_column(Tz)
+
+
+class KbChunk(Base):
+    """A chunk of the knowledge or a product doc, keyed by its content.
+
+    The same content in two builds is one row; builds reference rows through
+    ``index_build_members``, so a re-index with no change writes nothing and an old
+    build stays readable until the pointer moves. ``tsv`` is generated from
+    ``lexical_text``, which only ``fashioncs.knowledge.normalize`` produces.
+    """
+
+    __tablename__ = "kb_chunks"
+    content_hash: Mapped[str] = mapped_column(String(64), primary_key=True)
+    chunk_id: Mapped[str] = mapped_column(String(48))
+    clause_id: Mapped[str] = mapped_column(String(32))
+    doc_id: Mapped[str] = mapped_column(String(32))
+    revision: Mapped[int | None] = mapped_column(SmallInteger)
+    doc_type: Mapped[str] = mapped_column(String(16))
+    effective_from: Mapped[date | None] = mapped_column(Date)
+    effective_to: Mapped[date | None] = mapped_column(Date)
+    lang: Mapped[str] = mapped_column(String(8))
+    section_path: Mapped[str] = mapped_column(Text)
+    title: Mapped[str] = mapped_column(Text)
+    text: Mapped[str] = mapped_column(Text)
+    title_folded: Mapped[str] = mapped_column(Text)
+    text_folded: Mapped[str] = mapped_column(Text)
+    lexical_text: Mapped[str] = mapped_column(Text)
+    text_hash: Mapped[str] = mapped_column(String(64))  # key of the vectors
+    # Vector of the unaccented text, compared with unaccented queries.
+    unaccented_hash: Mapped[str] = mapped_column(String(64))
+    tsv: Mapped[Any] = mapped_column(
+        TSVECTOR, Computed("to_tsvector('simple', lexical_text)", persisted=True)
+    )
+    depends_on: Mapped[list[str]] = mapped_column(ARRAY(String(32)))
+    part: Mapped[int] = mapped_column(SmallInteger)
+    token_count: Mapped[int] = mapped_column(Integer)
+    pipeline_version: Mapped[str] = mapped_column(String(16))
+    created_at: Mapped[datetime] = mapped_column(Tz)
+    __table_args__ = (
+        CheckConstraint(
+            "doc_type IN ('policy', 'faq', 'size_guide', 'care_guide', 'product')",
+            name="doc_type",
+        ),
+        Index(None, "tsv", postgresql_using="gin"),
+        Index(
+            "ix_kb_chunks_title_folded_trgm",
+            "title_folded",
+            postgresql_using="gin",
+            postgresql_ops={"title_folded": "gin_trgm_ops"},
+        ),
+        Index(None, "doc_type", "clause_id"),
+        Index(None, "text_hash"),
+        Index(None, "unaccented_hash"),
+    )
+
+
+class IndexBuild(Base):
+    """A complete index over one source hash, pipeline version and generation."""
+
+    __tablename__ = "index_builds"
+    build_id: Mapped[str] = mapped_column(String(24), primary_key=True)
+    # Separate hashes: a stale knowledge index fails policy answers closed, a
+    # stale catalog only warns (product search keeps working).
+    source_hash: Mapped[str] = mapped_column(String(64))
+    catalog_hash: Mapped[str] = mapped_column(String(64))
+    pipeline_version: Mapped[str] = mapped_column(String(16))
+    generation_id: Mapped[int] = mapped_column(
+        ForeignKey("embedding_generations.generation_id")
+    )
+    chunk_count: Mapped[int] = mapped_column(Integer)
+    status: Mapped[str] = mapped_column(String(12))
+    eval_report: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
+    created_at: Mapped[datetime] = mapped_column(Tz)
+    published_at: Mapped[datetime | None] = mapped_column(Tz)
+    __table_args__ = (
+        CheckConstraint(
+            "status IN ('building', 'published', 'retired')", name="status"
+        ),
+    )
+
+
+class IndexBuildMember(Base):
+    __tablename__ = "index_build_members"
+    build_id: Mapped[str] = mapped_column(
+        ForeignKey("index_builds.build_id", ondelete="CASCADE"), primary_key=True
+    )
+    content_hash: Mapped[str] = mapped_column(
+        ForeignKey("kb_chunks.content_hash"), primary_key=True
+    )
+
+
+class IndexPointer(Base):
+    """The one published build readers use; moved atomically by the indexer."""
+
+    __tablename__ = "index_pointer"
+    pointer_id: Mapped[int] = mapped_column(SmallInteger, primary_key=True)
+    build_id: Mapped[str] = mapped_column(ForeignKey("index_builds.build_id"))
+    generation_id: Mapped[int] = mapped_column(
+        ForeignKey("embedding_generations.generation_id")
+    )
+    switched_at: Mapped[datetime] = mapped_column(Tz)
+    __table_args__ = (CheckConstraint("pointer_id = 1", name="singleton"),)
+
+
+class KbVectorG1(Base):
+    """Generation 1 vectors (bge-m3 int8); created by migration 0005, never altered.
+
+    Keyed by ``kb_chunks.text_hash``: chunks with the same text share a vector.
+    """
+
+    __tablename__ = "kb_vectors_g1"
+    text_hash: Mapped[str] = mapped_column(String(64), primary_key=True)
+    embedding: Mapped[Any] = mapped_column(Vector(1024))
+
+
 SEEDED_TABLES: tuple[str, ...] = (
     "categories",
     "styles",
@@ -461,4 +596,16 @@ OPERATIONAL_TABLES: tuple[str, ...] = (
     "handoff_tickets",
     "order_lookup_attempts",
     "staff_alerts",
+)
+# The retrieval index: derived from knowledge and catalog, published by
+# ``fashioncs index`` and never touched by a dataset load (a reload makes the
+# catalog hash differ, so the product port reports the index stale instead).
+# ``embedding_generations`` rows come from migrations.
+INDEX_TABLES: tuple[str, ...] = (
+    "index_pointer",
+    "index_build_members",
+    "index_builds",
+    "kb_chunks",
+    "kb_vectors_g1",
+    "embedding_generations",
 )

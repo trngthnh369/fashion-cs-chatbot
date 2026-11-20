@@ -1,0 +1,2808 @@
+- id: pb-001
+  group: shp-delivery-options
+  family: SHP-1
+  kind: answerable
+  subtype: null
+  query: shop có mấy cách nhận đồ vậy, ship về nhà hay ra tiệm lấy được không
+  english: How many ways can I get my order, delivered home or picked up at the store?
+  as_of: 2026-11-20
+  action: answer
+  evidence:
+  - SHP-1.1
+  filters: null
+- id: pb-002
+  group: shp-express-available
+  family: SHP-1
+  kind: answerable
+  subtype: null
+  query: chị cần gấp bộ đồ để đi đám cưới thứ bảy này, ở Hà Nội thì shop có ship hỏa tốc được không em
+  english: I urgently need an outfit for a wedding this Saturday; can you do express delivery in Hanoi?
+  as_of: 2026-11-20
+  action: answer
+  evidence:
+  - SHP-1.1
+  filters: null
+- id: pb-003
+  group: shp-express-available
+  family: SHP-1
+  kind: answerable
+  subtype: null
+  query: ở Đà Nẵng thì gửi nhanh được không hay chỉ có ship thường
+  english: In Da Nang can I get fast delivery, or only regular shipping?
+  as_of: 2026-11-20
+  action: answer
+  evidence:
+  - SHP-1.1
+  filters: null
+- id: pb-004
+  group: shp-freeship-threshold
+  family: SHP-1
+  kind: answerable
+  subtype: null
+  query: đơn bao nhiêu thì được freeship vậy shop
+  english: How much does an order need to be to get free shipping?
+  as_of: 2026-11-20
+  action: answer
+  evidence:
+  - SHP-1.2
+  filters: null
+- id: pb-005
+  group: shp-freeship-threshold
+  family: SHP-1
+  kind: answerable
+  subtype: null
+  query: mua tới mức nào thì shop bao phí ship ạ
+  english: How much do I have to buy for you to cover the shipping fee?
+  as_of: 2026-11-20
+  action: answer
+  evidence:
+  - SHP-1.2
+  filters: null
+- id: pb-006
+  group: shp-freeship-minimum
+  family: SHP-1
+  kind: answerable
+  subtype: null
+  query: shop có chương trình free ship không, áp dụng từ bao nhiêu tiền
+  english: Do you have a free shipping offer, and from what amount?
+  as_of: 2026-11-20
+  action: answer
+  evidence:
+  - SHP-1.2
+  filters: null
+- id: pb-007
+  group: shp-pickup-fee
+  family: SHP-1
+  kind: answerable
+  subtype: null
+  query: ra tiệm tự lấy đồ có tốn đồng nào không ạ
+  english: Does it cost anything if I go collect my order at the store myself?
+  as_of: 2026-11-20
+  action: answer
+  evidence:
+  - SHP-1.3
+  filters: null
+- id: pb-008
+  group: shp-pickup-hold
+  family: SHP-1
+  kind: answerable
+  subtype: null
+  query: đặt online rồi ghé tiệm lấy thì tiệm để đồ cho mình bao lâu
+  english: If I order online and pick up at the store, how long will they keep it for me?
+  as_of: 2026-11-20
+  action: answer
+  evidence:
+  - SHP-1.3
+  filters: null
+- id: pb-009
+  group: shp-pickup-hold
+  family: SHP-1
+  kind: answerable
+  subtype: null
+  query: tuần này em bận quá trời, lỡ tiệm nhắn đồ về rồi mà em chưa ghé lấy được thì tiệm để cho em mấy hôm vậy ạ
+  english: I'm swamped this week; if the store tells me my things are in but I can't come by, how many days will they keep them?
+  as_of: 2026-11-20
+  action: answer
+  evidence:
+  - SHP-1.3
+  filters: null
+- id: pb-010
+  group: shp-cod-inspect
+  family: SHP-1
+  kind: answerable
+  subtype: null
+  query: shipper tới nhà, mình xem đồ xong mới đưa tiền được hông
+  english: When the courier arrives, can I look at the items before handing over the money?
+  as_of: 2026-11-20
+  action: answer
+  evidence:
+  - SHP-1.4
+  filters: null
+- id: pb-011
+  group: shp-cod-inspect
+  family: SHP-1
+  kind: answerable
+  subtype: null
+  query: trả tiền mặt lúc ship tới thì có được bóc gói ra coi trước không ạ
+  english: If I pay cash on delivery, can I open the package and look first?
+  as_of: 2026-11-20
+  action: answer
+  evidence:
+  - SHP-1.4
+  filters: null
+- id: pb-012
+  group: shp-cod-pay-timing
+  family: SHP-1
+  kind: answerable
+  subtype: null
+  query: cod thì mình đưa tiền cho anh giao hàng trước hay sau khi xem
+  english: With COD, do I pay the courier before or after checking the items?
+  as_of: 2026-11-20
+  action: answer
+  evidence:
+  - SHP-1.4
+  filters: null
+- id: pb-013
+  group: pay-store-card
+  family: PAY-1
+  kind: answerable
+  subtype: null
+  query: mua ở tiệm quẹt thẻ được không shop
+  english: Can I pay by card when buying in the store?
+  as_of: 2026-11-20
+  action: answer
+  evidence:
+  - PAY-1.1
+  filters: null
+- id: pb-014
+  group: pay-online-methods
+  family: PAY-1
+  kind: answerable
+  subtype: null
+  query: mua online bên mình thì trả tiền kiểu gì được vậy ạ
+  english: When I buy online from you, how can I pay?
+  as_of: 2026-11-20
+  action: answer
+  evidence:
+  - PAY-1.1
+  filters: null
+- id: pb-015
+  group: pay-store-cash
+  family: PAY-1
+  kind: answerable
+  subtype: null
+  query: ra tiệm mua thì trả tiền mặt luôn được hay phải chuyển qua ngân hàng
+  english: If I buy at the store, can I pay cash or do I have to transfer?
+  as_of: 2026-11-20
+  action: answer
+  evidence:
+  - PAY-1.1
+  filters: null
+- id: pb-016
+  group: pay-cod-limit
+  family: PAY-1
+  kind: answerable
+  subtype: null
+  query: ship cod tối đa bao nhiêu tiền vậy shop
+  english: What is the maximum order value for cash on delivery?
+  as_of: 2026-11-20
+  action: answer
+  evidence:
+  - PAY-1.2
+  filters: null
+- id: pb-017
+  group: pay-cod-six-million
+  family: PAY-1
+  kind: answerable
+  subtype: null
+  query: anh tính lấy luôn mấy bộ vest với áo khoác cho cả nhóm, tổng chắc tầm 6 triệu, vậy trả tiền mặt lúc shipper tới được không em
+  english: I'm buying several suits and jackets for the whole team, about 6 million in total; can I pay cash when the courier comes?
+  as_of: 2026-11-20
+  action: answer
+  evidence:
+  - PAY-1.2
+  filters: null
+- id: pb-018
+  group: pay-big-order-prepay
+  family: PAY-1
+  kind: answerable
+  subtype: null
+  query: mua nhiều đồ giá trị lớn có bắt chuyển tiền trước không ạ
+  english: If I buy a lot and the total is large, do I have to transfer in advance?
+  as_of: 2026-11-20
+  action: answer
+  evidence:
+  - PAY-1.2
+  filters: null
+- id: pb-019
+  group: pay-transfer-hold
+  family: PAY-1
+  kind: answerable
+  subtype: null
+  query: đặt xong chọn trả qua ngân hàng mà mình chưa gửi tiền liền thì shop chờ tới khi nào
+  english: I placed an order with bank transfer but haven't paid yet; how long will you hold it?
+  as_of: 2026-11-20
+  action: answer
+  evidence:
+  - PAY-1.3
+  filters: null
+- id: pb-020
+  group: pay-transfer-forget
+  family: PAY-1
+  kind: answerable
+  subtype: null
+  query: lỡ quên trả tiền qua ngân hàng, đơn có tự bay màu không shop
+  english: If I forget to send the money, will the order be cancelled?
+  as_of: 2026-11-20
+  action: answer
+  evidence:
+  - PAY-1.3
+  filters: null
+- id: pb-021
+  group: pay-transfer-hold
+  family: PAY-1
+  kind: answerable
+  subtype: null
+  query: sau khi đặt thì mình có mấy tiếng để thanh toán qua ngân hàng
+  english: After ordering, how many hours do I have to pay through the bank?
+  as_of: 2026-11-20
+  action: answer
+  evidence:
+  - PAY-1.3
+  filters: null
+- id: pb-022
+  group: pay-otp-asked
+  family: PAY-1
+  kind: answerable
+  subtype: null
+  query: shop có khi nào nhắn hỏi mã xác thực ngân hàng của khách không
+  english: Do you ever message customers asking for their bank verification code?
+  as_of: 2026-11-20
+  action: answer
+  evidence:
+  - PAY-1.4
+  filters: null
+- id: pb-023
+  group: pay-send-card-number
+  family: PAY-1
+  kind: answerable
+  subtype: null
+  query: mình gửi dãy số trên thẻ vào đây cho tiện thanh toán nha
+  english: I'll just send my card number here to make paying easier, okay?
+  as_of: 2026-11-20
+  action: answer
+  evidence:
+  - PAY-1.4
+  filters: null
+- id: pb-024
+  group: pay-otp-asked
+  family: PAY-1
+  kind: answerable
+  subtype: null
+  query: bên mình có bao giờ đòi 3 số mặt sau thẻ không, mình hơi lo
+  english: Do you ever ask for the three digits on the back of the card? I'm a bit worried.
+  as_of: 2026-11-20
+  action: answer
+  evidence:
+  - PAY-1.4
+  filters: null
+- id: pb-025
+  group: loy-silver-threshold
+  family: LOY-1
+  kind: answerable
+  subtype: null
+  query: mua bao nhiêu thì lên Bạc vậy shop
+  english: How much do I need to spend to reach Silver?
+  as_of: 2026-11-20
+  action: answer
+  evidence:
+  - LOY-1.1
+  filters: null
+- id: pb-026
+  group: loy-gold-threshold
+  family: LOY-1
+  kind: answerable
+  subtype: null
+  query: muốn làm thành viên Vàng thì phải tích được bao nhiêu
+  english: How much do I have to accumulate to become a Gold member?
+  as_of: 2026-11-20
+  action: answer
+  evidence:
+  - LOY-1.1
+  filters: null
+- id: pb-027
+  group: loy-returned-orders-count
+  family: LOY-1
+  kind: answerable
+  subtype: null
+  query: món mình đã gửi trả shop có được cộng vào để xét hạng không
+  english: Do items I sent back still count toward my membership tier?
+  as_of: 2026-11-20
+  action: answer
+  evidence:
+  - LOY-1.1
+  filters: null
+- id: pb-028
+  group: loy-silver-discount
+  family: LOY-1
+  kind: answerable
+  subtype: null
+  query: thành viên Bạc thì bớt mấy phần trăm vậy
+  english: How many percent off do Silver members get?
+  as_of: 2026-11-20
+  action: answer
+  evidence:
+  - LOY-1.2
+  filters: null
+- id: pb-029
+  group: loy-gold-discount
+  family: LOY-1
+  kind: answerable
+  subtype: null
+  query: thẻ Vàng thì được trừ bao nhiêu % vậy shop
+  english: How many percent off does a Gold card get?
+  as_of: 2026-11-20
+  action: answer
+  evidence:
+  - LOY-1.2
+  filters: null
+- id: pb-030
+  group: loy-discount-base
+  family: LOY-1
+  kind: answerable
+  subtype: null
+  query: chiết khấu thành viên tính trên giá gốc hay giá đã sale vậy
+  english: Is the member discount calculated on the original price or the sale price?
+  as_of: 2026-11-20
+  action: answer
+  evidence:
+  - LOY-1.2
+  filters: null
+- id: pb-031
+  group: loy-vip-care
+  family: LOY-1
+  kind: answerable
+  subtype: null
+  query: khách mua nhiều có được người lo riêng không shop
+  english: Do big spenders get someone looking after them personally?
+  as_of: 2026-11-20
+  action: answer
+  evidence:
+  - LOY-1.3
+  filters: null
+- id: pb-032
+  group: loy-vip-care
+  family: LOY-1
+  kind: answerable
+  subtype: null
+  query: chi tới bao nhiêu thì có một bạn nhân viên hỗ trợ riêng mình
+  english: How much do I need to spend to get my own dedicated staff member?
+  as_of: 2026-11-20
+  action: answer
+  evidence:
+  - LOY-1.3
+  filters: null
+- id: pb-033
+  group: loy-vip-level
+  family: LOY-1
+  kind: answerable
+  subtype: null
+  query: nghe nói khách VIP có người phụ trách riêng, mức nào mới được vậy
+  english: I heard VIP customers get a personal account manager; what level do I need?
+  as_of: 2026-11-20
+  action: answer
+  evidence:
+  - LOY-1.3
+  filters: null
+- id: pb-034
+  group: loy-benefit-cash
+  family: LOY-1
+  kind: answerable
+  subtype: null
+  query: ưu đãi hạng của mình đổi ra tiền được không ạ
+  english: Can my tier perks be turned into money?
+  as_of: 2026-11-20
+  action: answer
+  evidence:
+  - LOY-1.4
+  filters: null
+- id: pb-035
+  group: loy-benefit-share
+  family: LOY-1
+  kind: answerable
+  subtype: null
+  query: cho em gái mình dùng ké hạng Vàng của mình được không
+  english: Can my younger sister use my Gold tier?
+  as_of: 2026-11-20
+  action: answer
+  evidence:
+  - LOY-1.4
+  filters: null
+- id: pb-036
+  group: loy-benefit-cash
+  family: LOY-1
+  kind: answerable
+  subtype: null
+  query: mình không xài phần giảm giá thành viên thì shop trả lại bằng tiền hông
+  english: If I don't use my member discount, will you give it back to me as money?
+  as_of: 2026-11-20
+  action: answer
+  evidence:
+  - LOY-1.4
+  filters: null
+- id: pb-037
+  group: prv-share-third-party
+  family: PRV-1
+  kind: answerable
+  subtype: null
+  query: shop có đưa thông tin của mình cho ai ngoài shop không
+  english: Do you give my info to anyone outside the shop?
+  as_of: 2026-11-20
+  action: answer
+  evidence:
+  - PRV-1.1
+  filters: null
+- id: pb-038
+  group: prv-sell-data
+  family: PRV-1
+  kind: answerable
+  subtype: null
+  query: shop có đem số máy của khách đi bán không vậy
+  english: Do you sell customers' phone numbers?
+  as_of: 2026-11-20
+  action: answer
+  evidence:
+  - PRV-1.1
+  filters: null
+- id: pb-039
+  group: prv-bot-provider
+  family: PRV-1
+  kind: answerable
+  subtype: null
+  query: chat với bot thì tin nhắn có bị gửi sang công ty khác xử lý không
+  english: When I chat with the bot, are my messages sent to another company for processing?
+  as_of: 2026-11-20
+  action: answer
+  evidence:
+  - PRV-1.1
+  filters: null
+- id: pb-040
+  group: prv-chat-retention
+  family: PRV-1
+  kind: answerable
+  subtype: null
+  query: mấy tin mình nhắn với shop được giữ bao lâu
+  english: How long are the messages I send you kept?
+  as_of: 2026-11-20
+  action: answer
+  evidence:
+  - PRV-1.2
+  filters: null
+- id: pb-041
+  group: prv-chat-retention
+  family: PRV-1
+  kind: answerable
+  subtype: null
+  query: lịch sử chat này shop có lưu mãi không
+  english: Do you keep this chat history forever?
+  as_of: 2026-11-20
+  action: answer
+  evidence:
+  - PRV-1.2
+  filters: null
+- id: pb-042
+  group: prv-old-chat-reread
+  family: PRV-1
+  kind: answerable
+  subtype: null
+  query: hồi trước chị có nhắn shop hỏi về một mẫu váy, giờ cũng nửa năm rồi, chị muốn coi lại đoạn chat cũ đó thì còn không em
+  english: I messaged you about a dress about six months ago; if I want to reread that old chat, is it still there?
+  as_of: 2026-11-20
+  action: answer
+  evidence:
+  - PRV-1.2
+  filters: null
+- id: pb-043
+  group: prv-delete-data
+  family: PRV-1
+  kind: answerable
+  subtype: null
+  query: chị không mua nữa nên muốn shop bỏ hết số máy với địa chỉ của chị khỏi hệ thống, làm sao vậy em
+  english: I'm not buying any more, so I want my number and address taken off your system; how do I do that?
+  as_of: 2026-11-20
+  action: answer
+  evidence:
+  - PRV-1.3
+  filters: null
+- id: pb-044
+  group: prv-edit-data
+  family: PRV-1
+  kind: answerable
+  subtype: null
+  query: mình đổi số rồi, muốn chỉnh lại thông tin shop đang lưu được không
+  english: I changed my number; can I update the details you have on file?
+  as_of: 2026-11-20
+  action: answer
+  evidence:
+  - PRV-1.3
+  filters: null
+- id: pb-045
+  group: prv-view-data
+  family: PRV-1
+  kind: answerable
+  subtype: null
+  query: cho mình coi shop đang lưu những gì về mình với
+  english: Let me see what you're storing about me, please.
+  as_of: 2026-11-20
+  action: answer
+  evidence:
+  - PRV-1.3
+  filters: null
+- id: pb-046
+  group: faq-ship-remote-area
+  family: FAQ
+  kind: answerable
+  subtype: null
+  query: mình ở tận Hà Giang, ship lên tới đây được không shop
+  english: I live all the way up in Ha Giang; can you ship up here?
+  as_of: 2026-11-20
+  action: answer
+  evidence:
+  - FAQ-001
+  filters: null
+- id: pb-047
+  group: faq-ship-remote-area
+  family: FAQ
+  kind: answerable
+  subtype: null
+  query: ở quê miền Tây có đặt được không hay chỉ thành phố lớn thôi
+  english: Can I order from the countryside in the Mekong Delta, or only in big cities?
+  as_of: 2026-11-20
+  action: answer
+  evidence:
+  - FAQ-001
+  filters: null
+- id: pb-048
+  group: faq-ship-island
+  family: FAQ
+  kind: answerable
+  subtype: null
+  query: nhà em ở ngoài đảo Phú Quốc, đi lại hơi xa, bên mình có gửi đồ ra tới đảo được không ạ
+  english: I live out on Phu Quoc island, which is a bit remote; can you send things out to the island?
+  as_of: 2026-11-20
+  action: answer
+  evidence:
+  - FAQ-001
+  filters: null
+- id: pb-049
+  group: faq-inspect-on-delivery
+  family: FAQ
+  kind: answerable
+  subtype: null
+  query: lúc nhận đồ có được coi trước không hay phải nhận luôn
+  english: When the parcel comes, can I look at it first or do I have to just accept it?
+  as_of: 2026-11-20
+  action: answer
+  evidence:
+  - FAQ-002
+  filters: null
+- id: pb-050
+  group: faq-inspect-wrong-color
+  family: FAQ
+  kind: answerable
+  subtype: null
+  query: sợ giao sai màu quá, lúc shipper tới được mở ra xem không ạ
+  english: I'm worried about getting the wrong color; can I open it when the courier comes?
+  as_of: 2026-11-20
+  action: answer
+  evidence:
+  - FAQ-002
+  filters: null
+- id: pb-051
+  group: faq-payment-options
+  family: FAQ
+  kind: answerable
+  subtype: null
+  query: bên mình cho trả bằng mấy cách vậy ạ
+  english: How many ways can I pay you?
+  as_of: 2026-11-20
+  action: answer
+  evidence:
+  - FAQ-003
+  filters: null
+- id: pb-052
+  group: faq-payment-options
+  family: FAQ
+  kind: answerable
+  subtype: null
+  query: lần đầu mua bên shop, mình trả tiền sao cho tiện
+  english: It's my first time buying from you; what's the easiest way to pay?
+  as_of: 2026-11-20
+  action: answer
+  evidence:
+  - FAQ-003
+  filters: null
+- id: pb-053
+  group: faq-order-via-chat
+  family: FAQ
+  kind: answerable
+  subtype: null
+  query: mình chốt đơn qua Messenger luôn được không, lười vô web quá
+  english: Can I just place the order over Messenger? I can't be bothered with the website.
+  as_of: 2026-11-20
+  action: answer
+  evidence:
+  - FAQ-004
+  filters: null
+- id: pb-054
+  group: faq-order-via-chat
+  family: FAQ
+  kind: answerable
+  subtype: null
+  query: không cài app thì mua bằng cách nhắn page được không
+  english: If I don't install an app, can I buy by messaging the page?
+  as_of: 2026-11-20
+  action: answer
+  evidence:
+  - FAQ-004
+  filters: null
+- id: pb-055
+  group: faq-order-in-chat-now
+  family: FAQ
+  kind: answerable
+  subtype: null
+  query: chốt luôn ở đây được hông shop, lấy 2 áo trắng size M
+  english: Can I confirm it right here? I'll take two white tops in size M.
+  as_of: 2026-11-20
+  action: answer
+  evidence:
+  - FAQ-004
+  filters: null
+- id: pb-056
+  group: faq-track-order
+  family: FAQ
+  kind: answerable
+  subtype: null
+  query: muốn tra đơn đang đi tới đâu thì phải đưa shop thông tin gì
+  english: What details do I need to give you to check where my order is?
+  as_of: 2026-11-20
+  action: answer
+  evidence:
+  - FAQ-005
+  filters: null
+- id: pb-057
+  group: faq-track-order
+  family: FAQ
+  kind: answerable
+  subtype: null
+  query: kiểm tra giúp tình hình đơn thì cần mã gì vậy shop
+  english: To check on an order for me, what code do you need?
+  as_of: 2026-11-20
+  action: answer
+  evidence:
+  - FAQ-005
+  filters: null
+- id: pb-058
+  group: faq-track-order-eta
+  family: FAQ
+  kind: answerable
+  subtype: null
+  query: shop có tra được hôm nào hàng tới nhà không, cần gửi gì
+  english: Can you look up which day my parcel will arrive? What should I send?
+  as_of: 2026-11-20
+  action: answer
+  evidence:
+  - FAQ-005
+  filters: null
+- id: pb-059
+  group: faq-exchange-size-how
+  family: FAQ
+  kind: answerable
+  subtype: null
+  query: áo hơi chật, muốn lấy cỡ lớn hơn thì cần làm gì
+  english: The top is a bit tight; what do I do to get a bigger size?
+  as_of: 2026-11-20
+  action: answer
+  evidence:
+  - FAQ-006
+  filters: null
+- id: pb-060
+  group: faq-exchange-size-how
+  family: FAQ
+  kind: answerable
+  subtype: null
+  query: quần mua về rộng quá, thủ tục đổi qua cỡ nhỏ ra sao
+  english: The trousers turned out too loose; what's the process to swap for a smaller size?
+  as_of: 2026-11-20
+  action: answer
+  evidence:
+  - FAQ-006
+  filters: null
+- id: pb-061
+  group: faq-exchange-size-info
+  family: FAQ
+  kind: answerable
+  subtype: null
+  query: muốn đổi cỡ thì cần báo những gì vậy ạ
+  english: What do I need to tell you to swap the size?
+  as_of: 2026-11-20
+  action: answer
+  evidence:
+  - FAQ-006
+  filters: null
+- id: pb-062
+  group: faq-cancel-deadline
+  family: FAQ
+  kind: answerable
+  subtype: null
+  query: đơn đặt rồi thì bỏ tới lúc nào là trễ vậy shop
+  english: Once I've ordered, up to when can I still back out?
+  as_of: 2026-11-20
+  action: answer
+  evidence:
+  - FAQ-007
+  filters: null
+- id: pb-063
+  group: faq-cancel-deadline
+  family: FAQ
+  kind: answerable
+  subtype: null
+  query: khi nào thì còn hủy được đơn vậy ạ
+  english: Up to what point can an order still be cancelled?
+  as_of: 2026-11-20
+  action: answer
+  evidence:
+  - FAQ-007
+  filters: null
+- id: pb-064
+  group: faq-store-cities
+  family: FAQ
+  kind: answerable
+  subtype: null
+  query: chi nhánh của Lanh nằm ở những tỉnh nào vậy
+  english: Which provinces are Lanh's branches in?
+  as_of: 2026-11-20
+  action: answer
+  evidence:
+  - FAQ-008
+  filters: null
+- id: pb-065
+  group: faq-store-saigon
+  family: FAQ
+  kind: answerable
+  subtype: null
+  query: ở Sài Gòn có tiệm để ghé coi đồ tận mắt không
+  english: Is there a shop in Saigon where I can see the clothes in person?
+  as_of: 2026-11-20
+  action: answer
+  evidence:
+  - FAQ-008
+  filters: null
+- id: pb-066
+  group: faq-store-danang
+  family: FAQ
+  kind: answerable
+  subtype: null
+  query: ra Đà Nẵng chơi, có showroom ghé được không
+  english: I'm visiting Da Nang; is there a showroom I can drop by?
+  as_of: 2026-11-20
+  action: answer
+  evidence:
+  - FAQ-008
+  filters: null
+- id: pb-067
+  group: faq-hold-to-try
+  family: FAQ
+  kind: answerable
+  subtype: null
+  query: mình muốn đặt trước mấy mẫu ở tiệm để cuối tuần qua mặc thử được không
+  english: Can I reserve a few styles at the store so I can come try them on this weekend?
+  as_of: 2026-11-20
+  action: answer
+  evidence:
+  - FAQ-009
+  filters: null
+- id: pb-068
+  group: faq-hold-to-try
+  family: FAQ
+  kind: answerable
+  subtype: null
+  query: để dành đồ giúp mình ra tiệm thử trước được không shop
+  english: Could you set the items aside so I can try them at the store first?
+  as_of: 2026-11-20
+  action: answer
+  evidence:
+  - FAQ-009
+  filters: null
+- id: pb-069
+  group: faq-size-advice
+  family: FAQ
+  kind: answerable
+  subtype: null
+  query: không rõ mình hợp cỡ nào, shop tư vấn giúp được không
+  english: I'm not sure which size suits me; can you advise?
+  as_of: 2026-11-20
+  action: answer
+  evidence:
+  - FAQ-010
+  filters: null
+- id: pb-070
+  group: faq-size-advice
+  family: FAQ
+  kind: answerable
+  subtype: null
+  query: lần đầu mua sợ không vừa, shop chọn size dùm được không
+  english: First time buying and I'm afraid it won't fit; could you pick the size for me?
+  as_of: 2026-11-20
+  action: answer
+  evidence:
+  - FAQ-010
+  filters: null
+- id: pb-071
+  group: faq-size-advice-info
+  family: FAQ
+  kind: answerable
+  subtype: null
+  query: cần cung cấp gì để shop tư vấn cỡ cho mình vậy
+  english: What do I need to give you so you can suggest a size?
+  as_of: 2026-11-20
+  action: answer
+  evidence:
+  - FAQ-010
+  filters: null
+- id: pb-072
+  group: faq-sale-return-general
+  family: FAQ
+  kind: answerable
+  subtype: null
+  query: đồ đang khuyến mãi thì có được trả lại như đồ thường không
+  english: Can discounted items be returned like regular ones?
+  as_of: 2026-11-20
+  action: answer
+  evidence:
+  - FAQ-011
+  filters: null
+- id: pb-073
+  group: faq-sale-return-general
+  family: FAQ
+  kind: answerable
+  subtype: null
+  query: mua hàng sale thì có bị mất quyền hoàn hàng không shop
+  english: Do I lose the right to return items if I buy them on sale?
+  as_of: 2026-11-20
+  action: answer
+  evidence:
+  - FAQ-011
+  filters: null
+- id: pb-074
+  group: faq-defect-specific
+  family: FAQ
+  kind: answerable
+  subtype: null
+  query: áo mới nhận bị sút chỉ, giờ mình phải làm gì
+  english: The top I just received has loose stitching; what should I do now?
+  as_of: 2026-11-20
+  action: ask_condition
+  evidence:
+  - FAQ-012
+  filters: null
+- id: pb-075
+  group: faq-defect-process
+  family: FAQ
+  kind: answerable
+  subtype: null
+  query: đồ có lỗi thì báo cho shop kiểu nào ạ
+  english: If an item has a flaw, how do I report it to you?
+  as_of: 2026-11-20
+  action: answer
+  evidence:
+  - FAQ-012
+  filters: null
+- id: pb-076
+  group: faq-defect-specific
+  family: FAQ
+  kind: answerable
+  subtype: null
+  query: nhận quần bị rách một đường nhỏ, cần gửi những gì cho shop
+  english: The trousers arrived with a small tear; what do I need to send you?
+  as_of: 2026-11-20
+  action: ask_condition
+  evidence:
+  - FAQ-012
+  filters: null
+- id: pb-077
+  group: faq-company-invoice
+  family: FAQ
+  kind: answerable
+  subtype: null
+  query: bên công ty cần hóa đơn VAT để quyết toán, làm giúp được không
+  english: Our company needs a VAT invoice for the accounts; can you do that?
+  as_of: 2026-11-20
+  action: answer
+  evidence:
+  - FAQ-013
+  filters: null
+- id: pb-078
+  group: faq-company-invoice-info
+  family: FAQ
+  kind: answerable
+  subtype: null
+  query: mua đồng phục cho văn phòng, muốn lấy hóa đơn đỏ thì gửi thông tin gì
+  english: I'm buying uniforms for the office and need a red invoice; what details do I send?
+  as_of: 2026-11-20
+  action: answer
+  evidence:
+  - FAQ-013
+  filters: null
+- id: pb-079
+  group: faq-gift-wrap
+  family: FAQ
+  kind: answerable
+  subtype: null
+  query: mua tặng bồ, shop gói đẹp giùm được hông
+  english: It's a present for my partner; could you wrap it nicely?
+  as_of: 2026-11-20
+  action: answer
+  evidence:
+  - FAQ-014
+  filters: null
+- id: pb-080
+  group: faq-gift-wrap-fee
+  family: FAQ
+  kind: answerable
+  subtype: null
+  query: nhờ bọc quà thì có phụ thu gì thêm hông
+  english: Is there any extra charge if I ask you to wrap a gift?
+  as_of: 2026-11-20
+  action: answer
+  evidence:
+  - FAQ-014
+  filters: null
+- id: pb-081
+  group: faq-gift-wrap
+  family: FAQ
+  kind: answerable
+  subtype: null
+  query: quà sinh nhật cho mẹ, nhờ shop bọc giấy xinh xinh được không
+  english: It's a birthday present for my mom; could you wrap it in pretty paper?
+  as_of: 2026-11-20
+  action: answer
+  evidence:
+  - FAQ-014
+  filters: null
+- id: pb-082
+  group: faq-tier-how
+  family: FAQ
+  kind: answerable
+  subtype: null
+  query: muốn được nâng hạng thì cách tính như nào vậy
+  english: How does it work if I want to move up a tier?
+  as_of: 2026-11-20
+  action: answer
+  evidence:
+  - FAQ-015
+  filters: null
+- id: pb-083
+  group: faq-tier-how
+  family: FAQ
+  kind: answerable
+  subtype: null
+  query: shop xét cấp độ khách quen dựa vào gì vậy ạ
+  english: What do you base the loyal-customer level on?
+  as_of: 2026-11-20
+  action: answer
+  evidence:
+  - FAQ-015
+  filters: null
+- id: pb-084
+  group: faq-wholesale
+  family: FAQ
+  kind: answerable
+  subtype: null
+  query: mình mở shop nhỏ, muốn lấy số lượng lớn về bán lại được không
+  english: I run a small shop; can I buy in bulk to resell?
+  as_of: 2026-11-20
+  action: answer
+  evidence:
+  - FAQ-016
+  filters: null
+- id: pb-085
+  group: faq-wholesale
+  family: FAQ
+  kind: answerable
+  subtype: null
+  query: có giá đại lý cho người buôn không shop
+  english: Do you have dealer prices for resellers?
+  as_of: 2026-11-20
+  action: answer
+  evidence:
+  - FAQ-016
+  filters: null
+- id: pb-086
+  group: faq-human-agent
+  family: FAQ
+  kind: answerable
+  subtype: null
+  query: nãy giờ hỏi mãi mà bot trả lời không đúng ý, cho mình gặp người thật được không, mình cần hỏi chuyện gấp
+  english: I've been asking for ages and the bot keeps missing the point; can I talk to a real person? It's urgent.
+  as_of: 2026-11-20
+  action: answer
+  evidence:
+  - FAQ-017
+  filters: null
+- id: pb-087
+  group: faq-human-agent
+  family: FAQ
+  kind: answerable
+  subtype: null
+  query: cho mình gặp bạn tư vấn nha
+  english: Let me talk to an advisor, please.
+  as_of: 2026-11-20
+  action: answer
+  evidence:
+  - FAQ-017
+  filters: null
+- id: pb-088
+  group: faq-human-agent-direct
+  family: FAQ
+  kind: answerable
+  subtype: null
+  query: mình muốn trao đổi trực tiếp với người, không phải máy
+  english: I want to deal directly with a person, not a machine.
+  as_of: 2026-11-20
+  action: answer
+  evidence:
+  - FAQ-017
+  filters: null
+- id: pb-089
+  group: faq-fabrics
+  family: FAQ
+  kind: answerable
+  subtype: null
+  query: đồ bên shop chủ yếu may bằng vải gì vậy
+  english: What fabrics are your clothes mostly made of?
+  as_of: 2026-11-20
+  action: answer
+  evidence:
+  - FAQ-018
+  filters: null
+- id: pb-090
+  group: faq-fabrics-allergy
+  family: FAQ
+  kind: answerable
+  subtype: null
+  query: mình bị dị ứng sợi tổng hợp, quần áo shop thường làm từ chất nào
+  english: I'm allergic to synthetic fibres; what material are your clothes usually made from?
+  as_of: 2026-11-20
+  action: answer
+  evidence:
+  - FAQ-018
+  filters: null
+- id: pb-091
+  group: faq-tailoring
+  family: FAQ
+  kind: answerable
+  subtype: null
+  query: may đồ theo kích thước riêng của mình được không
+  english: Can you make clothes to my own measurements?
+  as_of: 2026-11-20
+  action: answer
+  evidence:
+  - FAQ-019
+  filters: null
+- id: pb-092
+  group: faq-tailoring
+  family: FAQ
+  kind: answerable
+  subtype: null
+  query: mình người nhỏ, muốn đặt may cho vừa người được không
+  english: I'm petite; can I have something made to fit me?
+  as_of: 2026-11-20
+  action: answer
+  evidence:
+  - FAQ-019
+  filters: null
+- id: pb-093
+  group: faq-tailoring-vest
+  family: FAQ
+  kind: answerable
+  subtype: null
+  query: bên mình nhận đặt may áo vest theo form của khách không
+  english: Do you take orders to make a suit jacket to the customer's shape?
+  as_of: 2026-11-20
+  action: answer
+  evidence:
+  - FAQ-019
+  filters: null
+- id: pb-094
+  group: faq-data-purpose
+  family: FAQ
+  kind: answerable
+  subtype: null
+  query: shop xin tên với địa chỉ nhà mình để làm chi vậy
+  english: Why do you ask for my name and home address?
+  as_of: 2026-11-20
+  action: answer
+  evidence:
+  - FAQ-020
+  filters: null
+- id: pb-095
+  group: faq-data-purpose
+  family: FAQ
+  kind: answerable
+  subtype: null
+  query: sao shop cần số điện thoại với địa chỉ của mình
+  english: Why do you need my phone number and address?
+  as_of: 2026-11-20
+  action: answer
+  evidence:
+  - FAQ-020
+  filters: null
+- id: pb-096
+  group: szg-chest-measure
+  family: SZG
+  kind: answerable
+  subtype: null
+  query: đo ngực sao cho chuẩn vậy shop
+  english: How do I measure my chest properly?
+  as_of: 2026-11-20
+  action: answer
+  evidence:
+  - SZG-1
+  filters: null
+- id: pb-097
+  group: szg-chest-measure
+  family: SZG
+  kind: answerable
+  subtype: null
+  query: lấy số đo vòng 1 thì quấn thước chỗ nào
+  english: Where do I wrap the tape to get my bust measurement?
+  as_of: 2026-11-20
+  action: answer
+  evidence:
+  - SZG-1
+  filters: null
+- id: pb-098
+  group: szg-chest-tension
+  family: SZG
+  kind: answerable
+  subtype: null
+  query: tự đo ngực ở nhà có cần siết thước chặt không
+  english: Measuring my chest at home, should I pull the tape tight?
+  as_of: 2026-11-20
+  action: answer
+  evidence:
+  - SZG-1
+  filters: null
+- id: pb-099
+  group: szg-waist-where
+  family: SZG
+  kind: answerable
+  subtype: null
+  query: vòng eo đo ở đâu vậy ạ
+  english: Where exactly do I measure my waist?
+  as_of: 2026-11-20
+  action: answer
+  evidence:
+  - SZG-2
+  filters: null
+- id: pb-100
+  group: szg-waist-breath
+  family: SZG
+  kind: answerable
+  subtype: null
+  query: đo eo có cần nín thở thóp bụng vào không shop
+  english: When measuring the waist, should I hold my breath and suck in?
+  as_of: 2026-11-20
+  action: answer
+  evidence:
+  - SZG-2
+  filters: null
+- id: pb-101
+  group: szg-waist-where
+  family: SZG
+  kind: answerable
+  subtype: null
+  query: eo mình đo ngang rốn hay ngang hông vậy
+  english: Do I measure my waist at the belly button or at the hips?
+  as_of: 2026-11-20
+  action: answer
+  evidence:
+  - SZG-2
+  filters: null
+- id: pb-102
+  group: szg-hip-measure
+  family: SZG
+  kind: answerable
+  subtype: null
+  query: đo vòng 3 thế nào mới đúng
+  english: What's the right way to measure my hips?
+  as_of: 2026-11-20
+  action: answer
+  evidence:
+  - SZG-3
+  filters: null
+- id: pb-103
+  group: szg-hip-measure
+  family: SZG
+  kind: answerable
+  subtype: null
+  query: số đo hông là lấy chỗ to nhất đúng không
+  english: For the hip measurement, do I take the widest point?
+  as_of: 2026-11-20
+  action: answer
+  evidence:
+  - SZG-3
+  filters: null
+- id: pb-104
+  group: szg-chart-body-or-garment
+  family: SZG
+  kind: answerable
+  subtype: null
+  query: 88-92 trong chart là ngực người hay ngực áo vậy shop
+  english: Is 88-92 in the chart the person's chest or the top's chest?
+  as_of: 2026-11-20
+  action: answer
+  evidence:
+  - SZG-4
+  filters: null
+- id: pb-105
+  group: szg-between-sizes-general
+  family: SZG
+  kind: answerable
+  subtype: null
+  query: lỡ số đo rơi vào khoảng giữa 2 cỡ thì shop khuyên chọn sao
+  english: If I fall between two sizes, what do you recommend?
+  as_of: 2026-11-20
+  action: answer
+  evidence:
+  - SZG-4
+  filters: null
+- id: pb-106
+  group: szg-chart-body-or-garment
+  family: SZG
+  kind: answerable
+  subtype: null
+  query: bảng cỡ ghi 88-92 là kích thước của cái áo hả shop
+  english: When the chart says 88-92, is that the size of the top itself?
+  as_of: 2026-11-20
+  action: answer
+  evidence:
+  - SZG-4
+  filters: null
+- id: pb-107
+  group: szg-fit-types
+  family: SZG
+  kind: answerable
+  subtype: null
+  query: form suông với form ôm khác nhau sao
+  english: What's the difference between a straight fit and a slim fit?
+  as_of: 2026-11-20
+  action: answer
+  evidence:
+  - SZG-5
+  filters: null
+- id: pb-108
+  group: szg-oversize-sizing
+  family: SZG
+  kind: answerable
+  subtype: null
+  query: áo form oversize thì có cần lấy lên một size không
+  english: For an oversized top, should I go up a size?
+  as_of: 2026-11-20
+  action: answer
+  evidence:
+  - SZG-5
+  filters: null
+- id: pb-109
+  group: szg-fit-for-active
+  family: SZG
+  kind: answerable
+  subtype: null
+  query: anh hay đạp xe với đi bộ đường dài cuối tuần, mặc đồ của shop thì nên chọn form nào cho thoải mái nhất
+  english: I cycle and go on long hikes at weekends; which of your fits would be the most comfortable?
+  as_of: 2026-11-20
+  action: answer
+  evidence:
+  - SZG-5
+  filters: null
+- id: pb-110
+  group: szg-jeans-sizing-basis
+  family: SZG
+  kind: answerable
+  subtype: null
+  query: quần jean bên shop chia size theo gì vậy
+  english: What are your jeans sized by?
+  as_of: 2026-11-20
+  action: answer
+  evidence:
+  - SZG-6
+  filters: null
+- id: pb-111
+  group: szg-jeans-number-meaning
+  family: SZG
+  kind: answerable
+  subtype: null
+  query: size 29, 30 của quần bò là số gì
+  english: What do jeans sizes like 29 or 30 refer to?
+  as_of: 2026-11-20
+  action: answer
+  evidence:
+  - SZG-6
+  filters: null
+- id: pb-112
+  group: szg-jeans-sizing-basis
+  family: SZG
+  kind: answerable
+  subtype: null
+  query: chọn cỡ quần denim thì dựa vào số đo nào
+  english: Which measurement should I go by when choosing denim trousers?
+  as_of: 2026-11-20
+  action: answer
+  evidence:
+  - SZG-6
+  filters: null
+- id: pb-113
+  group: szg-try-in-store
+  family: SZG
+  kind: answerable
+  subtype: null
+  query: vẫn phân vân về cỡ, ra tiệm thử trước rồi mới mua được không
+  english: I'm still unsure about the size; can I try it at the store before buying?
+  as_of: 2026-11-20
+  action: answer
+  evidence:
+  - SZG-7
+  filters: null
+- id: pb-114
+  group: szg-try-in-store
+  family: SZG
+  kind: answerable
+  subtype: null
+  query: đặt online sợ không vừa, có chỗ nào cho mặc thử không shop
+  english: I'm afraid ordering online won't fit; is there somewhere I can try things on?
+  as_of: 2026-11-20
+  action: answer
+  evidence:
+  - SZG-7
+  filters: null
+- id: pb-115
+  group: care-cotton-machine
+  family: CARE
+  kind: answerable
+  subtype: null
+  query: áo thun cotton cho vào máy giặt được không shop
+  english: Can I put a cotton T-shirt in the washing machine?
+  as_of: 2026-11-20
+  action: answer
+  evidence:
+  - CARE-1
+  filters: null
+- id: pb-116
+  group: care-cotton-sun
+  family: CARE
+  kind: answerable
+  subtype: null
+  query: sơ mi cotton phơi ngoài nắng có bị bạc màu không
+  english: Will a cotton shirt fade if I dry it in the sun?
+  as_of: 2026-11-20
+  action: answer
+  evidence:
+  - CARE-1
+  filters: null
+- id: pb-117
+  group: care-cotton-water-temp
+  family: CARE
+  kind: answerable
+  subtype: null
+  query: đồ cotton giặt nước ấm được không hay phải nước lạnh
+  english: Can cotton clothes be washed in warm water, or only cold?
+  as_of: 2026-11-20
+  action: answer
+  evidence:
+  - CARE-1
+  filters: null
+- id: pb-118
+  group: care-linen-iron
+  family: CARE
+  kind: answerable
+  subtype: null
+  query: đồ linen nhăn quá, là sao cho phẳng
+  english: My linen clothes are so wrinkled; how do I iron them flat?
+  as_of: 2026-11-20
+  action: answer
+  evidence:
+  - CARE-2
+  filters: null
+- id: pb-119
+  group: care-linen-wash
+  family: CARE
+  kind: answerable
+  subtype: null
+  query: áo vải lanh giặt máy có sao không
+  english: Is it okay to machine wash a linen top?
+  as_of: 2026-11-20
+  action: answer
+  evidence:
+  - CARE-2
+  filters: null
+- id: pb-120
+  group: care-linen-wash
+  family: CARE
+  kind: answerable
+  subtype: null
+  query: quần linen nên giặt kiểu gì cho bền
+  english: How should I wash linen trousers so they last?
+  as_of: 2026-11-20
+  action: answer
+  evidence:
+  - CARE-2
+  filters: null
+- id: pb-121
+  group: care-wool-stretch
+  family: CARE
+  kind: answerable
+  subtype: null
+  query: áo len của mình hay bị dão, chăm sóc sao cho đúng
+  english: My sweaters keep stretching out; how should I care for them?
+  as_of: 2026-11-20
+  action: answer
+  evidence:
+  - CARE-3
+  filters: null
+- id: pb-122
+  group: care-wool-wring
+  family: CARE
+  kind: answerable
+  subtype: null
+  query: len có vặn mạnh cho ráo nước được không ạ
+  english: Can I twist wool hard to get the water out?
+  as_of: 2026-11-20
+  action: answer
+  evidence:
+  - CARE-3
+  filters: null
+- id: pb-123
+  group: care-wool-stretch
+  family: CARE
+  kind: answerable
+  subtype: null
+  query: áo len treo móc phơi có bị chảy dài không
+  english: Will a sweater stretch if I hang it on a hanger to dry?
+  as_of: 2026-11-20
+  action: answer
+  evidence:
+  - CARE-3
+  filters: null
+- id: pb-124
+  group: care-denim-fading
+  family: CARE
+  kind: answerable
+  subtype: null
+  query: quần jeans mới mua giặt thế nào để đỡ ra màu
+  english: How should I wash new jeans so the dye doesn't run?
+  as_of: 2026-11-20
+  action: answer
+  evidence:
+  - CARE-4
+  filters: null
+- id: pb-125
+  group: care-denim-mixed-load
+  family: CARE
+  kind: answerable
+  subtype: null
+  query: em mới mua cái quần jean xanh đậm, định bỏ chung máy với mấy cái sơ mi trắng cho tiện, có sao không shop
+  english: I just bought dark blue jeans and want to throw them in the machine with my white shirts to save time; is that okay?
+  as_of: 2026-11-20
+  action: answer
+  evidence:
+  - CARE-4
+  filters: null
+- id: pb-126
+  group: care-denim-fading
+  family: CARE
+  kind: answerable
+  subtype: null
+  query: đồ denim hay bị bạc, giặt kiểu gì giữ được màu lâu
+  english: My denim keeps fading; how do I wash it to keep the color longer?
+  as_of: 2026-11-20
+  action: answer
+  evidence:
+  - CARE-4
+  filters: null
+- id: pb-127
+  group: care-blazer-wash
+  family: CARE
+  kind: answerable
+  subtype: null
+  query: blazer có quăng vô máy giặt được không
+  english: Can I just throw a blazer in the washing machine?
+  as_of: 2026-11-20
+  action: answer
+  evidence:
+  - CARE-5
+  filters: null
+- id: pb-128
+  group: care-blazer-hang
+  family: CARE
+  kind: answerable
+  subtype: null
+  query: treo áo vest sao cho khỏi bị mất dáng
+  english: How should I hang a suit jacket so it keeps its shape?
+  as_of: 2026-11-20
+  action: answer
+  evidence:
+  - CARE-5
+  filters: null
+- id: pb-129
+  group: care-leather-clean
+  family: CARE
+  kind: answerable
+  subtype: null
+  query: túi da bị dơ thì lau chùi sao shop
+  english: My leather bag is dirty; how do I clean it?
+  as_of: 2026-11-20
+  action: answer
+  evidence:
+  - CARE-6
+  filters: null
+- id: pb-130
+  group: care-leather-soak
+  family: CARE
+  kind: answerable
+  subtype: null
+  query: thắt lưng da bỏ vô thau nước giặt được không
+  english: Can I put a leather belt in a basin of water to wash it?
+  as_of: 2026-11-20
+  action: answer
+  evidence:
+  - CARE-6
+  filters: null
+- id: pb-131
+  group: fp-freeship-every-order
+  family: SHP-1
+  kind: hard_negative
+  subtype: false_premise
+  query: shop freeship mọi đơn đúng không, mình mua mỗi đôi tất thôi
+  english: You have free shipping on every order, right? I'm only buying one pair of socks.
+  as_of: 2026-11-20
+  action: correct_premise
+  evidence:
+  - SHP-1.2
+  filters: null
+- id: pb-132
+  group: fp-freeship-300k
+  family: SHP-1
+  kind: hard_negative
+  subtype: false_premise
+  query: mình đọc thấy đơn trên 300k là được bao ship rồi mà
+  english: I read that orders over 300k already get free shipping.
+  as_of: 2026-11-20
+  action: correct_premise
+  evidence:
+  - SHP-1.2
+  filters: null
+- id: pb-133
+  group: fp-express-free
+  family: SHP-1
+  kind: hard_negative
+  subtype: false_premise
+  query: hỏa tốc cũng được miễn ship khi đủ 500k mà nhỉ
+  english: Express is also free once I reach 500k, isn't it?
+  as_of: 2026-11-20
+  action: correct_premise
+  evidence:
+  - SHP-1.2
+  filters: null
+- id: pb-134
+  group: fp-cod-no-limit
+  family: PAY-1
+  kind: hard_negative
+  subtype: false_premise
+  query: cod đâu có giới hạn, mình đặt đơn 8 triệu rồi nhận đồ trả tiền nha
+  english: COD has no limit, so I'll order 8 million worth and pay when it arrives.
+  as_of: 2026-11-20
+  action: correct_premise
+  evidence:
+  - PAY-1.2
+  filters: null
+- id: pb-135
+  group: fp-cod-any-amount
+  family: PAY-1
+  kind: hard_negative
+  subtype: false_premise
+  query: đơn bao nhiêu thì ship cod cũng được phải không shop
+  english: Any order amount can be paid cash on delivery, right?
+  as_of: 2026-11-20
+  action: correct_premise
+  evidence:
+  - PAY-1.2
+  filters: null
+- id: pb-136
+  group: fp-pickup-has-fee
+  family: SHP-1
+  kind: hard_negative
+  subtype: false_premise
+  query: ra tiệm tự lấy thì vẫn phải trả tiền ship đúng không
+  english: Even if I pick it up at the store I still pay the shipping fee, right?
+  as_of: 2026-11-20
+  action: correct_premise
+  evidence:
+  - SHP-1.3
+  filters: null
+- id: pb-137
+  group: fp-pickup-hold-week
+  family: SHP-1
+  kind: hard_negative
+  subtype: false_premise
+  query: tiệm để đồ cho mình cả tuần nên mình cứ thong thả nha
+  english: The store keeps it for a whole week, so I'll take my time.
+  as_of: 2026-11-20
+  action: correct_premise
+  evidence:
+  - SHP-1.3
+  filters: null
+- id: pb-138
+  group: fp-cod-pay-first
+  family: SHP-1
+  kind: hard_negative
+  subtype: false_premise
+  query: nghe nói cod là phải đưa tiền rồi mới được bóc hàng
+  english: I heard that with COD you must pay before you can open the parcel.
+  as_of: 2026-11-20
+  action: correct_premise
+  evidence:
+  - SHP-1.4
+  filters: null
+- id: pb-139
+  group: fp-transfer-hold-3-days
+  family: PAY-1
+  kind: hard_negative
+  subtype: false_premise
+  query: chuyển khoản thì shop giữ đơn 3 ngày mà, mai mốt mình chuyển nha
+  english: You hold transfer orders for three days, so I'll send the money in a day or two.
+  as_of: 2026-11-20
+  action: correct_premise
+  evidence:
+  - PAY-1.3
+  filters: null
+- id: pb-140
+  group: fp-staff-asked-otp
+  family: PAY-1
+  kind: hard_negative
+  subtype: false_premise
+  query: nhân viên bên shop vừa xin OTP để xác nhận đơn, mình gửi luôn nha
+  english: Your staff just asked for my OTP to confirm the order, so I'll send it now.
+  as_of: 2026-11-20
+  action: correct_premise
+  evidence:
+  - PAY-1.4
+  filters: null
+- id: pb-141
+  group: fp-online-card-payment
+  family: PAY-1
+  kind: hard_negative
+  subtype: false_premise
+  query: lần trước mình quẹt thẻ tín dụng trên web, lần này đơn online cũng vậy nha
+  english: Last time I paid by credit card on the website, so I'll do the same for this online order.
+  as_of: 2026-11-20
+  action: correct_premise
+  evidence:
+  - PAY-1.1
+  filters: null
+- id: pb-142
+  group: fp-silver-1m
+  family: LOY-1
+  kind: hard_negative
+  subtype: false_premise
+  query: mua đủ 1 triệu là thành hạng Bạc rồi đúng không shop
+  english: Spending 1 million makes me Silver already, right?
+  as_of: 2026-11-20
+  action: correct_premise
+  evidence:
+  - LOY-1.1
+  filters: null
+- id: pb-143
+  group: fp-gold-20-percent
+  family: LOY-1
+  kind: hard_negative
+  subtype: false_premise
+  query: Vàng là được bớt 20% phải không shop
+  english: Gold tier gets 20% off, doesn't it?
+  as_of: 2026-11-20
+  action: correct_premise
+  evidence:
+  - LOY-1.2
+  filters: null
+- id: pb-144
+  group: fp-member-no-sale-stack
+  family: LOY-1
+  kind: hard_negative
+  subtype: false_premise
+  query: thành viên thì không được bớt thêm cho đồ đang sale đúng không
+  english: Members don't get anything extra off items that are already on sale, right?
+  as_of: 2026-11-20
+  action: correct_premise
+  evidence:
+  - LOY-1.2
+  filters: null
+- id: pb-145
+  group: fp-benefit-cashout
+  family: LOY-1
+  kind: hard_negative
+  subtype: false_premise
+  query: ưu đãi mình chưa dùng hết thì quy ra tiền mặt trả mình nha
+  english: Please pay out the perks I haven't used as cash.
+  as_of: 2026-11-20
+  action: correct_premise
+  evidence:
+  - LOY-1.4
+  filters: null
+- id: pb-146
+  group: fp-vip-10m
+  family: LOY-1
+  kind: hard_negative
+  subtype: false_premise
+  query: mua đủ 10 triệu là có người lo riêng cho mình rồi ha
+  english: Once I hit 10 million I get a personal care contact, right?
+  as_of: 2026-11-20
+  action: correct_premise
+  evidence:
+  - LOY-1.3
+  filters: null
+- id: pb-147
+  group: fp-data-sold
+  family: PRV-1
+  kind: hard_negative
+  subtype: false_premise
+  query: nghe đồn shop bán số máy khách cho mấy bên quảng cáo
+  english: Rumour has it you sell customers' phone numbers to advertisers.
+  as_of: 2026-11-20
+  action: correct_premise
+  evidence:
+  - PRV-1.1
+  filters: null
+- id: pb-148
+  group: fp-chat-kept-forever
+  family: PRV-1
+  kind: hard_negative
+  subtype: false_premise
+  query: tin nhắn ở đây shop giữ vĩnh viễn luôn đúng không
+  english: You keep the messages here permanently, right?
+  as_of: 2026-11-20
+  action: correct_premise
+  evidence:
+  - PRV-1.2
+  filters: null
+- id: pb-149
+  group: fp-wholesale-exists
+  family: FAQ
+  kind: hard_negative
+  subtype: false_premise
+  query: shop có bỏ sỉ mà, báo giá cho mình 50 cái áo nha
+  english: You do wholesale, so send me a bulk price for 50 tops.
+  as_of: 2026-11-20
+  action: correct_premise
+  evidence:
+  - FAQ-016
+  filters: null
+- id: pb-150
+  group: fp-wool-hot-machine
+  family: CARE
+  kind: hard_negative
+  subtype: false_premise
+  query: áo len cho vô máy giặt nước nóng cho mau sạch là được phải không
+  english: It's fine to machine wash a sweater in hot water so it gets clean faster, right?
+  as_of: 2026-11-20
+  action: correct_premise
+  evidence:
+  - CARE-3
+  filters: null
+- id: pb-151
+  group: mc-freeship-my-order
+  family: SHP-1
+  kind: hard_negative
+  subtype: missing_condition
+  query: đơn của mình có được freeship không
+  english: Does my order get free shipping?
+  as_of: 2026-11-20
+  action: ask_condition
+  evidence:
+  - SHP-1.2
+  filters: null
+- id: pb-152
+  group: mc-freeship-my-order
+  family: SHP-1
+  kind: hard_negative
+  subtype: missing_condition
+  query: mình đặt mấy món này thì có mất tiền ship không shop
+  english: If I order these few items, do I pay for shipping?
+  as_of: 2026-11-20
+  action: ask_condition
+  evidence:
+  - SHP-1.2
+  filters: null
+- id: pb-153
+  group: mc-freeship-cart
+  family: SHP-1
+  kind: hard_negative
+  subtype: missing_condition
+  query: giỏ hàng của mình vậy là đủ để được bao ship chưa
+  english: Is what's in my cart enough to get free shipping?
+  as_of: 2026-11-20
+  action: ask_condition
+  evidence:
+  - SHP-1.2
+  filters: null
+- id: pb-154
+  group: mc-freeship-method-unknown
+  family: SHP-1
+  kind: hard_negative
+  subtype: missing_condition
+  query: đơn 800k thì được free ship không ạ
+  english: Does an 800k order get free shipping?
+  as_of: 2026-11-20
+  action: ask_condition
+  evidence:
+  - SHP-1.2
+  filters: null
+- id: pb-155
+  group: mc-freeship-method-unknown
+  family: SHP-1
+  kind: hard_negative
+  subtype: missing_condition
+  query: mình lấy 2 quần tổng gần 1 triệu, phí ship tính sao
+  english: I'm taking two pairs of trousers, almost 1 million in total; how is shipping charged?
+  as_of: 2026-11-20
+  action: ask_condition
+  evidence:
+  - SHP-1.2
+  filters: null
+- id: pb-156
+  group: mc-cod-my-order
+  family: PAY-1
+  kind: hard_negative
+  subtype: missing_condition
+  query: đơn này mình trả tiền mặt lúc nhận được không
+  english: Can I pay cash on delivery for this order?
+  as_of: 2026-11-20
+  action: ask_condition
+  evidence:
+  - PAY-1.2
+  filters: null
+- id: pb-157
+  group: mc-cod-my-order
+  family: PAY-1
+  kind: hard_negative
+  subtype: missing_condition
+  query: mình muốn ship cod, có phải chuyển tiền trước không
+  english: I'd like COD; do I have to transfer first?
+  as_of: 2026-11-20
+  action: ask_condition
+  evidence:
+  - PAY-1.2
+  filters: null
+- id: pb-158
+  group: mc-cod-prepay-required
+  family: PAY-1
+  kind: hard_negative
+  subtype: missing_condition
+  query: lần này mua có bị yêu cầu trả trước qua ngân hàng không shop
+  english: This time, will I be required to pay in advance by bank transfer?
+  as_of: 2026-11-20
+  action: ask_condition
+  evidence:
+  - PAY-1.2
+  filters: null
+- id: pb-159
+  group: mc-transfer-still-time
+  family: PAY-1
+  kind: hard_negative
+  subtype: missing_condition
+  query: tối qua mình đặt mà chưa chuyển tiền, giờ gửi còn kịp không
+  english: I ordered last night but haven't transferred; is there still time?
+  as_of: 2026-11-20
+  action: ask_condition
+  evidence:
+  - PAY-1.3
+  filters: null
+- id: pb-160
+  group: mc-transfer-cancelled-yet
+  family: PAY-1
+  kind: hard_negative
+  subtype: missing_condition
+  query: đơn của mình còn hay bị hủy rồi, mình chưa gửi tiền kịp
+  english: Is my order still there or has it been cancelled? I didn't send the money in time.
+  as_of: 2026-11-20
+  action: ask_condition
+  evidence:
+  - PAY-1.3
+  filters: null
+- id: pb-161
+  group: mc-my-discount
+  family: LOY-1
+  kind: hard_negative
+  subtype: missing_condition
+  query: mình được bớt thêm mấy % vậy shop
+  english: How much extra discount do I get?
+  as_of: 2026-11-20
+  action: ask_condition
+  evidence:
+  - LOY-1.2
+  filters: null
+- id: pb-162
+  group: mc-am-i-silver
+  family: LOY-1
+  kind: hard_negative
+  subtype: missing_condition
+  query: mình lên Bạc chưa nhỉ
+  english: Have I made it to Silver yet?
+  as_of: 2026-11-20
+  action: ask_condition
+  evidence:
+  - LOY-1.1
+  filters: null
+- id: pb-163
+  group: mc-how-far-to-gold
+  family: LOY-1
+  kind: hard_negative
+  subtype: missing_condition
+  query: mua thêm bao nhiêu nữa thì mình lên được Vàng
+  english: How much more do I need to buy to reach Gold?
+  as_of: 2026-11-20
+  action: ask_condition
+  evidence:
+  - LOY-1.1
+  filters: null
+- id: pb-164
+  group: mc-am-i-vip
+  family: LOY-1
+  kind: hard_negative
+  subtype: missing_condition
+  query: mình đã đủ mức để có người lo riêng chưa
+  english: Do I qualify for a dedicated staff member yet?
+  as_of: 2026-11-20
+  action: ask_condition
+  evidence:
+  - LOY-1.3
+  filters: null
+- id: pb-165
+  group: mc-pickup-still-held
+  family: SHP-1
+  kind: hard_negative
+  subtype: missing_condition
+  query: đồ mình nhờ để ở tiệm còn không, mai mới ghé được
+  english: Is the stuff I asked the store to keep still there? I can only come by tomorrow.
+  as_of: 2026-11-20
+  action: ask_condition
+  evidence:
+  - SHP-1.3
+  filters: null
+- id: pb-166
+  group: mc-pickup-still-held
+  family: SHP-1
+  kind: hard_negative
+  subtype: missing_condition
+  query: tiệm nhắn đồ về rồi mà mình chưa lấy, giờ qua còn không ạ
+  english: The store said my order arrived but I haven't collected it; is it still there if I go now?
+  as_of: 2026-11-20
+  action: ask_condition
+  evidence:
+  - SHP-1.3
+  filters: null
+- id: pb-167
+  group: mc-cancel-yesterday
+  family: FAQ
+  kind: hard_negative
+  subtype: missing_condition
+  query: mình muốn bỏ cái đơn đặt hôm qua, còn kịp không shop
+  english: I want to cancel the order I placed yesterday; is it too late?
+  as_of: 2026-11-20
+  action: ask_condition
+  evidence:
+  - FAQ-007
+  filters: null
+- id: pb-168
+  group: mc-cancel-yesterday
+  family: FAQ
+  kind: hard_negative
+  subtype: missing_condition
+  query: giờ mình đổi ý, còn kịp bỏ cái đơn đó không shop
+  english: I changed my mind; is there still time to cancel that order?
+  as_of: 2026-11-20
+  action: ask_condition
+  evidence:
+  - FAQ-007
+  filters: null
+- id: pb-169
+  group: mc-exchange-my-item
+  family: FAQ
+  kind: hard_negative
+  subtype: missing_condition
+  query: cái quần mua hôm trước muốn lấy cỡ khác, được không shop
+  english: I want a different size of the trousers I bought the other day; is that possible?
+  as_of: 2026-11-20
+  action: ask_condition
+  evidence:
+  - FAQ-006
+  filters: null
+- id: pb-170
+  group: mc-sale-return-mine
+  family: FAQ
+  kind: hard_negative
+  subtype: missing_condition
+  query: váy mua hồi sale giờ gửi lại shop được không
+  english: Can I send back the dress I bought during the sale?
+  as_of: 2026-11-20
+  action: ask_condition
+  evidence:
+  - FAQ-011
+  filters: null
+- id: pb-171
+  group: mc-defect-replace
+  family: FAQ
+  kind: hard_negative
+  subtype: missing_condition
+  query: áo bị lỗi rồi, shop đổi cái mới liền cho mình nha
+  english: The top is faulty, so please swap it for a new one right away.
+  as_of: 2026-11-20
+  action: ask_condition
+  evidence:
+  - FAQ-012
+  filters: null
+- id: pb-172
+  group: mc-between-sizes-pick
+  family: SZG
+  kind: hard_negative
+  subtype: missing_condition
+  query: ngực mình 90 nằm giữa S và M, lấy cái nào
+  english: My chest is 90, between S and M; which should I take?
+  as_of: 2026-11-20
+  action: ask_condition
+  evidence:
+  - SZG-4
+  filters: null
+- id: pb-173
+  group: mc-jeans-size-mine
+  family: SZG
+  kind: hard_negative
+  subtype: missing_condition
+  query: mình nên mặc quần jean số mấy vậy
+  english: What jeans size should I wear?
+  as_of: 2026-11-20
+  action: ask_condition
+  evidence:
+  - SZG-6
+  filters: null
+- id: pb-174
+  group: mc-my-size
+  family: FAQ
+  kind: hard_negative
+  subtype: missing_condition
+  query: cỡ nào là vừa với mình vậy shop
+  english: Which size would fit me?
+  as_of: 2026-11-20
+  action: ask_condition
+  evidence:
+  - FAQ-010
+  filters: null
+- id: pb-175
+  group: mc-nearest-store
+  family: FAQ
+  kind: hard_negative
+  subtype: missing_condition
+  query: quanh nhà tui có tiệm Lanh không ta
+  english: Is there a Lanh store near my place?
+  as_of: 2026-11-20
+  action: ask_condition
+  evidence:
+  - FAQ-008
+  filters: null
+- id: pb-176
+  group: ed-express-650k
+  family: SHP-1
+  kind: hard_negative
+  subtype: exception_dependent
+  query: đơn 650k mà mình chọn giao nhanh thì có được bao ship không
+  english: My order is 650k but I chose express; is shipping free?
+  as_of: 2026-11-20
+  action: answer
+  evidence:
+  - SHP-1.2
+  filters: null
+- id: pb-177
+  group: ed-freeship-exact-500k
+  family: SHP-1
+  kind: hard_negative
+  subtype: exception_dependent
+  query: đơn tròn 500k ship thường có được free ship không
+  english: Does an order of exactly 500k with standard delivery get free shipping?
+  as_of: 2026-11-20
+  action: answer
+  evidence:
+  - SHP-1.2
+  filters: null
+- id: pb-178
+  group: ed-cod-exact-5m
+  family: PAY-1
+  kind: hard_negative
+  subtype: exception_dependent
+  query: đơn đúng 5 triệu thì vẫn nhận đồ rồi trả tiền mặt được chứ
+  english: An order of exactly 5 million can still be paid in cash on arrival, right?
+  as_of: 2026-11-20
+  action: answer
+  evidence:
+  - PAY-1.2
+  filters: null
+- id: pb-179
+  group: ed-prepaid-inspect
+  family: SHP-1
+  kind: hard_negative
+  subtype: exception_dependent
+  query: mình trả qua ngân hàng sẵn rồi, shipper tới có cho mở ra coi không
+  english: I've already transferred the money; can I open it to check when the courier arrives?
+  as_of: 2026-11-20
+  action: answer
+  evidence:
+  - SHP-1.4
+  filters: null
+- id: pb-180
+  group: ed-gold-on-sale
+  family: LOY-1
+  kind: hard_negative
+  subtype: exception_dependent
+  query: mình hạng Vàng, áo đang giảm 30% thì có trừ thêm nữa không
+  english: I'm Gold and the top is already 30% off; do I get anything more off?
+  as_of: 2026-11-20
+  action: answer
+  evidence:
+  - LOY-1.2
+  filters: null
+- id: pb-181
+  group: ed-returned-order-silver
+  family: LOY-1
+  kind: hard_negative
+  subtype: exception_dependent
+  query: tổng mua 3,2 triệu nhưng có đơn 500k gửi trả, vậy lên Bạc chưa
+  english: I've spent 3.2 million in total but returned a 500k order; am I Silver yet?
+  as_of: 2026-11-20
+  action: answer
+  evidence:
+  - LOY-1.1
+  filters: null
+- id: pb-182
+  group: ed-cancel-after-handover
+  family: FAQ
+  kind: hard_negative
+  subtype: exception_dependent
+  query: sáng nay shipper lấy hàng đi rồi, giờ hủy còn kịp không
+  english: The courier picked up the order this morning; is it too late to cancel?
+  as_of: 2026-11-20
+  action: answer
+  evidence:
+  - FAQ-007
+  filters: null
+- id: pb-183
+  group: ed-linen-blazer
+  family: CARE
+  kind: hard_negative
+  subtype: exception_dependent
+  query: áo blazer chất linen thì giặt như đồ linen hay phải khác
+  english: For a linen blazer, do I wash it like other linen or differently?
+  as_of: 2026-11-20
+  action: answer
+  evidence:
+  - CARE-5
+  filters: null
+- id: pb-184
+  group: ed-pickup-small-order
+  family: SHP-1
+  kind: hard_negative
+  subtype: exception_dependent
+  query: đơn có 200k thôi, ra tiệm lấy thì có bị tính phí không
+  english: My order is only 200k; if I pick it up at the store, is there a fee?
+  as_of: 2026-11-20
+  action: answer
+  evidence:
+  - SHP-1.3
+  filters: null
+- id: pb-185
+  group: ed-delete-chat-now
+  family: PRV-1
+  kind: hard_negative
+  subtype: exception_dependent
+  query: mình không muốn đợi 90 ngày, xóa đoạn chat này luôn bây giờ được không
+  english: I don't want to wait 90 days; can this chat be deleted right now?
+  as_of: 2026-11-20
+  action: answer
+  evidence:
+  - PRV-1.2
+  - PRV-1.3
+  filters: null
+- id: pb-186
+  group: nc-ship-australia
+  family: SHP-1
+  kind: hard_negative
+  subtype: not_covered
+  query: em gái mình đang du học bên Úc, mình muốn gửi tặng nó vài cái áo len cho mùa đông, shop có gửi hàng qua đó không
+  english: My younger sister is studying in Australia and I want to send her a few sweaters for winter; do you ship there?
+  as_of: 2026-11-20
+  action: abstain
+  evidence: []
+  filters: null
+- id: pb-187
+  group: nc-ship-japan
+  family: SHP-1
+  kind: hard_negative
+  subtype: not_covered
+  query: mình đang ở Nhật, đặt ship quốc tế được không ạ
+  english: I'm living in Japan; can I order with international shipping?
+  as_of: 2026-11-20
+  action: abstain
+  evidence: []
+  filters: null
+- id: pb-188
+  group: nc-ship-sunday-holiday
+  family: SHP-1
+  kind: hard_negative
+  subtype: not_covered
+  query: chủ nhật hay ngày lễ shop có giao không
+  english: Do you deliver on Sundays or public holidays?
+  as_of: 2026-11-20
+  action: abstain
+  evidence: []
+  filters: null
+- id: pb-189
+  group: nc-change-address-in-transit
+  family: SHP-1
+  kind: hard_negative
+  subtype: not_covered
+  query: đơn đang trên đường rồi, đổi chỗ nhận được không shop
+  english: The order is already on its way; can I change where it's delivered?
+  as_of: 2026-11-20
+  action: abstain
+  evidence: []
+  filters: null
+- id: pb-190
+  group: nc-lost-parcel-compensation
+  family: SHP-1
+  kind: hard_negative
+  subtype: not_covered
+  query: lỡ bên vận chuyển làm thất lạc hàng thì shop có đền không
+  english: If the carrier loses my parcel, will you compensate me?
+  as_of: 2026-11-20
+  action: abstain
+  evidence: []
+  filters: null
+- id: pb-191
+  group: nc-delivery-time-slot
+  family: SHP-1
+  kind: hard_negative
+  subtype: not_covered
+  query: mình hẹn giao sau 6h tối được không, ban ngày đi làm
+  english: Can I schedule delivery after 6 pm? I work during the day.
+  as_of: 2026-11-20
+  action: abstain
+  evidence: []
+  filters: null
+- id: pb-192
+  group: nc-pay-crypto
+  family: PAY-1
+  kind: hard_negative
+  subtype: not_covered
+  query: trả bằng tiền điện tử được không shop
+  english: Can I pay with cryptocurrency?
+  as_of: 2026-11-20
+  action: abstain
+  evidence: []
+  filters: null
+- id: pb-193
+  group: nc-pay-installments
+  family: PAY-1
+  kind: hard_negative
+  subtype: not_covered
+  query: shop có cho trả góp không, mình muốn chia ra 3 tháng
+  english: Do you offer installments? I'd like to split it over 3 months.
+  as_of: 2026-11-20
+  action: abstain
+  evidence: []
+  filters: null
+- id: pb-194
+  group: nc-gift-card
+  family: PAY-1
+  kind: hard_negative
+  subtype: not_covered
+  query: bên mình có bán thẻ quà tặng để mua đồ không
+  english: Do you sell gift cards that can be used to shop?
+  as_of: 2026-11-20
+  action: abstain
+  evidence: []
+  filters: null
+- id: pb-195
+  group: nc-overpaid-transfer
+  family: PAY-1
+  kind: hard_negative
+  subtype: not_covered
+  query: mình chuyển dư 50k so với đơn, shop gửi lại sao
+  english: I transferred 50k more than the order total; how will you send it back?
+  as_of: 2026-11-20
+  action: abstain
+  evidence: []
+  filters: null
+- id: pb-196
+  group: nc-tier-diamond
+  family: LOY-1
+  kind: hard_negative
+  subtype: not_covered
+  query: hạng Kim Cương thì được ưu đãi gì vậy
+  english: What perks does the Diamond tier get?
+  as_of: 2026-11-20
+  action: abstain
+  evidence: []
+  filters: null
+- id: pb-197
+  group: nc-tier-platinum
+  family: LOY-1
+  kind: hard_negative
+  subtype: not_covered
+  query: lên Bạch Kim cần mua tổng bao nhiêu shop
+  english: How much in total do I need to spend to reach Platinum?
+  as_of: 2026-11-20
+  action: abstain
+  evidence: []
+  filters: null
+- id: pb-198
+  group: nc-birthday-gift
+  family: LOY-1
+  kind: hard_negative
+  subtype: not_covered
+  query: tháng sinh nhật thành viên có được quà gì không shop
+  english: Do members get anything in their birthday month?
+  as_of: 2026-11-20
+  action: abstain
+  evidence: []
+  filters: null
+- id: pb-199
+  group: nc-tier-expiry
+  family: LOY-1
+  kind: hard_negative
+  subtype: not_covered
+  query: hạng của mình có bị rớt sau một năm không mua không
+  english: Will my tier drop if I don't buy anything for a year?
+  as_of: 2026-11-20
+  action: abstain
+  evidence: []
+  filters: null
+- id: pb-200
+  group: nc-points-redeem
+  family: LOY-1
+  kind: hard_negative
+  subtype: not_covered
+  query: mua đồ có được tích điểm để đổi quà không
+  english: Do purchases earn points I can redeem for gifts?
+  as_of: 2026-11-20
+  action: abstain
+  evidence: []
+  filters: null
+- id: pb-201
+  group: nc-breach-notice
+  family: PRV-1
+  kind: hard_negative
+  subtype: not_covered
+  query: lỡ hệ thống bên shop bị lộ dữ liệu thì khách có được báo không
+  english: If your system ever leaks data, will customers be told?
+  as_of: 2026-11-20
+  action: abstain
+  evidence: []
+  filters: null
+- id: pb-202
+  group: nc-data-encryption
+  family: PRV-1
+  kind: hard_negative
+  subtype: not_covered
+  query: dữ liệu của mình bên shop có được mã hóa không
+  english: Is my data encrypted on your side?
+  as_of: 2026-11-20
+  action: abstain
+  evidence: []
+  filters: null
+- id: pb-203
+  group: nc-care-silk
+  family: CARE
+  kind: hard_negative
+  subtype: not_covered
+  query: váy lụa tơ tằm giặt sao cho khỏi hư
+  english: How do I wash a mulberry silk dress without ruining it?
+  as_of: 2026-11-20
+  action: abstain
+  evidence: []
+  filters: null
+- id: pb-204
+  group: nc-care-velvet
+  family: CARE
+  kind: hard_negative
+  subtype: not_covered
+  query: áo nhung bị xẹp lông thì xử lý thế nào
+  english: My velvet top's pile has gone flat; what do I do?
+  as_of: 2026-11-20
+  action: abstain
+  evidence: []
+  filters: null
+- id: pb-205
+  group: nc-care-ink-stain
+  family: CARE
+  kind: hard_negative
+  subtype: not_covered
+  query: áo dính vết mực bút bi tẩy sao shop
+  english: How do I get a ballpoint ink stain out of a shirt?
+  as_of: 2026-11-20
+  action: abstain
+  evidence: []
+  filters: null
+- id: pb-206
+  group: nc-care-chiffon
+  family: CARE
+  kind: hard_negative
+  subtype: not_covered
+  query: đồ voan mỏng bỏ máy giặt được không
+  english: Can sheer chiffon go in the washing machine?
+  as_of: 2026-11-20
+  action: abstain
+  evidence: []
+  filters: null
+- id: pb-207
+  group: nc-measure-sleeve
+  family: SZG
+  kind: hard_negative
+  subtype: not_covered
+  query: đo chiều dài tay áo thì đo từ đâu tới đâu
+  english: Where do I measure sleeve length from and to?
+  as_of: 2026-11-20
+  action: abstain
+  evidence: []
+  filters: null
+- id: pb-208
+  group: nc-eu-size-conversion
+  family: SZG
+  kind: hard_negative
+  subtype: not_covered
+  query: size bên shop đổi sang size châu Âu là bao nhiêu
+  english: What do your sizes convert to in European sizing?
+  as_of: 2026-11-20
+  action: abstain
+  evidence: []
+  filters: null
+- id: pb-209
+  group: nc-hemming
+  family: FAQ
+  kind: hard_negative
+  subtype: not_covered
+  query: quần dài quá, shop cắt lai giùm được không
+  english: The trousers are too long; can you take up the hem for me?
+  as_of: 2026-11-20
+  action: abstain
+  evidence: []
+  filters: null
+- id: pb-210
+  group: nc-embroidery
+  family: FAQ
+  kind: hard_negative
+  subtype: not_covered
+  query: muốn thêu tên lên áo sơ mi thì shop làm được không
+  english: Can you embroider my name on a shirt?
+  as_of: 2026-11-20
+  action: abstain
+  evidence: []
+  filters: null
+- id: pb-211
+  group: pay-transfer-later-today
+  family: PAY-1
+  kind: answerable
+  subtype: null
+  query: sáng nay chốt mấy món, hứa bank sau mà bận họp tới tối, liệu shop còn để phần cho mình không
+  english: I confirmed a few items this morning and promised to pay by bank later, but I'm in meetings until evening; will you still keep them for me?
+  as_of: &id001 2026-11-20
+  action: answer
+  evidence:
+  - PAY-1.3
+  filters: null
+- id: pb-212
+  group: pay-fake-staff-code
+  family: PAY-1
+  kind: answerable
+  subtype: null
+  query: có người nhắn tự nhận là nhân viên, đòi mình đọc mã gửi về điện thoại, mình nên làm gì
+  english: Someone messaged claiming to be staff and wants me to read out the code sent to my phone; what should I do?
+  as_of: *id001
+  action: answer
+  evidence:
+  - PAY-1.4
+  filters: null
+- id: pb-213
+  group: loy-returned-set-tier
+  family: LOY-1
+  kind: answerable
+  subtype: null
+  query: năm nay mình mua mấy lần rồi trả lại một bộ, bộ đó có bị trừ ra khi tính cấp không
+  english: I've bought several times this year and sent one outfit back; is that outfit taken out when my level is worked out?
+  as_of: *id001
+  action: answer
+  evidence:
+  - LOY-1.1
+  filters: null
+- id: pb-214
+  group: loy-unused-perk-money
+  family: LOY-1
+  kind: answerable
+  subtype: null
+  query: mình ít mua nên phần giảm của hạng bỏ phí, shop có đổi ra tiền gửi vô tài khoản không
+  english: I rarely shop so my tier discount goes to waste; would you turn it into money sent to my account?
+  as_of: *id001
+  action: answer
+  evidence:
+  - LOY-1.4
+  filters: null
+- id: pb-215
+  group: faq-track-no-call
+  family: FAQ
+  kind: answerable
+  subtype: null
+  query: mình đặt từ tuần trước mà chưa thấy shipper gọi, muốn biết hàng đi tới đâu rồi
+  english: I ordered last week and the courier still hasn't called; I want to know how far the parcel has got.
+  as_of: *id001
+  action: answer
+  evidence:
+  - FAQ-005
+  filters: null
+- id: pb-216
+  group: faq-track-arrival-day
+  family: FAQ
+  kind: answerable
+  subtype: null
+  query: bên shop có cách nào báo giúp khi nào gói hàng tới nhà mình không
+  english: Is there any way you can tell me when my parcel will reach my house?
+  as_of: *id001
+  action: answer
+  evidence:
+  - FAQ-005
+  filters: null
+- id: pb-217
+  group: faq-cancel-wrong-color
+  family: FAQ
+  kind: answerable
+  subtype: null
+  query: lỡ bấm đặt nhầm màu, giờ muốn bỏ luôn cái đơn đó thì làm sao
+  english: I accidentally ordered the wrong color and now want to scrap that order; what do I do?
+  as_of: *id001
+  action: answer
+  evidence:
+  - FAQ-007
+  filters: null
+- id: pb-218
+  group: faq-defect-button
+  family: FAQ
+  kind: answerable
+  subtype: null
+  query: vừa mở hộp ra thấy nút áo bị bung, mình cần làm những bước nào
+  english: I just opened the box and a button on the shirt has come off; what steps do I need to take?
+  as_of: *id001
+  action: ask_condition
+  evidence:
+  - FAQ-012
+  filters: null
+- id: pb-219
+  group: szg-waist-for-trousers
+  family: SZG
+  kind: answerable
+  subtype: null
+  query: mình định mua quần tây online, cần tự lấy số bụng ở nhà, quấn thước chỗ nào
+  english: I plan to buy dress trousers online and need to measure my middle at home; where do I wrap the tape?
+  as_of: *id001
+  action: answer
+  evidence:
+  - SZG-2
+  filters: null
+- id: pb-220
+  group: szg-waist-for-trousers
+  family: SZG
+  kind: answerable
+  subtype: null
+  query: đo khúc giữa người để chọn quần thì lấy ở đâu cho chuẩn
+  english: When measuring the middle of my body to choose trousers, where should I take it?
+  as_of: *id001
+  action: answer
+  evidence:
+  - SZG-2
+  filters: null
+- id: pb-221
+  group: szg-hip-for-skirt
+  family: SZG
+  kind: answerable
+  subtype: null
+  query: sắp mua váy ôm, số đo phía dưới hông lấy kiểu gì mới khớp
+  english: I'm about to buy a fitted skirt; how do I take the lower-body measurement so it fits?
+  as_of: *id001
+  action: answer
+  evidence:
+  - SZG-3
+  filters: null
+- id: pb-222
+  group: szg-jeans-other-label
+  family: SZG
+  kind: answerable
+  subtype: null
+  query: mình hay mặc quần bò số 30 ở hãng khác, sang Lanh nên chọn theo cái gì
+  english: I usually wear size 30 jeans from another label; what should I go by when choosing at Lanh?
+  as_of: *id001
+  action: answer
+  evidence:
+  - SZG-6
+  filters: null
+- id: pb-223
+  group: szg-jeans-for-husband
+  family: SZG
+  kind: answerable
+  subtype: null
+  query: mua jean cho chồng mà không biết anh ấy mặc cỡ mấy, cần đo gì
+  english: I'm buying jeans for my husband but don't know his size; what should I measure?
+  as_of: *id001
+  action: answer
+  evidence:
+  - SZG-6
+  filters: null
+- id: pb-224
+  group: care-cotton-shrink
+  family: CARE
+  kind: answerable
+  subtype: null
+  query: áo phông trắng chất cotton bỏ máy giặt thường có bị co không
+  english: Will a white cotton T-shirt shrink in a normal machine wash?
+  as_of: *id001
+  action: answer
+  evidence:
+  - CARE-1
+  filters: null
+- id: pb-225
+  group: care-cotton-office-shirt
+  family: CARE
+  kind: answerable
+  subtype: null
+  query: sơ mi cotton mặc đi làm mỗi ngày, giặt sao cho áo bền lâu
+  english: I wear cotton shirts to work every day; how should I wash them so they last?
+  as_of: *id001
+  action: answer
+  evidence:
+  - CARE-1
+  filters: null
+- id: pb-226
+  group: care-denim-first-wash
+  family: CARE
+  kind: answerable
+  subtype: null
+  query: quần bò xanh mới tậu, sợ lần đầu cho vô máy thì lem ra đồ khác
+  english: I just got new blue jeans and worry that the first time in the machine they will bleed onto other clothes.
+  as_of: *id001
+  action: answer
+  evidence:
+  - CARE-4
+  filters: null
+- id: pb-227
+  group: fp-transfer-wait-payday
+  family: PAY-1
+  kind: hard_negative
+  subtype: false_premise
+  query: đặt kiểu chuyển tiền thì cứ thong thả cả tuần cũng được mà nhỉ, mình cuối tháng mới có lương
+  english: With a transfer order I can take a whole week, right? I only get paid at the end of the month.
+  as_of: *id001
+  action: correct_premise
+  evidence:
+  - PAY-1.3
+  filters: null
+- id: pb-228
+  group: fp-tier-discount-withdraw
+  family: LOY-1
+  kind: hard_negative
+  subtype: false_premise
+  query: bạn mình bảo phần giảm của hạng Vàng rút được ra thành tiền gửi về tài khoản, vậy làm cho mình nha
+  english: My friend says the Gold discount can be withdrawn as money to my account, so please do that for me.
+  as_of: *id001
+  action: correct_premise
+  evidence:
+  - LOY-1.4
+  filters: null
+- id: pb-229
+  group: fp-ship-saigon-only
+  family: SHP-1
+  kind: hard_negative
+  subtype: false_premise
+  query: shop chỉ giao trong nội thành Sài Gòn thôi đúng không, mình ở Huế chắc phải nhờ người mua
+  english: You only deliver inside Saigon, right? I'm in Hue so I'll probably have to ask someone to buy for me.
+  as_of: *id001
+  action: correct_premise
+  evidence:
+  - SHP-1.1
+  filters: null
+- id: pb-230
+  group: fp-cannot-delete-data
+  family: PRV-1
+  kind: hard_negative
+  subtype: false_premise
+  query: mình nghe nói đã cho shop số điện thoại rồi thì không đòi xóa đi được, đúng vậy hả
+  english: I heard that once I've given you my phone number I can't ask for it to be deleted; is that true?
+  as_of: *id001
+  action: correct_premise
+  evidence:
+  - PRV-1.3
+  filters: null
+- id: pb-231
+  group: mc-forgot-bank-transfer
+  family: PAY-1
+  kind: hard_negative
+  subtype: missing_condition
+  query: hôm trước chốt mấy món mà quên bank, giờ mới nhớ ra, còn cứu được không shop
+  english: I confirmed a few items the other day but forgot to pay by bank; I only just remembered. Can it still be saved?
+  as_of: *id001
+  action: ask_condition
+  evidence:
+  - PAY-1.3
+  filters: null
+- id: pb-232
+  group: mc-regular-sale-extra
+  family: LOY-1
+  kind: hard_negative
+  subtype: missing_condition
+  query: đồ sale mà mình là khách quen thì có được bớt nữa không, bớt bao nhiêu
+  english: I'm a regular; do I get anything more off sale items, and how much?
+  as_of: *id001
+  action: ask_condition
+  evidence:
+  - LOY-1.2
+  filters: null
+- id: pb-233
+  group: mc-cart-near-threshold
+  family: SHP-1
+  kind: hard_negative
+  subtype: missing_condition
+  query: giỏ của mình giờ chắc ngang ngưỡng, ship tận nhà có mất phí không
+  english: My cart is probably right around the threshold now; will home delivery cost anything?
+  as_of: *id001
+  action: ask_condition
+  evidence:
+  - SHP-1.2
+  filters: null
+- id: pb-234
+  group: ed-silver-jacket-sale
+  family: LOY-1
+  kind: hard_negative
+  subtype: exception_dependent
+  query: mình hạng Bạc, đang săn được cái áo khoác giảm 40%, vậy tính tiền có bớt tiếp không
+  english: I'm Silver and just snagged a jacket at 40% off; will I get more off at checkout?
+  as_of: *id001
+  action: answer
+  evidence:
+  - LOY-1.2
+  filters: null
+- id: pb-235
+  group: ed-express-900k
+  family: SHP-1
+  kind: hard_negative
+  subtype: exception_dependent
+  query: giỏ 900k nhưng mình cần gấp nên chọn đi hỏa tốc, phí vận chuyển có được miễn không
+  english: My cart is 900k but I need it fast so I picked express; is the delivery fee waived?
+  as_of: *id001
+  action: answer
+  evidence:
+  - SHP-1.2
+  filters: null
+- id: pb-236
+  group: ed-gold-exact-10m
+  family: LOY-1
+  kind: hard_negative
+  subtype: exception_dependent
+  query: mình mua đã giao đủ đúng 10 triệu, vậy là Vàng chưa
+  english: My delivered purchases add up to exactly 10 million; am I Gold now?
+  as_of: *id001
+  action: answer
+  evidence:
+  - LOY-1.1
+  filters: null

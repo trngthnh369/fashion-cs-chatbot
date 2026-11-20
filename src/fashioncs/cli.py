@@ -8,10 +8,13 @@ project's virtual environment.
 from __future__ import annotations
 
 import asyncio
+import json
 import shutil
 import subprocess  # fixed argv lists only, never a shell string
 import sys
-from typing import TYPE_CHECKING, Annotated, NoReturn
+from collections.abc import Awaitable, Callable
+from datetime import UTC, datetime
+from typing import TYPE_CHECKING, Annotated, Literal, NoReturn
 
 import typer
 from sqlalchemy.exc import DBAPIError
@@ -21,6 +24,8 @@ from fashioncs.config import PROJECT_ROOT, Settings, get_settings
 # The data commands pull in the generator, validator and ORM models; importing them
 # lazily keeps `up`, `lint` and `test` start-up fast.
 if TYPE_CHECKING:
+    from sqlalchemy.ext.asyncio import AsyncEngine
+
     from fashioncs.data.dataset import Dataset
     from fashioncs.data.load import LoadResult
     from fashioncs.data.validate import Issue
@@ -30,7 +35,10 @@ app = typer.Typer(
     no_args_is_help=True,
     add_completion=False,
 )
-eval_app = typer.Typer(help="Evaluation runs (Phase 7).", no_args_is_help=True)
+eval_app = typer.Typer(
+    help="Evaluation runs (retrieval: Phase 3; end to end: Phase 7).",
+    no_args_is_help=True,
+)
 embed_cache_app = typer.Typer(help="Embedding cache (Phase 3).", no_args_is_help=True)
 app.add_typer(eval_app, name="eval")
 app.add_typer(embed_cache_app, name="embed-cache")
@@ -211,16 +219,184 @@ async def _seed(settings: Settings, dataset: Dataset, force: bool) -> LoadResult
         await engine.dispose()
 
 
+EncoderOption = Annotated[
+    str,
+    typer.Option(
+        "--encoder",
+        help="cache: the committed embedding cache (keyless); live: the local model.",
+    ),
+]
+
+
+def _encoder_kind(value: str) -> Literal["cache", "live"]:
+    if value not in ("cache", "live"):
+        typer.echo("--encoder is cache or live", err=True)
+        raise typer.Exit(2)
+    return "cache" if value == "cache" else "live"
+
+
+def _with_engine[T](work: Callable[[AsyncEngine], Awaitable[T]]) -> T:
+    from fashioncs.db.engine import create_engine
+    from fashioncs.retrieval.encoder import EmbeddingCacheMiss
+    from fashioncs.retrieval.generations import UntunedGeneration
+    from fashioncs.retrieval.indexer import (
+        GenerationMismatch,
+        IndexTooLarge,
+        KnowledgeRejected,
+    )
+    from fashioncs.retrieval.models import DiskBudgetError
+    from fashioncs.retrieval.ops import GateFailed
+    from fashioncs.retrieval.search import IndexNotReady
+
+    domain_errors = (
+        EmbeddingCacheMiss,
+        UntunedGeneration,
+        GenerationMismatch,
+        IndexTooLarge,
+        KnowledgeRejected,
+        DiskBudgetError,
+        GateFailed,
+        IndexNotReady,
+    )
+
+    async def run() -> T:
+        engine = create_engine(get_settings())
+        try:
+            return await work(engine)
+        finally:
+            await engine.dispose()
+
+    try:
+        return asyncio.run(run())
+    except domain_errors as exc:
+        typer.echo(f"{type(exc).__name__}: {exc}", err=True)
+        raise typer.Exit(1) from exc
+    except (DBAPIError, ConnectionError, TimeoutError) as exc:
+        typer.echo(
+            f"database error ({type(exc).__name__}); is the stack up, migrated and "
+            "seeded (`fashioncs up`, `migrate`, `seed`)?",
+            err=True,
+        )
+        raise typer.Exit(1) from exc
+
+
 @app.command()
-def index() -> None:
-    """Chunk and index the knowledge base."""
-    _not_yet("Phase 3")
+def index(
+    encoder: EncoderOption = "cache",
+    skip_gate: Annotated[
+        bool,
+        typer.Option(
+            "--skip-gate",
+            help="Publish without the dev retrieval gate (first build, before tuning).",
+        ),
+    ] = False,
+) -> None:
+    """Chunk and index the knowledge base and catalog; publish if the gate passes."""
+    from fashioncs.eval.context import load_context
+    from fashioncs.retrieval.ops import run_index
+
+    kind = _encoder_kind(encoder)
+    ctx = load_context(PROJECT_ROOT)
+    outcome, failures = _with_engine(
+        lambda engine: run_index(engine, ctx, PROJECT_ROOT, kind, skip_gate=skip_gate)
+    )
+    if not outcome.created:
+        typer.echo(f"index {outcome.build_id} is current, nothing to do")
+        return
+    typer.echo(
+        f"build {outcome.build_id}: {outcome.new_chunks} new chunks, "
+        f"{outcome.new_vectors} new vectors"
+    )
+    if failures:
+        typer.echo("not published, the dev gate failed:\n  " + "\n  ".join(failures))
+        raise typer.Exit(1)
+    if skip_gate:
+        typer.echo("published WITHOUT the retrieval gate (--skip-gate)")
+    else:
+        typer.echo("published")
 
 
 @embed_cache_app.command("refresh")
 def embed_cache_refresh() -> None:
-    """Rebuild the embedding cache for the active generation."""
-    _not_yet("Phase 3")
+    """Re-embed the cache inputs with the installed model of the active generation."""
+    from fashioncs.eval.cache import refresh
+    from fashioncs.eval.context import load_context
+    from fashioncs.retrieval.generations import generation_1
+    from fashioncs.retrieval.ops import make_encoder
+
+    generation = generation_1()
+    rows = refresh(
+        load_context(PROJECT_ROOT),
+        generation,
+        make_encoder(generation, "live", PROJECT_ROOT),
+        PROJECT_ROOT,
+    )
+    typer.echo(f"wrote {rows} vectors for generation {generation.generation_id}")
+
+
+@eval_app.command("retrieval")
+def eval_retrieval(
+    split: Annotated[
+        str, typer.Option("--split", help="dev, or test once frozen")
+    ] = "dev",
+    encoder: EncoderOption = "cache",
+    write_baseline: Annotated[
+        bool, typer.Option("--write-baseline", help="Record a passing dev run.")
+    ] = False,
+) -> None:
+    """Tier 1 retrieval gate (Phase 3): golden set against the published index."""
+    from fashioncs.eval.context import load_context
+    from fashioncs.retrieval.ops import GateFailed, run_evaluate
+
+    kind = _encoder_kind(encoder)
+    ctx = load_context(PROJECT_ROOT)
+    try:
+        report, failures = _with_engine(
+            lambda engine: run_evaluate(
+                engine,
+                ctx,
+                PROJECT_ROOT,
+                kind,
+                split=split,
+                write_baseline=write_baseline,
+            )
+        )
+    except GateFailed as exc:
+        typer.echo(str(exc), err=True)
+        raise typer.Exit(1) from exc
+    accented = report["metrics"]["variants"]["accented"]
+    typer.echo(
+        f"{split}: kb recall@5 {accented['kb_recall5']['mean']:.3f}, "
+        f"MRR {accented['kb_mrr']['mean']:.3f}, "
+        f"product recall@5 {accented['product_recall5']['mean']:.3f}"
+    )
+    if failures:
+        typer.echo("gate failed:\n  " + "\n  ".join(failures))
+        raise typer.Exit(1)
+    typer.echo("gate passed")
+
+
+@eval_app.command("tune")
+def eval_tune(encoder: EncoderOption = "cache") -> None:
+    """Tune the answer-decision thresholds on the dev split only."""
+    from fashioncs.eval.context import load_context
+    from fashioncs.retrieval.ops import run_tune
+
+    kind = _encoder_kind(encoder)
+    ctx = load_context(PROJECT_ROOT)
+    payload = _with_engine(lambda engine: run_tune(engine, ctx, PROJECT_ROOT, kind))
+    typer.echo(json.dumps(payload["report"], indent=1))
+
+
+@eval_app.command("bakeoff")
+def eval_bakeoff() -> None:
+    """Embedding bake-off on the dev split (downloads the candidate models)."""
+    from fashioncs.eval.bakeoff import run_bakeoff
+    from fashioncs.eval.context import load_context
+
+    stem = f"bakeoff-{datetime.now(UTC).date().isoformat()}"
+    data = run_bakeoff(load_context(PROJECT_ROOT), PROJECT_ROOT / "eval/reports", stem)
+    typer.echo(f"chosen by the rule: {data['decision']['chosen']}")
 
 
 @eval_app.command("ci")

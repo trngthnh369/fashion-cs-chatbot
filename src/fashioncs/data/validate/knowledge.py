@@ -144,6 +144,11 @@ def _check_revision_ranges(kb: KnowledgeBase, doc_id: str) -> Iterator[Issue]:
 
 
 def check_knowledge(_dataset: Dataset, kb: KnowledgeBase) -> Iterator[Issue]:
+    return knowledge_issues(kb)
+
+
+def knowledge_issues(kb: KnowledgeBase) -> Iterator[Issue]:
+    """Every knowledge rule; the indexer refuses to build when any is broken."""
     docs = {r.doc_id for r in kb.policies}
     for missing in sorted(EXPECTED_DOCS - docs):
         yield Issue("POLICY_MISSING", missing, "policy document missing")
