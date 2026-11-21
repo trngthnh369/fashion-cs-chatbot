@@ -1,0 +1,174 @@
+{
+ "dense_hub": {},
+ "dev_checksum": "3719707434f2b53a33f5271a4b18c9e8f29ff1ca62012fdef67916dd5d94e62b",
+ "fusion": {
+  "policy:accented": {
+   "dense": 0.25,
+   "fuzzy": 0.0,
+   "lexical": 0.0
+  },
+  "policy:english": {
+   "dense": 0.25,
+   "fuzzy": 0.5,
+   "lexical": 0.0
+  },
+  "policy:unaccented": {
+   "dense": 0.25,
+   "fuzzy": 0.0,
+   "lexical": 2.0
+  },
+  "policy_faq:accented": {
+   "dense": 0.25,
+   "fuzzy": 0.0,
+   "lexical": 0.0
+  },
+  "policy_faq:english": {
+   "dense": 0.25,
+   "fuzzy": 0.5,
+   "lexical": 0.0
+  },
+  "policy_faq:unaccented": {
+   "dense": 0.25,
+   "fuzzy": 0.0,
+   "lexical": 2.0
+  },
+  "product:accented": {
+   "dense": 0.25,
+   "fuzzy": 0.0,
+   "lexical": 0.0
+  },
+  "product:english": {
+   "dense": 0.25,
+   "fuzzy": 0.0,
+   "lexical": 0.0
+  },
+  "product:unaccented": {
+   "dense": 0.25,
+   "fuzzy": 0.0,
+   "lexical": 1.0
+  }
+ },
+ "generation_id": 2,
+ "report": {
+  "fusion": {
+   "policy_faq:accented": {
+    "dev_mrr": 0.7421,
+    "dev_recall5": 0.8845,
+    "n": 537,
+    "weights": {
+     "dense": 0.25,
+     "fuzzy": 0.0,
+     "lexical": 0.0
+    }
+   },
+   "policy_faq:english": {
+    "dev_mrr": 0.7816,
+    "dev_recall5": 0.8966,
+    "n": 179,
+    "weights": {
+     "dense": 0.25,
+     "fuzzy": 0.5,
+     "lexical": 0.0
+    }
+   },
+   "policy_faq:unaccented": {
+    "dev_mrr": 0.4156,
+    "dev_recall5": 0.5959,
+    "n": 179,
+    "weights": {
+     "dense": 0.25,
+     "fuzzy": 0.0,
+     "lexical": 2.0
+    }
+   },
+   "product:accented": {
+    "dev_mrr": 0.939,
+    "dev_recall5": 0.9763,
+    "n": 135,
+    "weights": {
+     "dense": 0.25,
+     "fuzzy": 0.0,
+     "lexical": 0.0
+    }
+   },
+   "product:english": {
+    "dev_mrr": 0.9351,
+    "dev_recall5": 0.9318,
+    "n": 44,
+    "weights": {
+     "dense": 0.25,
+     "fuzzy": 0.0,
+     "lexical": 0.0
+    }
+   },
+   "product:unaccented": {
+    "dev_mrr": 0.8667,
+    "dev_recall5": 0.9239,
+    "n": 46,
+    "weights": {
+     "dense": 0.25,
+     "fuzzy": 0.0,
+     "lexical": 1.0
+    }
+   }
+  },
+  "thresholds": {
+   "policy_faq": {
+    "dev": {
+     "answer_rate": 0.1676,
+     "false_abstain": 0.0056,
+     "hard_negative_wrong": 0.0824,
+     "off_topic_wrong": 0.0
+    },
+    "feasible": true,
+    "thresholds": {
+     "dense_answer": 0.66,
+     "dense_clarify": 0.43,
+     "dense_floor": 0.43,
+     "lexical_answer": 0.8,
+     "lexical_clarify": 1.0
+    }
+   },
+   "product": {
+    "dev": {
+     "answer_rate": 0.5389,
+     "false_abstain": 0.0222,
+     "hard_negative_wrong": 0.0,
+     "off_topic_wrong": 0.0333
+    },
+    "feasible": true,
+    "thresholds": {
+     "dense_answer": 0.58,
+     "dense_clarify": 0.36,
+     "dense_floor": 0.36,
+     "lexical_answer": 0.5,
+     "lexical_clarify": 1.0
+    }
+   }
+  }
+ },
+ "routes": {
+  "policy": {
+   "dense_answer": 0.66,
+   "dense_clarify": 0.43,
+   "dense_floor": 0.43,
+   "lexical_answer": 0.8,
+   "lexical_clarify": 1.0
+  },
+  "policy_faq": {
+   "dense_answer": 0.66,
+   "dense_clarify": 0.43,
+   "dense_floor": 0.43,
+   "lexical_answer": 0.8,
+   "lexical_clarify": 1.0
+  },
+  "product": {
+   "dense_answer": 0.58,
+   "dense_clarify": 0.36,
+   "dense_floor": 0.36,
+   "lexical_answer": 0.5,
+   "lexical_clarify": 1.0
+  }
+ },
+ "tuned_on": "dev"
+}

@@ -10,6 +10,7 @@ model (the maintained ones need a word segmenter first) [speculation:prior].
 from __future__ import annotations
 
 import shutil
+from dataclasses import replace
 from pathlib import Path
 from typing import Protocol
 
@@ -64,6 +65,8 @@ BGE_M3 = EncoderSpec(
     dtype="int8",
     max_length=1024,
 )
+# Generation 2: the same weights, every text embedded alone (deterministic).
+BGE_M3_ALONE = replace(BGE_M3, name="bge-m3-int8-alone", max_batch=1)
 CANDIDATES: dict[str, EncoderSpec] = {
     s.name: s for s in (E5_SMALL, MINILM, E5_BASE, BGE_M3)
 }

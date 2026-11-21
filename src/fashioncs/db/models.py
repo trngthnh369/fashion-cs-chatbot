@@ -582,6 +582,17 @@ class KbVectorG1(Base):
     embedding: Mapped[Any] = mapped_column(Vector(1024))
 
 
+class KbVectorG2(Base):
+    """Generation 2 vectors (bge-m3 int8, one text per call); migration 0007.
+
+    Keyed by ``kb_chunks.text_hash`` like generation 1.
+    """
+
+    __tablename__ = "kb_vectors_g2"
+    text_hash: Mapped[str] = mapped_column(String(64), primary_key=True)
+    embedding: Mapped[Any] = mapped_column(Vector(1024))
+
+
 SEEDED_TABLES: tuple[str, ...] = (
     "categories",
     "styles",
@@ -618,5 +629,6 @@ INDEX_TABLES: tuple[str, ...] = (
     "index_builds",
     "kb_chunks",
     "kb_vectors_g1",
+    "kb_vectors_g2",
     "embedding_generations",
 )

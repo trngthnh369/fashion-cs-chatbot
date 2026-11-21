@@ -275,6 +275,28 @@ async def run_tune(
     sessions = create_session_factory(engine)
     async with sessions() as session:
         pin = await read_pin(session)
+    return await tune_generation(sessions, ctx, generation, encoder, pin, root)
+
+
+async def tune_generation(
+    sessions: async_sessionmaker[AsyncSession],
+    ctx: EvalContext,
+    generation: Generation,
+    encoder: Encoder,
+    pin: Pin,
+    root: Path,
+) -> dict[str, Any]:
+    """Tune fusion, then thresholds, on dev for ``generation`` at ``pin``.
+
+    Writes ``thresholds/g<generation_id>.json``, so tuning one generation never
+    touches another generation's file, and rewrites ``eval/golden/splits.json``
+    with the same split (a frozen split is checked first and stays frozen).
+    """
+    if pin.generation_id != generation.generation_id:
+        raise GateFailed(
+            f"build {pin.build_id} is generation {pin.generation_id}, "
+            f"not {generation.generation_id}"
+        )
     records = await _records(
         sessions, _retriever(ctx, generation, encoder), pin, ctx, "dev"
     )

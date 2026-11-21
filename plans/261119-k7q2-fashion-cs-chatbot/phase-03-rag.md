@@ -477,6 +477,48 @@ Coordinator decision (2026-11-22): eval must score what serving does; embed eval
   Every later dev comparison is against these numbers, not the batch-16 ones above.
 - **Typo under batch 1: still fails.** typo kb MRR 0.7449 (interval 0.674 to 0.809, n 118) against 0.75, short by 0.0051, which is about 0.6 of a reciprocal rank over 118 items: one item moving from rank 2 to rank 1 adds 0.0042. The blocking cell is the only one, as before; nothing was re-tuned.
 
+### Generation 2: batch-independent doc vectors (2026-11-22, the last retrieval-tuning slice for now)
+
+Coordinator decision (2026-11-22): build generation 2 (same int8 bge-m3 file, every doc embedded alone, `kb_vectors_g2`, one migration); pre-register before measuring; tune thresholds and fusion on dev only; compare with the batch-1 numbers; the test split stays frozen. Time-box: if typo still fails after generation 2 and one dev-only re-tune, stop, record typo kb MRR as a known gap with its numbers, keep the gate strict, and move to Phase 5 offline.
+
+**Pre-registered before any generation 2 vector exists:**
+- What generation 2 is: the generation 1 spec plus a batch policy of one text per encoder call for docs and queries. `OnnxEncoder` enforces it from the spec, and it is part of the generation 2 fingerprint. The generation 1 fingerprint, migration 0005 and the committed g1 cache stay byte-for-byte as they are. Knowledge, chunks, pipeline and queries are unchanged.
+- R1, determinism (the reason for the generation): every doc input of the cache (262 texts, accented and unaccented) embedded alone twice gives bit-identical vectors, and one `encode` call over the whole list under the generation 2 spec gives the same bits as each text alone.
+- R2, scored on dev in one collect with the same query vectors in every arm (live encoder, one query per call, as served):
+  - A: generation 1 as committed (build `b-9a63cb490de2f86acc5c`, `g1.json`).
+  - B: generation 2 with the generation 1 thresholds and fusion, to isolate the doc-vector effect.
+  - C: generation 2 after the one re-tune.
+  Accept generation 2 when C has no blocking cell of `deterministic_gate` that A does not have, and the tune is feasible for every route. All 45 cells of B and C are reported against A as information, not judged one by one against 0.005: a re-embed alone moved cells by 0.010 (the FAQ control) and the batch-1 queries by up to 0.033, so a per-cell tolerance cannot tell signal from noise here.
+- The one re-tune: one run of the committed tuning code (`tune_fusion`, then `tune` on the fused records) over the committed grid, `dense_hub` absent (0), on the dev split of generation 2's unpublished build. Its output goes into `thresholds/g2.json` as it is. `g1.json` is not touched.
+- Product cells are not a control in this slice: product docs are re-embedded too.
+- Outcome fixed in advance: if C still blocks on `typo.kb_mrr`, typo kb MRR is recorded as a known gap with its numbers, the 0.75 threshold stays, and retrieval tuning stops here.
+- Not done in this slice, coordinator decisions after the result: making generation 2 the active generation; writing the generation 2 embedding cache on D: (about 7.3 MB: its keys include the fingerprint, so all 3543 rows are new, not only the docs), which keyless CI needs once generation 2 is active; and a dev publish of the generation 2 build over a failing gate. The measurement runs on the live encoder and writes only Postgres (Docker on C:).
+
+Results (report: `eval/reports/generation-2-2026-11-22.md`): **R1 passes, R2 fails, generation 2 is not made active, typo is a known gap, retrieval tuning stops here.**
+- Built:
+  - `EncoderSpec.max_batch` is left out of the fingerprint when unset, so the generation 1 fingerprint stays `d3999a00b1f9806d`. `OnnxEncoder` never batches past it.
+  - `BGE_M3_ALONE` is the generation 2 spec (`4d045f99d5be60a4`). `generation_2()`, migration 0007 (`kb_vectors_g2`) and the `KbVectorG2` model were added.
+  - `ops.tune_generation` is the tuning core of `run_tune`; it refuses a build of another generation and writes `thresholds/g<N>.json` (plus `eval/golden/splits.json`, rewritten unchanged).
+  - Migration 0007 is applied to the dev database. The dev pointer stays on the generation 1 build.
+- R1: all 262 doc inputs, embedded alone twice and in one `encode` call over the list, are bit-identical. Live query vectors of generations 1 and 2 are bit-identical.
+- Build `b-dd9b93ab07d5206b1b16` (generation 2, unpublished): 262 new vectors, 0 new chunks (the chunks are shared with the generation 1 build).
+- The one re-tune wrote `thresholds/g2.json`. Fusion `policy_faq:unaccented` and `policy:unaccented` moved from dense 0 / lexical 0.25 to dense 0.25 / lexical 2.0; product `dense_answer` moved 0.59 -> 0.58; everything else is the generation 1 value.
+- Dev kb recall@5 / MRR in one run, the same query vectors in every arm:
+
+  | variant | A generation 1 | B generation 2, g1 config | C generation 2, tuned |
+  |---|---|---|---|
+  | accented | 0.920 / 0.7653 | 0.911 / 0.7813 | 0.911 / 0.7813 |
+  | no_accent | 0.598 / 0.4237 | 0.606 / 0.4240 | 0.614 / 0.4171 |
+  | teencode | 0.881 / 0.7343 | 0.881 / 0.7204 | 0.881 / 0.7204 |
+  | typo | 0.903 / 0.7449 | 0.890 / 0.7542 | 0.890 / 0.7542 |
+  | english | 0.886 / 0.7835 | 0.903 / 0.8081 | 0.903 / 0.8102 |
+
+  Arm A equals the batch-1 reference above.
+- Blocking cells: A `typo.kb_mrr`; B and C `typo.kb_recall5` (0.8898 against 0.90). C has a blocking cell that A does not have, so R2 fails.
+- Information, not judged: of the 45 cells, C moves 22 against A. The largest kb moves are english kb MRR +0.027, teencode kb MRR -0.014 and typo kb recall@5 -0.013; product recall@5 rises by up to 0.022.
+- **Known gap (time-box outcome, threshold kept at 0.75 MRR and 0.90 recall@5): typo blocks the dev gate under both generations.** Under generation 1, the active one, typo kb MRR is 0.7449 (interval 0.674 to 0.809, n 118), 0.0051 short. Under generation 2, typo kb MRR passes at 0.7542 but typo kb recall@5 is 0.8898, 0.0102 short (about 1.2 of 118 items).
+- Decision (coordinator, 2026-11-22): generation 2 stays inactive, nothing downgraded or deleted; it is the starting point for a later retrieval slice (typo kb MRR passes there; recall@5 misses by about 1.2 items). Retrieval tuning is time-boxed out; next is Phase 5 offline.
+
 ### Label suggestions recorded, not applied (coordinator decision 7)
 
 Low-confidence proposals from the sweeps and the census that were not applied (details in `.claude/artifacts/phase3x/*-applied.json`): `pa-072` alternatives, `pa-095` alternatives, `pa-096` alternatives, `pa-097` alternatives, `pa-130` english, `pa-136` alternatives, `pa-166` action, `pa-166` evidence, `pa-166` kind, `pa-166` subtype, `pb-037` query, `pb-047` query, `pb-069` action, `pb-070` action, `pb-163` alternatives, `pb-172` alternatives, `pc-042` query, `pc-043` filters, `pc-066` query, `pc-111` subtype, `pc-128` subtype, `pc-233` subtype.

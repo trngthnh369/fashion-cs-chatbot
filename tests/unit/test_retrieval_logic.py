@@ -41,7 +41,12 @@ from fashioncs.retrieval.encoder import (
     Kind,
     write_cache,
 )
-from fashioncs.retrieval.generations import Fusion, Thresholds, generation_1
+from fashioncs.retrieval.generations import (
+    Fusion,
+    Thresholds,
+    generation_1,
+    generation_2,
+)
 from fashioncs.retrieval.indexer import KnowledgeRejected, plan_build
 from fashioncs.retrieval.search import (
     MAX_QUERY_CHARS,
@@ -408,16 +413,70 @@ def test_a_cache_from_another_model_is_refused(tmp_path: Path) -> None:
     assert (tmp_path / CACHE_MANIFEST).exists()
 
 
-def test_generation_1_agrees_with_its_migration() -> None:
-    path = next((ROOT / "migrations" / "versions").glob("*_0005_*.py"))
-    spec = importlib.util.spec_from_file_location("migration_0005", path)
+def _migration(number: str) -> Any:
+    path = next((ROOT / "migrations" / "versions").glob(f"*_{number}_*.py"))
+    spec = importlib.util.spec_from_file_location(f"migration_{number}", path)
     assert spec is not None
     assert spec.loader is not None
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
+    return module
+
+
+def test_generation_1_agrees_with_its_migration() -> None:
+    module = _migration("0005")
     generation = generation_1()
     assert generation.spec.fingerprint() == module.FINGERPRINT
     assert generation.spec.fingerprint_hash() == module.FINGERPRINT_HASH
+
+
+def test_generation_2_agrees_with_its_migration() -> None:
+    module = _migration("0007")
+    generation = generation_2()
+    assert generation.spec.fingerprint() == module.FINGERPRINT
+    assert generation.spec.fingerprint_hash() == module.FINGERPRINT_HASH
+    assert generation.vector_table == "kb_vectors_g2"
+
+
+def test_generation_2_is_generation_1_embedded_one_text_per_call() -> None:
+    one, two = generation_1().spec.fingerprint(), generation_2().spec.fingerprint()
+    assert "max_batch" not in one  # the field postdates migration 0005
+    assert two.pop("max_batch") == 1
+    assert {k: v for k, v in two.items() if k != "name"} == {
+        k: v for k, v in one.items() if k != "name"
+    }
+
+
+def test_the_encoder_never_batches_past_the_spec(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from fashioncs.retrieval.encoder import OnnxEncoder
+
+    sizes: list[int] = []
+    encoder = object.__new__(OnnxEncoder)
+    encoder.spec = generation_2().spec
+
+    def fake_batch(texts: list[str]) -> Any:
+        sizes.append(len(texts))
+        return np.zeros((len(texts), encoder.spec.dim), dtype=np.float32)
+
+    monkeypatch.setattr(encoder, "_encode_batch", fake_batch)
+
+    vectors = encoder.encode(["a", "b", "c"], "doc")
+
+    assert sizes == [1, 1, 1]
+    assert vectors.shape == (3, 1024)
+
+    sizes.clear()
+    encoder.spec = generation_1().spec  # no policy: the caller's batch stands
+    encoder.encode(["a", "b", "c"], "doc", batch=2)
+    assert sizes == [2, 1]
+
+
+@pytest.mark.parametrize("bad", [0, -1, True, 1.5])
+def test_a_bad_batch_policy_is_refused(bad: object) -> None:
+    with pytest.raises(ValueError, match="max_batch"):
+        EncoderSpec(**{**_fields(SPEC), "max_batch": bad})
 
 
 def test_a_cache_miss_names_a_digest_not_the_customer_text(tmp_path: Path) -> None:

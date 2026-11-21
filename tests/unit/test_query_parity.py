@@ -1,4 +1,4 @@
-"""The eval scores the query vector serving computes (needs the local int8 model).
+"""Vectors that must not depend on batching (needs the local int8 model).
 
 Skipped, never downloaded, when the model files are not in the local Hugging Face
 cache (CI is keyless and has no model).
@@ -14,7 +14,7 @@ import pytest
 from fashioncs.eval.cache import query_texts
 from fashioncs.eval.context import load_context
 from fashioncs.retrieval.encoder import OnnxEncoder
-from fashioncs.retrieval.generations import generation_1
+from fashioncs.retrieval.generations import generation_1, generation_2
 from fashioncs.retrieval.models import TOKENIZER_FILE, _cached, model_dir
 from fashioncs.retrieval.ops import make_encoder
 from fashioncs.retrieval.search import Retriever
@@ -53,3 +53,15 @@ def test_the_cached_query_vector_is_the_served_one() -> None:
         # float16 storage is the only difference left.
         assert cosine > 0.99999
         assert float(np.abs(a - b).max()) < 1e-3
+
+
+def test_generation_2_embeds_a_doc_the_same_alone_or_in_a_list() -> None:
+    spec = generation_2().spec
+    ctx = load_context(ROOT)
+    docs = [c.text for c in ctx.kb_chunks][:6]
+    encoder = OnnxEncoder(spec, model_dir(spec))
+
+    listed = encoder.encode(docs, "doc")
+    alone = np.vstack([encoder.encode([d], "doc") for d in docs])
+
+    assert np.array_equal(listed, alone)

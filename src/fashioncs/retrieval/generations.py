@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import Any
 
 from fashioncs.retrieval.encoder import EncoderSpec
-from fashioncs.retrieval.models import BGE_M3
+from fashioncs.retrieval.models import BGE_M3, BGE_M3_ALONE
 
 
 @dataclass(frozen=True, slots=True)
@@ -165,4 +165,16 @@ def generation_1() -> Generation:
         thresholds=load_thresholds(1),
         fusion=load_fusion(1),
         dense_hub=load_dense_hub(1),
+    )
+
+
+def generation_2() -> Generation:
+    """Generation 1's weights with every text embedded alone (migration 0007)."""
+    return Generation(
+        generation_id=2,
+        spec=BGE_M3_ALONE,
+        vector_table="kb_vectors_g2",
+        thresholds=load_thresholds(2),
+        fusion=load_fusion(2),
+        dense_hub=load_dense_hub(2),
     )

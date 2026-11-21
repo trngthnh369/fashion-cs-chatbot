@@ -52,9 +52,22 @@ class EncoderSpec:
     dtype: str
     max_length: int = 512
     normalize: bool = True
+    # Texts per encoder call; None lets the caller batch. The int8 graph quantizes
+    # activations per batch, so only a size of 1 gives every text the same vector
+    # wherever it is embedded (generation 2; phase-03-rag.md, "Generation 2").
+    max_batch: int | None = None
+
+    def __post_init__(self) -> None:
+        batch = self.max_batch
+        if batch is not None and (type(batch) is not int or batch < 1):
+            raise ValueError(f"{self.name}: max_batch must be None or >= 1")
 
     def fingerprint(self) -> dict[str, Any]:
         fields = asdict(self)
+        if fields["max_batch"] is None:
+            # Unset in the specs that predate the field, so their fingerprints
+            # (generation 1, pinned by migration 0005) stay as they were.
+            del fields["max_batch"]
         fields["normalizer_version"] = NORMALIZER_VERSION
         return fields
 
@@ -108,6 +121,10 @@ class OnnxEncoder:
         self._inputs = {i.name for i in self._session.get_inputs()}
 
     def encode(self, texts: Sequence[str], kind: Kind, batch: int = 16) -> Vectors:
+        if self.spec.max_batch is not None:
+            batch = min(batch, self.spec.max_batch)
+        if batch < 1:
+            raise ValueError(f"batch must be >= 1, got {batch}")
         out: list[Vectors] = []
         for start in range(0, len(texts), batch):
             chunk = [
