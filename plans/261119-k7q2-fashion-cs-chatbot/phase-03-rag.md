@@ -463,8 +463,19 @@ Coordinator decision (2026-11-22): eval must score what serving does; embed eval
   - The cache manifest records the query encoding (`query_batch: 1`).
   - `write_cache` embeds every query alone and reuses a cached query row only from a batch-1 cache, so the refresh re-embeds all 3281 queries once (about 57 ms each, about 3 minutes, the same 7.3 MB of vectors).
   - A keyless test pins that `write_cache` calls the encoder with one query per call. A local real-model test pins that the cached query vector equals `Retriever._encode_query`'s within float16 rounding.
-  - `--write-baseline` writes only a passing dev run (`retrieval/ops.py:367`), and typo still blocks. So until typo clears, the batch-1 numbers are recorded in the refreshed `retrieval-g1-dev.json`, unless the coordinator wants a failing baseline written.
+  - `--write-baseline` writes only a passing dev run (`retrieval.ops.run_evaluate`, `wrote_baseline`), and typo still blocks. So until typo clears, the batch-1 numbers are recorded in the refreshed `retrieval-g1-dev.json`, unless the coordinator wants a failing baseline written.
 - The batch-independent corpus generation is proposed only after this lands, as decided.
+- **Built (coordinator decision 2026-11-22: the floor for this ~7 MB write only is 500 MB free on D:; 2.5 GB stays for model downloads).**
+  - Disk before the write: C: 18.8 GB, D: 716 MB free. After the write: C: 18.8 GB, D: 716 MB free.
+  - `encoder.QUERY_BATCH = 1`: `write_cache` embeds every query alone, and the manifest records `query_batch: 1`. `CachedEncoder` refuses query vectors from a cache without it. A refresh re-embeds those queries and keeps doc rows.
+  - The refresh took 5 minutes. All 262 doc rows are bit-identical. 3280 of 3281 query rows changed; the one that did not was already alone in its batch. The keys are unchanged.
+  - Tests: keyless tests pin one query per encoder call, the refusal of a batched query cache, and the re-embed that keeps doc rows. `tests/unit/test_query_parity.py` (marker `live_model`, skipped and never downloaded without the local model) pins that the cached query vector equals `Retriever._encode_query`'s (cosine above 0.99999); it failed on the old cache and passes on the new one.
+  - The dev report now says what it is: `passing`, `baseline` (true only when the dev gate passed and `--write-baseline` asked) and `query_batch`.
+- **Dev reference, batch 1 (not a passing baseline: `retrieval-g1-dev.json` has `passing: false`, `baseline: false`; `eval/baselines/` stays empty).**
+  The cache-based eval reproduces the in-memory batch-1 numbers exactly.
+  kb recall@5 / MRR: accented 0.920 / 0.7653, no_accent 0.598 / 0.4237, teencode 0.881 / 0.7343, typo 0.903 / 0.7449, english 0.886 / 0.7835.
+  Every later dev comparison is against these numbers, not the batch-16 ones above.
+- **Typo under batch 1: still fails.** typo kb MRR 0.7449 (interval 0.674 to 0.809, n 118) against 0.75, short by 0.0051, which is about 0.6 of a reciprocal rank over 118 items: one item moving from rank 2 to rank 1 adds 0.0042. The blocking cell is the only one, as before; nothing was re-tuned.
 
 ### Label suggestions recorded, not applied (coordinator decision 7)
 

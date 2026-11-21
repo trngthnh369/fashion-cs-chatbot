@@ -32,6 +32,11 @@ CACHE_VECTORS = "vectors.npy"
 # Stored half precision to keep the committed cache small; served as float32.
 CACHE_DTYPE = np.float16
 REFRESH_HINT = "run `uv run fashioncs embed-cache refresh` with the model installed"
+# Queries are cached the way serving embeds them: one per encoder call. The int8
+# graph quantizes activations per batch, so a query embedded inside a batch of 16
+# differs from the served vector (cosine about 0.985 on dev; phase-03-rag.md,
+# "Serving skew"). Doc rows keep their batched vectors until a new generation.
+QUERY_BATCH = 1
 
 
 @dataclass(frozen=True, slots=True)
@@ -156,6 +161,14 @@ class CachedEncoder:
         if vectors.dtype != CACHE_DTYPE or vectors.shape[1:] != (spec.dim,):
             raise EmbeddingCacheMiss(f"{cache_dir}: bad vector array; {REFRESH_HINT}")
         self._vectors = vectors
+        # None for a cache written before query rows were embedded one by one.
+        batch = manifest.get("query_batch")
+        if batch is not None and type(batch) is not int:  # a bool is not a size
+            raise EmbeddingCacheMiss(
+                f"{cache_dir}: bad query_batch {batch!r} in the manifest; "
+                f"{REFRESH_HINT}"
+            )
+        self.query_batch: int | None = batch
         self._index: dict[str, tuple[int, str]] = {
             key: (int(row), checksum)
             for key, (row, checksum) in manifest["entries"].items()
@@ -165,6 +178,11 @@ class CachedEncoder:
         return len(self._index)
 
     def encode(self, texts: Sequence[str], kind: Kind) -> Vectors:
+        if kind == "query" and texts and self.query_batch != QUERY_BATCH:
+            raise EmbeddingCacheMiss(
+                f"cached query vectors were embedded in batches, not as served "
+                f"(query_batch {self.query_batch!r}); {REFRESH_HINT}"
+            )
         rows: list[Vectors] = []
         for text in texts:
             found = self._index.get(cache_key(self.spec, text, kind))
@@ -200,7 +218,9 @@ def write_cache(
     """Write the cache for ``items`` (deduplicated, docs then queries, sorted).
 
     Rows already cached under the same fingerprint are reused, so adding inputs
-    only embeds the new ones; inputs no longer listed are dropped.
+    only embeds the new ones; inputs no longer listed are dropped. Queries are
+    embedded one per call (``QUERY_BATCH``), as serving embeds them; query rows
+    of a cache written in batches are embedded again.
     """
     unique = sorted(set(items))
     ordered = [i for i in unique if i[1] == "doc"] + [
@@ -216,10 +236,11 @@ def write_cache(
             matrix[row] = previous.encode([text], kind)[0]
         except EmbeddingCacheMiss:
             missing[kind].append(row)
-    for kind, rows in missing.items():
-        if rows:
-            vectors = encoder.encode([ordered[r][0] for r in rows], kind)
-            matrix[rows] = vectors.astype(CACHE_DTYPE)
+    if missing["doc"]:
+        vectors = encoder.encode([ordered[r][0] for r in missing["doc"]], "doc")
+        matrix[missing["doc"]] = vectors.astype(CACHE_DTYPE)
+    for row in missing["query"]:
+        matrix[row] = encoder.encode([ordered[row][0]], "query")[0].astype(CACHE_DTYPE)
     entries = {
         cache_key(spec, text, kind): (row, vector_checksum(matrix[row]))
         for row, (text, kind) in enumerate(ordered)
@@ -231,6 +252,7 @@ def write_cache(
         "rows": len(ordered),
         "dtype": "float16",
         "dim": spec.dim,
+        "query_batch": QUERY_BATCH,
         "entries": entries,
         # The exact model input of every row, for audit and parity probes.
         "inputs": [[kind, spec.model_input(text, kind)] for text, kind in ordered],

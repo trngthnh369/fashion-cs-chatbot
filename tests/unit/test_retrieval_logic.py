@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import importlib.util
+import json
 from pathlib import Path
 from typing import Any
 
@@ -37,6 +38,7 @@ from fashioncs.retrieval.encoder import (
     CachedEncoder,
     EmbeddingCacheMiss,
     EncoderSpec,
+    Kind,
     write_cache,
 )
 from fashioncs.retrieval.generations import Fusion, Thresholds, generation_1
@@ -316,9 +318,11 @@ class CountingEncoder:
 
     def __init__(self) -> None:
         self.seen: list[str] = []
+        self.calls: list[tuple[str, int]] = []  # (kind, texts in the call)
 
     def encode(self, texts: Any, kind: Any) -> Any:
         self.seen += list(texts)
+        self.calls.append((kind, len(texts)))
         return np.array([[len(t), 1.0, 0.0, 0.0] for t in texts], dtype=np.float32)
 
 
@@ -333,6 +337,67 @@ def test_the_cache_round_trips_and_reuses_rows(tmp_path: Path) -> None:
     assert cached.encode(["áo"], "doc")[0][0] == 2.0
     with pytest.raises(EmbeddingCacheMiss):
         cached.encode(["quần"], "query")  # dropped: no longer listed
+
+
+def test_queries_are_cached_one_per_call_as_serving_embeds_them(
+    tmp_path: Path,
+) -> None:
+    encoder = CountingEncoder()
+    items: list[tuple[str, Kind]] = [
+        ("áo", "doc"),
+        ("quần", "doc"),
+        ("đổi size", "query"),
+        ("trả hàng", "query"),
+    ]
+
+    write_cache(SPEC, tmp_path, items, encoder)
+
+    assert [n for kind, n in encoder.calls if kind == "query"] == [1, 1]
+    assert [n for kind, n in encoder.calls if kind == "doc"] == [2]
+    manifest = json.loads((tmp_path / CACHE_MANIFEST).read_text(encoding="utf-8"))
+    assert manifest["query_batch"] == 1
+
+
+def _as_batched_cache(cache: Path) -> None:
+    """Rewrite a manifest as a cache written before queries were embedded alone."""
+    manifest = json.loads((cache / CACHE_MANIFEST).read_text(encoding="utf-8"))
+    del manifest["query_batch"]
+    (cache / CACHE_MANIFEST).write_text(json.dumps(manifest), encoding="utf-8")
+
+
+def test_a_batched_query_cache_is_refused_for_queries_only(tmp_path: Path) -> None:
+    write_cache(
+        SPEC, tmp_path, [("áo", "doc"), ("đổi size", "query")], CountingEncoder()
+    )
+    _as_batched_cache(tmp_path)
+    cached = CachedEncoder(SPEC, tmp_path)
+
+    assert cached.encode(["áo"], "doc")[0][0] == 2.0
+    with pytest.raises(EmbeddingCacheMiss, match="batches"):
+        cached.encode(["đổi size"], "query")
+
+
+@pytest.mark.parametrize("bad", [True, 1.0, "1"])
+def test_a_malformed_query_batch_is_refused(tmp_path: Path, bad: object) -> None:
+    write_cache(SPEC, tmp_path, [("áo", "doc")], CountingEncoder())
+    manifest = json.loads((tmp_path / CACHE_MANIFEST).read_text(encoding="utf-8"))
+    manifest["query_batch"] = bad
+    (tmp_path / CACHE_MANIFEST).write_text(json.dumps(manifest), encoding="utf-8")
+
+    with pytest.raises(EmbeddingCacheMiss, match="bad query_batch"):
+        CachedEncoder(SPEC, tmp_path)
+
+
+def test_a_refresh_reembeds_batched_queries_and_keeps_doc_rows(tmp_path: Path) -> None:
+    items: list[tuple[str, Kind]] = [("áo", "doc"), ("đổi size", "query")]
+    write_cache(SPEC, tmp_path, items, CountingEncoder())
+    _as_batched_cache(tmp_path)
+    again = CountingEncoder()
+
+    write_cache(SPEC, tmp_path, items, again)
+
+    assert again.seen == ["đổi size"]  # the doc row is reused as it is
+    assert CachedEncoder(SPEC, tmp_path).encode(["đổi size"], "query").shape == (1, 4)
 
 
 def test_a_cache_from_another_model_is_refused(tmp_path: Path) -> None:

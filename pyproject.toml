@@ -77,6 +77,7 @@ asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
 markers = [
     "integration: needs the docker compose stack (Postgres + Redis)",
+    "live_model: needs the int8 model in the local Hugging Face cache (skipped, never downloaded, without it)",
 ]
 addopts = "-ra --strict-markers --import-mode=importlib"
 # Shared contract suites (tests/contracts) are imported by the test modules.

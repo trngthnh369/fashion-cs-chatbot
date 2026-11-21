@@ -33,7 +33,12 @@ from fashioncs.eval.retrieval_eval import (
     tune,
     tune_fusion,
 )
-from fashioncs.retrieval.encoder import CachedEncoder, Encoder, OnnxEncoder
+from fashioncs.retrieval.encoder import (
+    QUERY_BATCH,
+    CachedEncoder,
+    Encoder,
+    OnnxEncoder,
+)
 from fashioncs.retrieval.generations import (
     THRESHOLDS_DIR,
     Generation,
@@ -350,6 +355,7 @@ async def run_evaluate(
         )
         metrics = score(apply_fusion(records, generation.fusion), generation.thresholds)
         failures, floor = deterministic_gate(metrics)
+    wrote_baseline = write_baseline and split == "dev" and not failures
     report = {
         "generation_id": generation.generation_id,
         "build_id": pin.build_id,
@@ -360,11 +366,17 @@ async def run_evaluate(
         "failures": failures,
         # The deterministic floor (gate re-spec 2026-11-22): reported, not blocking.
         "floor": floor,
+        # A reference run, never a baseline, unless the dev gate passed and
+        # --write-baseline asked for one (eval/baselines/).
+        "passing": not failures,
+        "baseline": wrote_baseline,
+        # How the scored query vectors were embedded (serving embeds one per call).
+        "query_batch": QUERY_BATCH,
     }
     out = root / REPORT_DIR / f"retrieval-g{generation.generation_id}-{split}.json"
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(report, indent=1, sort_keys=True), encoding="utf-8")
-    if write_baseline and split == "dev" and not failures:
+    if wrote_baseline:
         base = root / BASELINE_DIR / f"retrieval-g{generation.generation_id}-dev.json"
         base.parent.mkdir(parents=True, exist_ok=True)
         _write_json(base, _rounded(metrics))
