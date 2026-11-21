@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import datetime
 from enum import StrEnum
 
-from sqlalchemy import func, select, text, update
+from sqlalchemy import case, func, select, text, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from fashioncs.db.models import (
@@ -35,9 +35,14 @@ class AlertKind(StrEnum):
     REQUESTER_FAILURES = "requester_verification_failures"
     ORDER_FAILURES = "order_verification_failures"
     PAGE_FAILURES = "page_verification_failures"
+    HANDOFF_OPENED = "handoff_opened"
+    HANDOFF_FAILED = "handoff_failed"
 
 
 ALERT_OPEN = "open"
+ALERT_ACKED = "acked"
+TAKEOVER_HANDOFF = "handoff"
+TAKEOVER_STAFF = "staff"
 
 
 async def conversation_for_update(
@@ -102,11 +107,139 @@ async def ticket_by_key(session: AsyncSession, key: str) -> HandoffTicket | None
 async def set_takeover(
     session: AsyncSession, conversation_id: str, at: datetime
 ) -> None:
+    """The handoff tool's takeover; one already in force (staff took it) stays."""
     await session.execute(
         update(Conversation)
-        .where(Conversation.conversation_id == conversation_id)
-        .values(takeover=True, takeover_at=at, updated_at=at)
+        .where(
+            Conversation.conversation_id == conversation_id,
+            Conversation.takeover.is_(False),
+        )
+        .values(
+            takeover=True,
+            takeover_at=at,
+            takeover_source=TAKEOVER_HANDOFF,
+            takeover_by=None,
+            released_at=None,
+            released_by=None,
+            updated_at=at,
+        )
     )
+
+
+async def staff_takeover(
+    session: AsyncSession, conversation_id: str, by: str, at: datetime
+) -> bool:
+    """Staff take the conversation; False if it does not exist.
+
+    A takeover already in force keeps its source and time and records who now
+    holds it.
+    """
+    row = await conversation_for_update(session, conversation_id)
+    if row is None:
+        return False
+    if row.takeover:
+        row.takeover_by = by
+    else:
+        row.takeover = True
+        row.takeover_at = at
+        row.takeover_source = TAKEOVER_STAFF
+        row.takeover_by = by
+        row.released_at = None
+        row.released_by = None
+    row.updated_at = at
+    return True
+
+
+async def failed_handoff_takeover(
+    session: AsyncSession, conversation_id: str, inbound_seq: int, at: datetime
+) -> None:
+    """No ticket could be written: take the chat anyway and tell staff, once.
+
+    Raised once per failed intent (``failures`` holds its message's seq), so a
+    crash and a retry of the same intent never raise it twice.
+    """
+    await set_takeover(session, conversation_id, at)
+    kind = AlertKind.HANDOFF_FAILED
+    seen = await session.scalar(
+        select(StaffAlert.alert_id)
+        .where(
+            StaffAlert.kind == kind.value,
+            StaffAlert.conversation_id == conversation_id,
+            StaffAlert.failures == inbound_seq,
+        )
+        .limit(1)
+    )
+    if seen is None:
+        session.add(
+            StaffAlert(
+                kind=kind.value,
+                subject=conversation_id,
+                conversation_id=conversation_id,
+                failures=inbound_seq,
+                status=ALERT_OPEN,
+                created_at=at,
+                priority="high",
+                ticket_id=None,
+            )
+        )
+
+
+def handoff_alert(
+    session: AsyncSession,
+    ticket_id: str,
+    conversation_id: str,
+    priority: str,
+    at: datetime,
+) -> None:
+    """The staff signal for a new ticket (never for a replay of one)."""
+    session.add(
+        StaffAlert(
+            kind=AlertKind.HANDOFF_OPENED.value,
+            subject=ticket_id,
+            conversation_id=conversation_id,
+            failures=0,
+            status=ALERT_OPEN,
+            created_at=at,
+            priority=priority,
+            ticket_id=ticket_id,
+        )
+    )
+
+
+async def count_open_alerts(session: AsyncSession) -> int:
+    found = await session.scalar(
+        select(func.count()).where(StaffAlert.status == ALERT_OPEN)
+    )
+    return int(found or 0)
+
+
+async def open_alerts(session: AsyncSession, limit: int) -> list[StaffAlert]:
+    """Open alerts, high priority first, then oldest first."""
+    rank = case(
+        (StaffAlert.priority == "high", 0),
+        (StaffAlert.priority == "normal", 1),
+        else_=2,
+    )
+    rows = await session.scalars(
+        select(StaffAlert)
+        .where(StaffAlert.status == ALERT_OPEN)
+        .order_by(rank, StaffAlert.created_at, StaffAlert.alert_id)
+        .limit(limit)
+    )
+    return list(rows)
+
+
+async def acknowledge_alert(
+    session: AsyncSession, alert_id: int, by: str, at: datetime
+) -> bool:
+    """Mark an open alert seen by ``by``; False if no open alert has that id."""
+    result = await session.execute(
+        update(StaffAlert)
+        .where(StaffAlert.alert_id == alert_id, StaffAlert.status == ALERT_OPEN)
+        .values(status=ALERT_ACKED, acked_at=at, acked_by=by)
+        .returning(StaffAlert.alert_id)
+    )
+    return result.scalar_one_or_none() is not None
 
 
 async def lock_page_lookups(session: AsyncSession, page_id: str) -> None:

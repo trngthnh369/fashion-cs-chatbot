@@ -169,7 +169,20 @@ async def test_a_missing_size_is_asked_with_the_sizes_that_exist() -> None:
     assert tools.inputs("get_price") == []
 
 
-async def test_an_unbuilt_flow_is_reported_not_answered() -> None:
+def _without_complaint(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Every routed flow has a node now; drop one to reach the unbuilt path."""
+    from types import MappingProxyType
+
+    from fashioncs.engine import controller as module
+
+    kept = {f: n for f, n in module.STATEFUL.items() if f is not Flow.COMPLAINT}
+    monkeypatch.setattr(module, "STATEFUL", MappingProxyType(kept))
+
+
+async def test_an_unbuilt_flow_is_reported_not_answered(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _without_complaint(monkeypatch)
     engine, tools, _ = controller(output((Intent.COMPLAINT, 0.9)))
 
     outcome = await engine.handle(TurnInput("giao hàng chậm quá"))
@@ -543,7 +556,10 @@ async def test_an_unclear_policy_lookup_asks_which_policy() -> None:
     assert outcome.segments == (Ask(AskKind.POLICY_UNCLEAR),)
 
 
-async def test_an_answer_next_to_an_unbuilt_flow_is_partial() -> None:
+async def test_an_answer_next_to_an_unbuilt_flow_is_partial(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _without_complaint(monkeypatch)
     engine, _, _ = controller(
         output(
             (Intent.PRODUCT_INFO, 0.9),

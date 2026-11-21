@@ -15,7 +15,7 @@ from typing import Any, Literal
 from pydantic import BaseModel, ConfigDict, field_validator
 
 from fashioncs.domain.sizing import FitPref
-from fashioncs.engine.drafts import OrderDraft, ReturnDraft
+from fashioncs.engine.drafts import CommitKind, OrderDraft, ReturnDraft
 from fashioncs.engine.memory import EMPTY, Focus, Memory, Pending, Slots
 from fashioncs.engine.register import DEFAULT, PAIRS, Register
 from fashioncs.engine.render import AskKind
@@ -38,7 +38,7 @@ class CommitIntent(_Model):
     turn's message: a retry of the same message resumes without re-reading it.
     """
 
-    kind: Literal["draft_order", "return_request"]
+    kind: CommitKind
     payload: dict[str, Any]  # the tool input, idempotency key included
     key: str
     version: int

@@ -1,7 +1,9 @@
 """``handoff_to_staff``: open a ticket and put the conversation in takeover.
 
 Never blocked by newer customer messages (no commit-point check): a handoff is the
-safe outcome, and later messages are attached to its ticket (Phase 6).
+safe outcome, and later messages are attached to its ticket (Phase 6). A new
+ticket raises one ``handoff_opened`` staff alert with its priority, in the same
+transaction; a replay raises none.
 """
 
 from __future__ import annotations
@@ -13,7 +15,12 @@ from enum import StrEnum
 from pydantic import Field
 
 from fashioncs.db.models import HandoffTicket
-from fashioncs.db.operations import get_draft, set_takeover, ticket_by_key
+from fashioncs.db.operations import (
+    get_draft,
+    handoff_alert,
+    set_takeover,
+    ticket_by_key,
+)
 from fashioncs.tools.authz import owned_conversation
 from fashioncs.tools.base import (
     ErrorCode,
@@ -100,4 +107,5 @@ async def handoff_to_staff(inp: HandoffInput, ctx: ToolContext) -> Ok[HandoffRes
             )
         )
         await set_takeover(session, ctx.conversation_id, now)
+        handoff_alert(session, ticket_id, ctx.conversation_id, inp.priority.value, now)
     return ok(HandoffResult(ticket_id=ticket_id, takeover=True), ctx, "handoff_tickets")

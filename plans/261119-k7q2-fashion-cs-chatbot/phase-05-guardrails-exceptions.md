@@ -1,6 +1,6 @@
 ---
 phase_id: phase-05-guardrails-exceptions
-status: pending
+status: in_progress
 effort: large
 ---
 
@@ -93,3 +93,70 @@ The injection guard has a configurable action (`log`, `warn`, `block`), default 
 ## Risks
 
 - Over-blocking: heuristics tuned on the injection suite and on normal messages to keep false positives near zero.
+
+## Slice 1 (2026-11-22, offline): staff takeover, staff alerts, complaint flow
+
+Coordinator decision (2026-11-22): start Phase 5 offline with staff takeover (the bot stops replying the moment staff take a conversation, resumes only on explicit release, durable state survives a restart), staff alerts, and the complaint flow on top of them. The other guards, budget reservation, redaction and channels are not in this slice.
+
+Design, written before the code:
+- **Takeover stays one flag**, `conversations.takeover`, now with who and why: migration 0008 adds `takeover_source` (`handoff` or `staff`), `takeover_by`, `released_at` and `released_by`.
+  - Staff take a conversation with `fashioncs staff take <conversation_id> --by <staff>`.
+  - The handoff tool still sets the flag in the ticket's transaction (source `handoff`).
+- **Explicit release only** (coordinator decision; it replaces the matrix's "until release or timeout"). `fashioncs staff release <conversation_id> --by <staff>` clears the flag and, through the state compare-and-set, any pending ask or flow, so a post-release "ok" never confirms a draft quoted before staff stepped in. Release leaves tickets open; nothing in the spec closes them.
+- **Checked twice per turn.** At load (as today: no flow, no model call), and again right before the reply is recorded, inside the save transaction with the conversation row locked.
+  - A takeover that appeared during the turn suppresses the reply. The saved state then has no pending ask, so it never asks a question the customer did not see.
+  - The only exemption is this turn's own handoff, whose "staff will help" acknowledgement must go out.
+  - `engine.takeover.may_send` is the same check, for the Phase 6 adapter right before the platform send.
+  - Engine side only: page-echo and inbox-assignment signals need channel code (Phase 6).
+- **Staff alerts.** Migration 0008 widens the alert kinds with `handoff_opened` and adds `priority`, `ticket_id`, `acked_at` and `acked_by` (status `open` or `acked`).
+  - The handoff tool raises one `handoff_opened` alert, with the ticket's priority, on the new-ticket branch only (a replay raises none).
+  - `fashioncs staff alerts` lists open alerts (ids, kind, priority, time; never customer text). `fashioncs staff ack <alert_id> --by <staff>` acknowledges one.
+- **Complaint flow** (matrix row 5).
+  - Triggers:
+    - the complaint intent;
+    - a negative sentiment from the model corroborated in code by a complaint phrase in the customer's own words, folded through `knowledge/normalize.py`, because sentiment alone is a model proposal.
+  - Routing puts the complaint flow first, so it is never deferred to `MORE_TOPICS` and its handoff is the turn's commit.
+  - The flow hands off at once with priority `high`, through the commit protocol (a new commit kind `handoff`: intent saved first, the ticket idempotent by key, a crash resumes to one ticket).
+  - Waiting for an order id first would lose a complaint whose customer never answers. So the reply apologises and says staff will follow up first, and asks for the order id when the message carried none; the answer reaches staff, who now hold the conversation.
+  - The order id is collected, never looked up; the reply states no order fact and promises no compensation (fixed rendered text, tested).
+  - The ticket summary is built from state, not model text: reason, priority, the order id (typed in the message or remembered), sentiment, the intents read, whether a draft is open, and the `transcript_ref` pointer. Customer message text stays in the turns table and is not copied into the summary (the data boundary).
+- **Tests**:
+  - unit tests for the trigger, routing, the flow, the summary and the rendered text;
+  - integration tests for a staff take mid-turn suppressing the reply;
+  - a restart (a fresh runner and session factory on the same database stays silent while taken over and replies after release);
+  - release clearing a pending confirm;
+  - alerts on a new ticket only, with acknowledge;
+  - a complaint end to end with and without an order id;
+  - a crash between the ticket and the final save, giving one ticket and the acknowledgement sent.
+
+Results (2026-11-22):
+- Built as designed:
+  - migration 0008 (applied to the dev database; additive only);
+  - `db.operations` (`set_takeover` keeps a takeover already in force, `staff_takeover`, `handoff_alert`, `open_alerts`, `acknowledge_alert`);
+  - `engine/takeover.py` (`take`, `release`, `may_send`, `staff_id`) and the `fashioncs staff take|release|alerts|ack` commands, which check the staff id before any database work;
+  - the runner's pre-send check (`TurnRunner._save`);
+  - the `handoff` commit kind (`engine/commit.py`; the kind switches are exhaustive under `mypy --strict`);
+  - `engine/complaint.py` and the complaint routing (`engine/routing.py`).
+- Matrix rows:
+  - row 5 is covered;
+  - row 20 is covered engine side: the handoff, staff taking a chat, the check at load and before the reply, explicit release. The page-echo and inbox-assignment signals and the check right before the platform send (`may_send`) wait for the Phase 6 channel.
+- Choices to confirm:
+  - The ticket summary carries no customer text. The matrix's "last customer messages" is served by `transcript_ref` (the turns table), per the data boundary.
+  - A complaint hands off at once and asks for the order id in the same reply, instead of asking first.
+  - Explicit release only, no timeout.
+- Tests:
+  - `tests/unit/test_complaint.py` (26 cases) and `tests/unit/test_staff_cli.py`;
+  - `tests/integration/test_staff_takeover.py`: one ticket and alert per complaint, acknowledge, restart and release, a staff take mid-turn, release dropping a pending ask, a crash after the ticket, unknown chats.
+  - The two controller tests of the unbuilt path now drop the complaint node explicitly, since every routed flow has one.
+
+- After the one end review (code and security reviewers, 0 CRITICAL, 0 HIGH):
+  - **A complaint handoff that cannot be written no longer leaves the customer silent and unknown to staff.** A final refusal, or a transient failure past the commit retries, makes the runner take the chat itself and raise one `handoff_failed` alert (migration 0009, high priority, once per intent). The intent is then dropped.
+  - **The exemption is stricter.** This turn's own handoff acknowledgement goes out only if no staff member holds the chat (`takeover_by` unset). Once staff have taken it, even that stays unsent, though the ticket is still made.
+  - **The lexicon.** "thai do", "chan qua" and "qua te"/"te qua" are dropped (they fold onto neutral words), and a negation in the two words before a phrase cancels it. The summary says whether the intent or the corroborated sentiment triggered it.
+  - **The CLI.** Staff ids are letters, digits and `._@-` only, up to 64 (no newlines or escape sequences in the audit columns); conversation ids and alert ids are checked before any database work. `staff alerts --limit N` prints how many more are open. `release` reports a kept confirmed write, which resumes on the next message.
+  - A new take clears the previous release's who and when.
+  - `may_send` documents that it is a read, not a lock, for the Phase 6 send.
+- Not built, recorded:
+  - A rate limit on complaint handoffs across identities (alert noise) and a per-page alert cap: a later Phase 5 guard.
+  - Staff attribution is self-asserted and overwritten in place: real authentication and an append-only audit row come before any HTTP exposure.
+  - A complaint can silence the bot in its own conversation until release; that follows from explicit-release-only.

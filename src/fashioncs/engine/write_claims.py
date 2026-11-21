@@ -102,6 +102,21 @@ class ProductsFound:
     names: tuple[str, ...]
 
 
+@dataclass(frozen=True, slots=True)
+class ComplaintHeard:
+    """The complaint flow's apology; asks for the order id when none was given.
+
+    Fixed text: no order fact, no compensation, no promise of an outcome.
+    """
+
+    ask_order_id: bool
+
+
+@dataclass(frozen=True, slots=True)
+class ComplaintHandedOff:
+    """Only after ``handoff_to_staff`` returned a ticket for a complaint."""
+
+
 WriteSegment = (
     DraftSummary
     | DraftAck
@@ -114,6 +129,8 @@ WriteSegment = (
     | QuantityLimit
     | StaffWillHelp
     | ProductsFound
+    | ComplaintHeard
+    | ComplaintHandedOff
 )
 
 # The same classes as a tuple, for ``isinstance`` dispatch in ``engine.render``.
@@ -129,6 +146,8 @@ WRITE_TYPES = (
     QuantityLimit,
     StaffWillHelp,
     ProductsFound,
+    ComplaintHeard,
+    ComplaintHandedOff,
 )
 
 METHODS: dict[Language, dict[Method, str]] = {
@@ -300,6 +319,26 @@ def write_sentence(segment: WriteSegment, reg: Register, language: Language) -> 
         if vi:
             return f"mỗi đơn {s} nhận tối đa {segment.limit} sản phẩm cho một mẫu ạ"
         return f"We take at most {segment.limit} of one item per order"
+    if isinstance(segment, ComplaintHeard):
+        if vi:
+            sorry = f"{s} rất xin lỗi vì trải nghiệm chưa tốt của {a}"
+            if segment.ask_order_id:
+                return (
+                    f"{sorry}, {a} gửi giúp {s} mã đơn hàng để nhân viên kiểm tra "
+                    "nhanh hơn nha"
+                )
+            return sorry
+        sorry = "We are very sorry about your experience"
+        if segment.ask_order_id:
+            return f"{sorry}; please send us your order number so staff can check it"
+        return sorry
+    if isinstance(segment, ComplaintHandedOff):
+        if vi:
+            return (
+                f"{s} đã chuyển ngay cho nhân viên để ưu tiên xử lý, nhân viên sẽ "
+                f"liên hệ {a} sớm nhất"
+            )
+        return "We have passed this to our staff as a priority; they will contact you"
     if isinstance(segment, StaffWillHelp):
         if vi:
             return f"{s} đã chuyển cho nhân viên, nhân viên sẽ liên hệ hỗ trợ {a} nha"

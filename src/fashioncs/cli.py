@@ -544,3 +544,135 @@ def eval_ci() -> None:
 def eval_local() -> None:
     """Evaluation with real models (spends API credit)."""
     _not_yet("Phase 7")
+
+
+# --- staff (Phase 5: takeover, release, alerts) -------------------------------------
+
+staff_app = typer.Typer(
+    help="Staff actions: take or release a conversation, read and ack alerts.",
+    no_args_is_help=True,
+)
+app.add_typer(staff_app, name="staff")
+StaffOption = Annotated[
+    str, typer.Option("--by", help="Staff id, kept with the change.")
+]
+ALERT_LIMIT = 50
+MAX_ALERT_ID = 2**63 - 1  # staff_alerts.alert_id is a bigint
+CONVERSATION_ID = r"[A-Za-z0-9:._-]{1,64}"
+
+
+def _staff_call[T](work: Callable[[Any], Awaitable[T]]) -> T:
+    from fashioncs.db.engine import create_session_factory
+
+    return _with_engine(lambda engine: work(create_session_factory(engine)))
+
+
+def _conversation_id(value: str) -> str:
+    """A conversation id as the engine writes them, checked before any work."""
+    import re
+
+    if re.fullmatch(CONVERSATION_ID, value) is None:
+        typer.echo("a conversation id of 1 to 64 letters, digits or :._-", err=True)
+        raise typer.Exit(2)
+    return value
+
+
+def _staff_id(by: str) -> str:
+    """The ``--by`` value, checked before any database work (exit 2 if bad)."""
+    from fashioncs.engine.takeover import staff_id
+
+    try:
+        return staff_id(by)
+    except ValueError as exc:
+        typer.echo(str(exc), err=True)
+        raise typer.Exit(2) from exc
+
+
+@staff_app.command("take")
+def staff_take(conversation_id: str, by: StaffOption) -> None:
+    """Take a conversation: the bot stops replying until it is released."""
+    from fashioncs.engine.takeover import take
+
+    conversation_id = _conversation_id(conversation_id)
+    staff = _staff_id(by)
+    result = _staff_call(
+        lambda sessions: take(sessions, conversation_id, staff, datetime.now(UTC))
+    )
+    if result == "unknown":
+        typer.echo(f"no conversation {conversation_id}", err=True)
+        raise typer.Exit(1)
+    typer.echo(f"{conversation_id}: taken by {staff}; the bot is silent")
+
+
+@staff_app.command("release")
+def staff_release(conversation_id: str, by: StaffOption) -> None:
+    """Give a conversation back to the bot (the only way it resumes)."""
+    from fashioncs.engine.takeover import release
+
+    conversation_id = _conversation_id(conversation_id)
+    staff = _staff_id(by)
+    released = _staff_call(
+        lambda sessions: release(sessions, conversation_id, staff, datetime.now(UTC))
+    )
+    if released.status == "unknown":
+        typer.echo(f"no conversation {conversation_id}", err=True)
+        raise typer.Exit(1)
+    if released.status == "not_taken":
+        typer.echo(f"{conversation_id} is not taken over; nothing to release")
+        return
+    ask = released.dropped_ask
+    dropped = f"; dropped pending ask {ask}" if ask else ""
+    kept = released.kept_commit
+    resumes = f"; a confirmed {kept} write resumes on the next message" if kept else ""
+    typer.echo(f"{conversation_id}: released to the bot{dropped}{resumes}")
+
+
+@staff_app.command("alerts")
+def staff_alerts(
+    limit: Annotated[
+        int, typer.Option("--limit", min=1, max=500, help="Alerts to show.")
+    ] = ALERT_LIMIT,
+) -> None:
+    """Open alerts, high priority first (ids, kind and time; no customer text)."""
+    from zoneinfo import ZoneInfo
+
+    from fashioncs.db.operations import count_open_alerts, open_alerts
+
+    async def listed(sessions: Any) -> tuple[list[Any], int]:
+        async with sessions() as session:
+            return await open_alerts(session, limit), await count_open_alerts(session)
+
+    vn = ZoneInfo("Asia/Ho_Chi_Minh")
+    rows, total = _staff_call(listed)
+    if not rows:
+        typer.echo("no open alerts")
+        return
+    for a in rows:
+        at = a.created_at.astimezone(vn).strftime("%Y-%m-%d %H:%M")
+        ticket = f" ticket {a.ticket_id}" if a.ticket_id else ""
+        typer.echo(
+            f"#{a.alert_id} {a.priority} {a.kind} {at} "
+            f"conversation {a.conversation_id}{ticket}"
+        )
+    if total > len(rows):
+        typer.echo(f"... {total - len(rows)} more open alerts (--limit to see them)")
+
+
+@staff_app.command("ack")
+def staff_ack(
+    alert_id: Annotated[int, typer.Argument(min=1, max=MAX_ALERT_ID)],
+    by: StaffOption,
+) -> None:
+    """Acknowledge an open alert."""
+    from fashioncs.db.operations import acknowledge_alert
+
+    staff = _staff_id(by)
+
+    async def acked(sessions: Any) -> bool:
+        async with sessions.begin() as session:
+            return await acknowledge_alert(session, alert_id, staff, datetime.now(UTC))
+
+    if not _staff_call(acked):
+        typer.echo(f"no open alert #{alert_id}", err=True)
+        raise typer.Exit(1)
+    typer.echo(f"alert #{alert_id} acknowledged by {staff}")

@@ -351,7 +351,7 @@ Integration (dev stack, `fashioncs_test`): a full draft order over several turns
   - A resume that opened a ticket ends the run: the newer message belongs to staff, and the bot only says what happened to the write.
   - An escalation whose own handoff fails keeps the intent and answers `unavailable`, so the job's retry tries staff again.
 - Deviation, conservative choice: the runner runs each turn through `TurnGraph`, but loading state, the commit points and the final save live in the runner around the graph, not as graph nodes. The graph keeps only the pure steps, so the graph-equals-plain test stays meaningful and writes cannot run in a replayed node. No LangGraph checkpointer is used.
-- Not built: store pickup, more than one line per draft, `complaint` (waits for the Phase 5 staff takeover).
+- Not built: store pickup, more than one line per draft. `complaint` is built in Phase 5 slice 1 (`phase-05-guardrails-exceptions.md`), on the staff takeover.
 
 ### Tests (slice 4)
 

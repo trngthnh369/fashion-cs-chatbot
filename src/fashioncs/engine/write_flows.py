@@ -26,6 +26,7 @@ from typing import Annotated
 from pydantic import TypeAdapter, ValidationError
 
 from fashioncs.domain.shipping import Method
+from fashioncs.engine.complaint import complaint
 from fashioncs.engine.drafts import (
     CommitRequest,
     DraftLine,
@@ -563,5 +564,9 @@ def _return_confirm(draft: ReturnDraft) -> FlowResult:
 
 
 STATEFUL: Mapping[Flow, StatefulNode] = MappingProxyType(
-    {Flow.ORDER_CAPTURE: order_capture, Flow.RETURN_EXCHANGE: return_exchange}
+    {
+        Flow.ORDER_CAPTURE: order_capture,
+        Flow.RETURN_EXCHANGE: return_exchange,
+        Flow.COMPLAINT: complaint,
+    }
 )

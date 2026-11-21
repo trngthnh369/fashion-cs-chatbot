@@ -10,12 +10,18 @@
 A crash anywhere before step 3 leaves the intent saved, and the next run resumes
 it with the same input: an existing row is replayed, never duplicated; a write
 that never happened meets the newer mark and aborts.
+
+A ``handoff`` intent is a ticket with no draft behind it (the complaint flow): its
+write is the handoff itself, it never aborts (the handoff tool has no commit-point
+check) and it is never escalated, since escalating means another handoff. A final
+refusal comes back ``rejected``; the runner then takes the chat without a ticket
+and raises a ``handoff_failed`` alert, so the customer is never left silent.
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Literal
+from typing import Literal, assert_never
 
 import structlog
 
@@ -24,6 +30,7 @@ from fashioncs.engine.gateway import WriteGateway
 from fashioncs.engine.render import Segment
 from fashioncs.engine.state import CommitIntent
 from fashioncs.engine.write_claims import (
+    ComplaintHandedOff,
     DraftAck,
     ReturnAck,
     ReturnIneligible,
@@ -34,7 +41,7 @@ from fashioncs.engine.write_claims import (
 from fashioncs.tools.authz import OWNER_ONLY_ISSUE
 from fashioncs.tools.base import Err, ErrorCode, Ok
 from fashioncs.tools.draft_order import DraftOrderInput, draft_idempotency_key
-from fashioncs.tools.handoff import HandoffInput, HandoffReason, Priority
+from fashioncs.tools.handoff import HandoffInput, HandoffReason, Priority, handoff_key
 from fashioncs.tools.returns import (
     ReturnOutcome,
     ReturnRequestInput,
@@ -55,7 +62,16 @@ def build_intent(
     request: CommitRequest, conversation_id: str, inbound_hwm: int, inbound_seq: int
 ) -> CommitIntent:
     """The exact tool input, validated by the tool's own schema, with its key."""
-    if request.kind == "draft_order":
+    if request.kind == "handoff":
+        ticket = HandoffInput.model_validate(
+            {
+                **request.payload,
+                "transcript_ref": transcript_ref(conversation_id, inbound_hwm),
+            }
+        )
+        key = handoff_key(conversation_id, ticket)
+        payload = ticket.model_dump(mode="json")
+    elif request.kind == "draft_order":
         draft = DraftOrderInput.model_validate(
             {**request.payload, "idempotency_key": PLACEHOLDER_KEY}
         )
@@ -63,10 +79,12 @@ def build_intent(
         payload = draft.model_copy(update={"idempotency_key": key}).model_dump(
             mode="json"
         )
-    else:
+    elif request.kind == "return_request":
         ret = ReturnRequestInput.model_validate(request.payload)
         key = return_idempotency_key(conversation_id, ret)
         payload = ret.model_dump(mode="json")
+    else:
+        assert_never(request.kind)
     return CommitIntent(
         kind=request.kind,
         payload=payload,
@@ -93,8 +111,13 @@ class CommitResult:
     handed_off: bool = False
 
 
+def transcript_ref(conversation_id: str, inbound_hwm: int) -> str:
+    """Where staff read the messages: a pointer, never the text itself."""
+    return f"conversation:{conversation_id}@{inbound_hwm}"
+
+
 def _transcript(conversation_id: str, intent: CommitIntent) -> str:
-    return f"conversation:{conversation_id}@{intent.inbound_hwm}"
+    return transcript_ref(conversation_id, intent.inbound_hwm)
 
 
 async def _handoff(
@@ -123,6 +146,10 @@ async def escalate(
     writes: WriteGateway, conversation_id: str, intent: CommitIntent, why: str
 ) -> CommitResult:
     """Hand the request to staff instead of retrying; ``failed`` if even that fails."""
+    if intent.kind == "handoff":
+        # The write was the handoff: another one would fail the same way, so
+        # the runner falls back to a takeover without a ticket.
+        return CommitResult("rejected", reason=why or "handoff")
     summary = (
         "Đơn nháp chưa ghi được, cần nhân viên hỗ trợ khách."
         if intent.kind == "draft_order"
@@ -198,14 +225,34 @@ async def _return(
     return CommitResult("done", (ReturnAck(request_id),), handed_off=True)
 
 
+async def _ticket(writes: WriteGateway, intent: CommitIntent) -> CommitResult:
+    """The handoff is the write: idempotent by its key, never aborted."""
+    ticket = HandoffInput.model_validate(intent.payload)
+    made = await writes.handoff_to_staff(ticket)
+    if isinstance(made, Err):
+        if made.code in TRANSIENT:
+            return CommitResult("failed", reason=made.code.value)
+        return CommitResult("rejected", reason=made.code.value)
+    ack: Segment = (
+        ComplaintHandedOff()
+        if ticket.reason_code is HandoffReason.COMPLAINT
+        else StaffWillHelp()
+    )
+    return CommitResult("done", (ack,), handed_off=True)
+
+
 async def execute(
     writes: WriteGateway, conversation_id: str, intent: CommitIntent
 ) -> CommitResult:
     """Make the saved write (idempotent), then its handoff."""
-    if intent.kind == "draft_order":
+    if intent.kind == "handoff":
+        result = await _ticket(writes, intent)
+    elif intent.kind == "draft_order":
         result = await _draft(writes, conversation_id, intent)
-    else:
+    elif intent.kind == "return_request":
         result = await _return(writes, conversation_id, intent)
+    else:
+        assert_never(intent.kind)
     log.info("commit", kind=intent.kind, status=result.status, reason=result.reason)
     if result.status == "rejected":
         return await escalate(writes, conversation_id, intent, result.reason or "")

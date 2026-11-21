@@ -28,7 +28,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
-from typing import Literal, Protocol
+from typing import Literal, Protocol, assert_never
 
 import structlog
 from pydantic import ValidationError
@@ -42,10 +42,14 @@ from fashioncs.db.conversations import (
     locked_conversation,
     save_state,
 )
-from fashioncs.db.operations import inbound_high_water_mark
+from fashioncs.db.operations import (
+    conversation_for_update,
+    failed_handoff_takeover,
+    inbound_high_water_mark,
+)
 from fashioncs.engine.commit import CommitResult, build_intent, escalate, execute
 from fashioncs.engine.controller import Controller, TurnInput, TurnOutcome
-from fashioncs.engine.drafts import MAX_ABORTS
+from fashioncs.engine.drafts import MAX_ABORTS, CommitKind
 from fashioncs.engine.gateway import (
     RegistryTools,
     RegistryWrites,
@@ -66,10 +70,12 @@ from fashioncs.engine.state import (
     state_of,
 )
 from fashioncs.engine.understanding import Entities, Language, Understanding
+from fashioncs.engine.write_claims import ComplaintHandedOff, StaffWillHelp
 from fashioncs.engine.write_flows import STATEFUL
 from fashioncs.knowledge.normalize import Teencode
 from fashioncs.llm.port import LLMClient, Message
 from fashioncs.tools.base import ToolContext, VerifiedCaller
+from fashioncs.tools.handoff import HandoffInput, HandoffReason
 
 log = structlog.get_logger(__name__)
 
@@ -78,11 +84,13 @@ HISTORY_TURNS = 6
 MAX_COMMIT_ATTEMPTS = 3
 # A draft left this long without a message is dropped (its contact details too).
 DRAFT_TTL = timedelta(hours=72)
-FLOW_OF_KIND = {
+FLOW_OF_KIND: dict[CommitKind, Flow] = {
     "draft_order": Flow.ORDER_CAPTURE,
     "return_request": Flow.RETURN_EXCHANGE,
+    "handoff": Flow.COMPLAINT,
 }
-RECONFIRM_OF_KIND = {
+# Only drafts are confirmed again after an abort; a handoff never aborts.
+RECONFIRM_OF_KIND: dict[CommitKind, AskKind] = {
     "draft_order": AskKind.RECONFIRM,
     "return_request": AskKind.CONFIRM_RETURN,
 }
@@ -128,6 +136,12 @@ class _Loaded:
 
 
 @dataclass(frozen=True, slots=True)
+class _Saved:
+    version: int
+    sent: bool  # False: the reply was withheld (staff took the chat meanwhile)
+
+
+@dataclass(frozen=True, slots=True)
 class _Step:
     """What a run leads to: the next memory, what to say, the intent to keep."""
 
@@ -138,14 +152,20 @@ class _Step:
     advance: bool = True  # False: the job's retry must see this message again
 
 
-def _without_draft(memory: Memory, kind: str) -> Memory:
+def _without_draft(memory: Memory, kind: CommitKind) -> Memory:
     if kind == "draft_order":
         return replace(memory, order=None, pending=None)
-    return replace(memory, ret=None, pending=None)
+    if kind == "return_request":
+        return replace(memory, ret=None, pending=None)
+    if kind == "handoff":
+        return replace(memory, pending=None)
+    assert_never(kind)
 
 
 def _after_abort(memory: Memory, intent: CommitIntent) -> Memory:
     """The draft must be quoted and confirmed again; its version moves on."""
+    if intent.kind == "handoff":  # pragma: no cover - a handoff never aborts
+        return replace(memory, pending=None)
     flow = FLOW_OF_KIND[intent.kind]
     pending = Pending(flows=(flow.value,), ask=RECONFIRM_OF_KIND[intent.kind].value)
     if intent.kind == "draft_order":
@@ -159,7 +179,9 @@ def _after_abort(memory: Memory, intent: CommitIntent) -> Memory:
     return replace(memory, ret=ret, pending=pending)
 
 
-def _aborts(memory: Memory, kind: str) -> int:
+def _aborts(memory: Memory, kind: CommitKind) -> int:
+    if kind == "handoff":  # pragma: no cover - a handoff never aborts
+        return 0
     draft = memory.order if kind == "draft_order" else memory.ret
     return draft.aborts if draft is not None else 0
 
@@ -273,8 +295,28 @@ class TurnRunner:
         state: ConversationState,
         expected: int,
         reply: str | None = None,
-    ) -> int:
+        own_handoff: bool = False,
+    ) -> _Saved:
+        """Save the state, and record the reply unless staff took the chat meanwhile.
+
+        The takeover is read again here, with the row locked, right before the
+        reply is recorded: staff who took the conversation while this turn ran
+        win, and the state saved then asks nothing the customer will not see.
+        The turn's own handoff is the one exemption: its acknowledgement goes out.
+        """
         async with self.sessions.begin() as session:
+            sent = reply is not None
+            if sent:
+                row = await conversation_for_update(session, loaded.conversation_id)
+                # Exempt only a takeover this turn's own handoff made and no staff
+                # member has taken since: once staff hold the chat, silence.
+                ours = own_handoff and row is not None and row.takeover_by is None
+                if row is not None and row.takeover and not ours:
+                    log.info("reply_suppressed", reason="takeover")
+                    sent = False
+                    state = state.model_copy(
+                        update={"pending_flows": (), "pending_ask": None}
+                    )
             saved = await save_state(
                 session,
                 loaded.conversation_id,
@@ -285,9 +327,9 @@ class TurnRunner:
             )
             if not saved:
                 raise StateConflict(loaded.conversation_id)
-            if reply is not None:
+            if sent and reply is not None:
                 await insert_reply(session, loaded.conversation_id, reply, self.clock())
-        return expected + 1
+        return _Saved(expected + 1, sent)
 
     def _writes(self, loaded: _Loaded, intent: CommitIntent) -> WriteGateway:
         # Always the confirming turn's mark: a newer message must abort the write.
@@ -312,10 +354,14 @@ class TurnRunner:
             return await self._aborted(
                 loaded, intent, memory, result, writes, tools, _neutral(intent.language)
             )
+        if result.status == "rejected":  # a handoff refused for good
+            return await self._without_ticket(loaded, intent, memory)
         attempts = intent.attempts + 1
         if attempts < MAX_COMMIT_ATTEMPTS:
             kept = intent.model_copy(update={"attempts": attempts})
             return _Step(memory, (), kept, result, advance=False)
+        if intent.kind == "handoff":  # still failing: staff take it without one
+            return await self._without_ticket(loaded, intent, memory)
         gave_up = await escalate(writes, loaded.conversation_id, intent, "attempts")
         if gave_up.status != "done":  # not even staff reached: keep it, retry later
             kept = intent.model_copy(update={"attempts": attempts})
@@ -323,6 +369,21 @@ class TurnRunner:
         return _Step(
             _without_draft(memory, intent.kind), gave_up.segments, None, gave_up
         )
+
+    async def _without_ticket(
+        self, loaded: _Loaded, intent: CommitIntent, memory: Memory
+    ) -> _Step:
+        """The handoff could not be written: take the chat and alert staff (once)."""
+        async with self.sessions.begin() as session:
+            await failed_handoff_takeover(
+                session, loaded.conversation_id, intent.inbound_seq, self.clock()
+            )
+        log.warning("handoff_without_ticket", attempts=intent.attempts)
+        reason = HandoffInput.model_validate(intent.payload).reason_code
+        complaint = reason is HandoffReason.COMPLAINT
+        ack: Segment = ComplaintHandedOff() if complaint else StaffWillHelp()
+        result = CommitResult("done", (ack,), reason="no_ticket", handed_off=True)
+        return _Step(_without_draft(memory, intent.kind), (ack,), None, result)
 
     async def _aborted(
         self,
@@ -348,7 +409,7 @@ class TurnRunner:
         return _Step(requoted, shown, None, result)
 
     async def _requote(
-        self, u: Understanding, memory: Memory, kind: str, tools: ToolGateway
+        self, u: Understanding, memory: Memory, kind: CommitKind, tools: ToolGateway
     ) -> tuple[tuple[Segment, ...], Memory]:
         """Show the draft again, freshly quoted, after an aborted write."""
         flow = FLOW_OF_KIND[kind]
@@ -393,12 +454,15 @@ class TurnRunner:
             handled_seq=loaded.state.handled_seq,
             language=language,
         )
-        version = await self._save(loaded, pending_state, loaded.version)
+        version = (await self._save(loaded, pending_state, loaded.version)).version
         writes = self._writes(loaded, intent)
         result = await execute(writes, loaded.conversation_id, intent)
         if result.status == "done":
             memory = _without_draft(outcome.memory, intent.kind)
             step = _Step(memory, (*said, *result.segments), None, result)
+        elif result.status == "rejected":  # a handoff refused for good
+            fallback = await self._without_ticket(loaded, intent, outcome.memory)
+            step = replace(fallback, segments=(*said, *fallback.segments))
         elif result.status == "aborted":
             aborted = await self._aborted(
                 loaded,
@@ -432,7 +496,15 @@ class TurnRunner:
         final = state_of(
             step.memory, commit=step.keep, handled_seq=handled, language=language
         )
-        await self._save(loaded, final, version, reply)
+        own_handoff = step.commit is not None and step.commit.handed_off
+        saved = await self._save(loaded, final, version, reply, own_handoff)
+        if reply is not None and not saved.sent:
+            # A write this turn made stays made; staff see it on their side.
+            log.warning(
+                "reply_withheld", commit=step.commit.status if step.commit else None
+            )
+            conv = loaded.conversation_id
+            return RunOutcome("takeover", conv, None, turn, step.commit)
         if step.keep is not None and reply is None:
             kind: RunKind = "unavailable"
         else:

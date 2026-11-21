@@ -67,14 +67,19 @@ class OrderDraft(_Frozen):
         )
 
 
+# ``handoff``: a ticket for staff with no draft behind it (the complaint flow).
+CommitKind = Literal["draft_order", "return_request", "handoff"]
+
+
 class CommitRequest(_Frozen):
-    """A flow's request to write, after an explicit "yes" to the version shown.
+    """A flow's request to write: a draft after an explicit "yes" to the version
+    shown, or a ``handoff`` ticket (the complaint flow, no draft and no "yes").
 
     ``payload`` is the write tool's input without the idempotency key (the runner
     derives it from the conversation id); the tool's schema validates it again.
     """
 
-    kind: Literal["draft_order", "return_request"]
+    kind: CommitKind
     payload: dict[str, Any]
     version: int
 

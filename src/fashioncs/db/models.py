@@ -303,9 +303,14 @@ class Conversation(Base):
     channel_user_id: Mapped[str] = mapped_column(String(64))
     customer_id: Mapped[str | None] = mapped_column(ForeignKey("customers.customer_id"))
     state: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict)
-    # Set by handoff_to_staff; the bot stays silent while it is true (Phase 5/6).
+    # Set by handoff_to_staff or by staff taking the chat; the bot stays silent
+    # while it is true and only an explicit release clears it (Phase 5).
     takeover: Mapped[bool] = mapped_column(Boolean, server_default=false())
     takeover_at: Mapped[datetime | None] = mapped_column(Tz)
+    takeover_source: Mapped[str | None] = mapped_column(String(16))
+    takeover_by: Mapped[str | None] = mapped_column(String(64))
+    released_at: Mapped[datetime | None] = mapped_column(Tz)
+    released_by: Mapped[str | None] = mapped_column(String(64))
     # Bumped by the engine whenever the DraftOrder changes; write tools compare it
     # at their commit point (Phase 6 supersede rule).
     draft_version: Mapped[int] = mapped_column(Integer, server_default="0")
@@ -313,7 +318,13 @@ class Conversation(Base):
     state_version: Mapped[int] = mapped_column(Integer, server_default="0")
     created_at: Mapped[datetime] = mapped_column(Tz)
     updated_at: Mapped[datetime] = mapped_column(Tz)
-    __table_args__ = (UniqueConstraint("channel", "page_id", "channel_user_id"),)
+    __table_args__ = (
+        UniqueConstraint("channel", "page_id", "channel_user_id"),
+        CheckConstraint(
+            "takeover_source IS NULL OR takeover_source IN ('handoff', 'staff')",
+            name="takeover_source",
+        ),
+    )
 
 
 class Turn(Base):
@@ -422,8 +433,10 @@ class OrderLookupAttempt(Base):
 class StaffAlert(Base):
     """A signal for staff, raised by a tool (delivered to staff in Phase 6).
 
-    ``subject`` is the caller key or the order id the alert is about; ``failures``
-    is the count that crossed the threshold. No phone digits are stored.
+    ``subject`` is the caller key, the order id or the ticket id the alert is
+    about; ``failures`` is the count that crossed the threshold (0 for a handoff).
+    No phone digits and no customer text are stored. Staff acknowledge an alert
+    (``status`` ``acked``).
     ``conversation_id`` has no foreign key on purpose: the alert is written in the
     lookup's transaction, and nothing may make that transaction (and so the
     failure count) roll back.
@@ -439,12 +452,19 @@ class StaffAlert(Base):
     failures: Mapped[int] = mapped_column(Integer)
     status: Mapped[str] = mapped_column(String(16))
     created_at: Mapped[datetime] = mapped_column(Tz)
+    priority: Mapped[str] = mapped_column(String(8), server_default="normal")
+    ticket_id: Mapped[str | None] = mapped_column(String(32))
+    acked_at: Mapped[datetime | None] = mapped_column(Tz)
+    acked_by: Mapped[str | None] = mapped_column(String(64))
     __table_args__ = (
         CheckConstraint(
             "kind IN ('requester_verification_failures', "
-            "'order_verification_failures', 'page_verification_failures')",
+            "'order_verification_failures', 'page_verification_failures', "
+            "'handoff_opened', 'handoff_failed')",
             name="kind",
         ),
+        CheckConstraint("priority IN ('low', 'normal', 'high')", name="priority"),
+        CheckConstraint("status IN ('open', 'acked')", name="status"),
         Index(None, "kind", "subject", "created_at"),
     )
 
