@@ -20,11 +20,12 @@ import asyncio
 import re
 import threading
 import time
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date, datetime
 from typing import Any, Protocol
 
+import numpy as np
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -307,16 +308,66 @@ class RankLists:
     fuzzy: tuple[Any, ...]
 
 
-def rank_lists(rows: Sequence[Row], with_normalized: bool) -> RankLists:
+def rank_lists(
+    rows: Sequence[Row],
+    with_normalized: bool,
+    hubs: Mapping[str, float] | None = None,
+    hub_weight: float = 0.0,
+) -> RankLists:
     lexical = [r for r in rows if r.lexical_match]
     norm = [r for r in rows if r.lexical_norm_match] if with_normalized else []
     fuzzy = [r for r in rows if r.fuzzy >= FUZZY_MIN]
+    dense = (
+        _dense_order(rows, hubs, hub_weight, DENSE_K)
+        if hubs is not None and hub_weight
+        else _clause_order(rows, "cosine", DENSE_K)
+    )
     return RankLists(
-        dense=tuple(_clause_order(rows, "cosine", DENSE_K)),
+        dense=tuple(dense),
         lexical=tuple(_clause_order(lexical, "lexical", LEXICAL_K)),
         lexical_norm=tuple(_clause_order(norm, "lexical_norm", LEXICAL_K)),
         fuzzy=tuple(_clause_order(fuzzy, "fuzzy", FUZZY_K)),
     )
+
+
+def _dense_order(
+    rows: Sequence[Row], hubs: Mapping[str, float], weight: float, limit: int
+) -> list[Any]:
+    """Clause keys by cosine minus ``weight`` x the chunk's hub score.
+
+    A hub chunk (generic wording, close to every other chunk, such as a short FAQ
+    entry phrased like a question) otherwise outranks the specific clause for many
+    unrelated queries. Ordering only: the decision signals keep the raw cosine.
+    """
+    ordered = sorted(
+        (r for r in rows if r.cosine is not None),
+        key=lambda r: (
+            -(r.cosine - weight * hubs.get(r.content_hash, 0.0)),
+            r.chunk_id,
+        ),
+    )
+    keys: list[Any] = []
+    for row in ordered:
+        if row.key not in keys:
+            keys.append(row.key)
+        if len(keys) == limit:
+            break
+    return keys
+
+
+def hub_scores(content_hashes: Sequence[str], vectors: Any) -> dict[str, float]:
+    """Each chunk's mean cosine to every other chunk of the set (``rank_lists``)."""
+    matrix = np.asarray(vectors, dtype=np.float64)
+    if len(content_hashes) < 2:
+        return dict.fromkeys(content_hashes, 0.0)
+    norms = np.linalg.norm(matrix, axis=1, keepdims=True)
+    if not np.all(np.isfinite(norms)) or np.any(norms == 0):
+        # A NaN hub would silently scramble the dense order of every query.
+        raise ValueError("hub_scores needs finite, non-zero embeddings")
+    unit = matrix / norms
+    sim = unit @ unit.T
+    means = (sim.sum(axis=1) - np.diag(sim)) / (len(content_hashes) - 1)
+    return {h: float(m) for h, m in zip(content_hashes, means, strict=True)}
 
 
 def _clause_order(rows: Sequence[Row], value: str, limit: int) -> list[Any]:
@@ -333,6 +384,16 @@ def _clause_order(rows: Sequence[Row], value: str, limit: int) -> list[Any]:
             break
     return keys
 
+
+# Accented text vectors of every non-product chunk in the build (all revisions).
+_HUB_VECTORS = """
+SELECT c.content_hash, v.embedding::text AS embedding
+FROM kb_chunks c
+JOIN index_build_members m ON m.content_hash = c.content_hash
+JOIN {vector_table} v ON v.text_hash = c.text_hash
+WHERE m.build_id = :build_id AND c.doc_type <> 'product'
+ORDER BY c.content_hash
+"""
 
 _CANDIDATES = """
 WITH cand AS (
@@ -426,6 +487,7 @@ class Retriever:
         # A thread semaphore, not an asyncio one: it is taken inside the worker
         # thread, so it binds to no event loop and caps the threads themselves.
         self._encode_slots = threading.BoundedSemaphore(ENCODE_CONCURRENCY)
+        self._hubs: dict[str, dict[str, float]] = {}  # by build id; a build is fixed
 
     def mode(self, query: str) -> str:
         return query_mode(query, frozenset(self.teencode.entries))
@@ -534,9 +596,31 @@ class Retriever:
             vector=vector_literal(vector),
             unaccented=self.mode(embedded.raw) != "accented",
         )
+        weight = self.generation.dense_hub_for(route, self.mode(embedded.raw))
+        hubs = await self._hub_scores(session, pin) if weight else None
         # The decision signals judge the text that was embedded: a raw English
         # message with a Vietnamese normalized query shares words with the corpus.
-        return rows, rank_lists(rows, bool(norm_tokens)), embedded
+        return rows, rank_lists(rows, bool(norm_tokens), hubs, weight), embedded
+
+    async def _hub_scores(self, session: AsyncSession, pin: Pin) -> dict[str, float]:
+        """Hub scores of the pinned build's non-product chunks, once per build.
+
+        No lock: concurrent first queries of a build may each compute the same
+        scores (about 70 vectors, deterministic), which is cheaper than an asyncio
+        lock that would bind this retriever to one event loop.
+        """
+        hubs = self._hubs.get(pin.build_id)
+        if hubs is None:
+            sql = _HUB_VECTORS.format(vector_table=self.generation.vector_table)
+            result = (
+                await session.execute(text(sql), {"build_id": pin.build_id})
+            ).all()
+            vectors = [
+                [float(x) for x in r.embedding.strip("[]").split(",")] for r in result
+            ]
+            hubs = hub_scores([r.content_hash for r in result], vectors)
+            self._hubs[pin.build_id] = hubs
+        return hubs
 
     async def exact_products(
         self,

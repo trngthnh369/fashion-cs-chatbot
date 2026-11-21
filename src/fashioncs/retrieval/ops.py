@@ -2,8 +2,9 @@
 
 - ``index``: build the knowledge index (cache encoder by default, so it is keyless
   and matches CI), run the dev gate pinned to the new build, publish only if it
-  passes; ``skip_gate`` publishes unconditionally and says so (first build,
-  before thresholds are tuned).
+  passes; ``skip_gate`` publishes over a failed or missing gate, only on a dev or
+  test database and with a recorded reason (the gate's failures, when it can be
+  measured, are kept in the build's ``eval_report``).
 - ``tune``: collect dev records, tune the decision thresholds, write them.
 - ``evaluate``: the Tier 1 gate on the dev split, against the committed baseline;
   the test split is refused until the golden set is frozen (owner audit).
@@ -12,6 +13,7 @@
 from __future__ import annotations
 
 import json
+from collections.abc import Mapping, Sequence
 from dataclasses import asdict
 from datetime import UTC, datetime
 from pathlib import Path
@@ -106,6 +108,53 @@ def _retriever(ctx: EvalContext, generation: Generation, encoder: Encoder) -> Re
     return Retriever(generation, encoder, ctx.teencode, ctx.known_codes)
 
 
+# A publish over a failed or missing gate is allowed only where a wrong build harms
+# no customer (coordinator decision 2026-11-22); prod always needs the gate.
+SKIP_GATE_MODES = frozenset({"dev", "test"})
+
+
+def check_skip_gate(app_mode: str | None, reason: str | None) -> str:
+    """The reason to record, or ``GateFailed`` when a skip is not allowed here.
+
+    ``app_mode`` is None when the process never declared one: the settings default
+    of ``dev`` says nothing about which database the engine reaches, so a skip
+    needs ``FASHIONCS_APP_MODE`` set to dev or test on purpose.
+    """
+    if app_mode is None:
+        raise GateFailed(
+            "--skip-gate needs FASHIONCS_APP_MODE set explicitly to dev or test; "
+            "the default mode does not say which database this is"
+        )
+    if app_mode not in SKIP_GATE_MODES:
+        raise GateFailed(
+            f"--skip-gate publishes only to a dev or test database (app_mode "
+            f"{app_mode!r}); a {app_mode} publish needs the gate"
+        )
+    if reason is None or not reason.strip():
+        raise GateFailed("--skip-gate needs --reason, recorded with the build")
+    return reason.strip()
+
+
+def skipped_gate_report(
+    reason: str,
+    app_mode: str | None,
+    metrics: Mapping[str, Any] | None,
+    failures: Sequence[str],
+    floor: Sequence[str],
+) -> dict[str, Any]:
+    """What the build log keeps for a publish without a passing gate."""
+    return {
+        "gate": "skipped",
+        "reason": reason,
+        "app_mode": app_mode,
+        # Measured anyway when the generation is tuned, so the log shows what the
+        # gate would have said; None for a first build before tuning.
+        "failures": list(failures),
+        "floor": list(floor),
+        "metrics": _rounded(metrics) if metrics is not None else None,
+    }
+
+
 async def run_index(
     engine: AsyncEngine,
     ctx: EvalContext,
@@ -113,7 +162,17 @@ async def run_index(
     encoder_kind: EncoderKind,
     *,
     skip_gate: bool,
+    skip_reason: str | None,
+    app_mode: str | None,
 ) -> tuple[BuildOutcome, list[str]]:
+    """Build the index and publish it when the gate passes.
+
+    ``skip_gate`` publishes over a failed gate (dev or test only, see
+    ``check_skip_gate``). The gate is still measured on a tuned generation and
+    its result kept with the build; a build that cannot be measured (a changed
+    golden split, a database error) fails loudly instead of publishing blind.
+    """
+    reason = check_skip_gate(app_mode, skip_reason) if skip_gate else None
     generation = generation_1()
     if not skip_gate:
         generation.require_tuned()
@@ -127,11 +186,31 @@ async def run_index(
         encoder,
         root / "knowledge" / "teencode.yaml",
         now,
-        publish=skip_gate,
+        publish=False,
     )
-    if skip_gate or not outcome.created:
+    if not outcome.created:
         return outcome, []
     pin = await _build_pin(sessions, outcome.build_id, generation.generation_id)
+    if reason is not None:
+        metrics: dict[str, Any] | None = None
+        failures: list[str] = []
+        floor: list[str] = []
+        if generation.is_tuned():
+            metrics, failures, floor = await _gate(
+                sessions, ctx, generation, encoder, pin, root
+            )
+        report = skipped_gate_report(reason, app_mode, metrics, failures, floor)
+        log.warning(
+            "index_published_without_gate",
+            build_id=outcome.build_id,
+            reason=reason,
+            failures=failures,
+        )
+        async with sessions.begin() as session:
+            await publish_build(
+                session, outcome.build_id, generation.generation_id, now, report
+            )
+        return BuildOutcome(**{**asdict(outcome), "published": True}), []
     metrics, failures, _floor = await _gate(
         sessions, ctx, generation, encoder, pin, root
     )
@@ -212,6 +291,8 @@ async def run_tune(
         "dev_checksum": ctx.golden.checksum("dev"),
         "fusion": {key: asdict(f) for key, f in fusion.items()},
         "routes": {route: asdict(t) for route, t in chosen.items()},
+        # Not tuned here (phase-03-rag.md): carried so a re-tune never drops it.
+        "dense_hub": dict(generation.dense_hub),
         "report": {"fusion": fusion_report, "thresholds": report},
     }
     THRESHOLDS_DIR.mkdir(parents=True, exist_ok=True)

@@ -46,7 +46,7 @@ from fashioncs.retrieval.encoder import (
 )
 from fashioncs.retrieval.generations import Generation, generation_1
 from fashioncs.retrieval.indexer import build_index, plan_build
-from fashioncs.retrieval.search import Retriever, read_pin
+from fashioncs.retrieval.search import DENSE_K, Retriever, _dense_order, read_pin
 from fashioncs.tools.base import Err, ErrorCode, Ok, ToolContext
 from fashioncs.tools.ports import (
     Decision,
@@ -373,7 +373,13 @@ async def test_a_reverted_build_goes_through_the_gate_again(
     try:
         # The knowledge goes back to the shipped files: the retired build again.
         outcome, failures = await ops.run_index(
-            indexed_engine, load_context(ROOT), ROOT, "cache", skip_gate=False
+            indexed_engine,
+            load_context(ROOT),
+            ROOT,
+            "cache",
+            skip_gate=False,
+            skip_reason=None,
+            app_mode="test",
         )
 
         assert outcome.build_id == shipped
@@ -572,3 +578,45 @@ async def test_the_runtime_path_judges_the_normalized_query(
 
     assert result.signals.coverage > 0
     assert result.decision is not Decision.ABSTAIN
+
+
+async def test_the_accented_dense_order_carries_the_build_hub_penalty(
+    indexed_engine: AsyncEngine,
+    generation: Generation,
+    encoder: CachedEncoder,
+    retriever: Retriever,
+) -> None:
+    # The study's hub scores (eval/reports/accented-ranking-2026-11-22.md): every
+    # non-product chunk of the build, its accented vector, FAQ-009 the strongest
+    # hub. generation 1 ships the weight at 0, so the study weight is set here.
+    weight = 0.155
+    penalized = Retriever(
+        replace(generation, dense_hub={"policy_faq:accented": weight}),
+        encoder,
+        retriever.teencode,
+        retriever.known_codes,
+    )
+    sessions = create_session_factory(indexed_engine)
+    async with sessions() as session:
+        pin = await read_pin(session)
+        hubs = await penalized._hub_scores(session, pin)
+        chunk_of = dict(
+            (
+                await session.execute(
+                    text(
+                        "SELECT c.content_hash, c.chunk_id FROM kb_chunks c "
+                        "JOIN index_build_members m ON m.content_hash = c.content_hash "
+                        "WHERE m.build_id = :b AND c.doc_type <> 'product'"
+                    ),
+                    {"b": pin.build_id},
+                )
+            ).all()
+        )
+        rows, lists, _ = await penalized.candidates(
+            session, pin, "policy_faq", "thời hạn trả hàng", date(2026, 11, 20)
+        )
+
+    assert set(hubs) == set(chunk_of)
+    assert chunk_of[max(hubs, key=hubs.__getitem__)].startswith("FAQ-009")
+    assert penalized._hubs[pin.build_id] is hubs  # computed once per build
+    assert lists.dense == tuple(_dense_order(rows, hubs, weight, DENSE_K))

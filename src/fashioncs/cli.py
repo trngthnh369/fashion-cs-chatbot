@@ -287,18 +287,39 @@ def index(
         bool,
         typer.Option(
             "--skip-gate",
-            help="Publish without the dev retrieval gate (first build, before tuning).",
+            help="Publish over a failed or missing gate (dev or test database only).",
         ),
     ] = False,
+    reason: Annotated[
+        str | None,
+        typer.Option("--reason", help="Why the gate is skipped; kept with the build."),
+    ] = None,
 ) -> None:
     """Chunk and index the knowledge base and catalog; publish if the gate passes."""
     from fashioncs.eval.context import load_context
-    from fashioncs.retrieval.ops import run_index
+    from fashioncs.retrieval.ops import GateFailed, check_skip_gate, run_index
 
+    settings = get_settings()
+    # Only a mode the process declared counts: the default "dev" names no database.
+    app_mode = settings.app_mode if "app_mode" in settings.model_fields_set else None
+    if skip_gate:
+        try:
+            check_skip_gate(app_mode, reason)  # before any build work
+        except GateFailed as exc:
+            typer.echo(str(exc), err=True)
+            raise typer.Exit(2) from exc
     kind = _encoder_kind(encoder)
     ctx = load_context(PROJECT_ROOT)
     outcome, failures = _with_engine(
-        lambda engine: run_index(engine, ctx, PROJECT_ROOT, kind, skip_gate=skip_gate)
+        lambda engine: run_index(
+            engine,
+            ctx,
+            PROJECT_ROOT,
+            kind,
+            skip_gate=skip_gate,
+            skip_reason=reason,
+            app_mode=app_mode,
+        )
     )
     if not outcome.created:
         typer.echo(f"index {outcome.build_id} is current, nothing to do")
@@ -311,7 +332,10 @@ def index(
         typer.echo("not published, the dev gate failed:\n  " + "\n  ".join(failures))
         raise typer.Exit(1)
     if skip_gate:
-        typer.echo("published WITHOUT the retrieval gate (--skip-gate)")
+        typer.echo(
+            f"published WITHOUT the retrieval gate (--skip-gate, {app_mode}); "
+            "the reason and the gate's failures are in the build's eval_report"
+        )
     else:
         typer.echo("published")
 

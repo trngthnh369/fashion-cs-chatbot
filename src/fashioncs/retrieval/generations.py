@@ -60,6 +60,11 @@ class Generation:
     thresholds: dict[str, Thresholds] = field(default_factory=dict)
     # Keyed ``<route>:<mode>``; mode is whether the query carries accents.
     fusion: dict[str, Fusion] = field(default_factory=dict)
+    # Dense hub penalty per ``<route>:<mode>`` (phase-03-rag.md, 2026-11-22): the
+    # dense list is ordered by cosine minus weight x the chunk's hub score (its mean
+    # cosine to every other non-product chunk of the build). Ordering only; absent
+    # keys are 0, which leaves the dense order exactly as it was.
+    dense_hub: dict[str, float] = field(default_factory=dict)
     # Exact scan below this many rows; an HNSW index is a new decision above it.
     exact_scan_max_rows: int = 5000
 
@@ -69,11 +74,21 @@ class Generation:
         except KeyError as exc:
             raise UntunedGeneration(self._missing(f"fusion {route}:{mode}")) from exc
 
+    def dense_hub_for(self, route: str, mode: str) -> float:
+        return self.dense_hub.get(f"{route}:{mode}", 0.0)
+
     def thresholds_for(self, route: str) -> Thresholds:
         try:
             return self.thresholds[route]
         except KeyError as exc:
             raise UntunedGeneration(self._missing(f"thresholds {route}")) from exc
+
+    def is_tuned(self) -> bool:
+        try:
+            self.require_tuned()
+        except UntunedGeneration:
+            return False
+        return True
 
     def require_tuned(self) -> None:
         """Fail at startup, not at the first query, when a tuned value is missing."""
@@ -116,6 +131,32 @@ def load_fusion(generation_id: int) -> dict[str, Fusion]:
     return {key: Fusion(**values) for key, values in raw.items()}
 
 
+DENSE_HUB_MAX = 1.0
+
+
+def load_dense_hub(generation_id: int) -> dict[str, float]:
+    """The dense hub weights; an unknown key or a weight out of range fails loudly."""
+    raw = _tuned(generation_id).get("dense_hub", {})
+    if not isinstance(raw, dict):
+        raise ValueError(f"g{generation_id}.json dense_hub must be a mapping")
+    out: dict[str, float] = {}
+    for key, value in raw.items():
+        route, _, mode = str(key).partition(":")
+        if route not in SERVED_ROUTES or mode not in MODES:
+            raise ValueError(f"g{generation_id}.json dense_hub: unknown key {key!r}")
+        if isinstance(value, bool) or not isinstance(value, int | float):
+            raise ValueError(
+                f"g{generation_id}.json dense_hub[{key!r}] must be a number"
+            )
+        if not 0.0 <= float(value) <= DENSE_HUB_MAX:
+            raise ValueError(
+                f"g{generation_id}.json dense_hub[{key!r}] must be in "
+                f"[0, {DENSE_HUB_MAX}]"
+            )
+        out[key] = float(value)
+    return out
+
+
 def generation_1() -> Generation:
     return Generation(
         generation_id=1,
@@ -123,4 +164,5 @@ def generation_1() -> Generation:
         vector_table="kb_vectors_g1",
         thresholds=load_thresholds(1),
         fusion=load_fusion(1),
+        dense_hub=load_dense_hub(1),
     )
