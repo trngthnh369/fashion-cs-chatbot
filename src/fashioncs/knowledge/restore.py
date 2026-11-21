@@ -19,11 +19,9 @@ constraints (negations, codes, order ids) are the same on both forms and the
 retriever's raw-vs-restored negation check cannot flip on it. Sizes can differ on
 purpose: the size keyword "cỡ" is accent-sensitive, so "co M" only reads as a size
 once restored.
-A teencode expansion keeps codes and order ids, and the negation keys "ko", "k",
-"kh", "hok" and "hong" are negations on both forms; "hem" and "khum" are not in
-``normalize.NEGATIONS`` yet, so their expansion makes ``Retriever.retrieve`` ask a
-clarifying question instead of answering (safe; adding them changes the index
-``pipeline_version``, so it waits for the next rebuild).
+A teencode expansion keeps codes and order ids, and every key that expands to
+"không" is in ``normalize.NEGATIONS``, so the negation is the same on both forms
+(a unit test holds the table to this).
 
 This module builds on ``knowledge.normalize`` (the only normalizer) and is kept out
 of it on purpose: the normalizer's source is part of the index ``pipeline_version``.

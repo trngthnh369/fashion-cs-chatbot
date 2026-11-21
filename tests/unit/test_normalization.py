@@ -14,7 +14,7 @@ from pydantic import ValidationError
 from engine_support import output
 from fashioncs.engine.understanding import Intent, understand
 from fashioncs.eval.context import load_context
-from fashioncs.knowledge.normalize import load_teencode
+from fashioncs.knowledge.normalize import extract_constraints, load_teencode
 from fashioncs.knowledge.restore import (
     MAX_ALIGN_WORDS,
     align,
@@ -213,3 +213,14 @@ def test_a_word_with_digits_may_gain_diacritics() -> None:
 
 def test_a_key_after_a_number_is_a_unit_not_teencode() -> None:
     assert normalize_query("ao 500 k", "áo 500 không", TEENCODE) == "áo 500 k"
+
+
+def test_every_teencode_negation_negates_on_both_forms() -> None:
+    # Retrieval asks to clarify when the typed and normalized negations differ, so
+    # a key that expands to "không" must itself read as a negation.
+    keys = [k for k, v in TEENCODE.entries.items() if "không" in v.split()]
+    assert {"hem", "khum"} <= set(keys)
+    for key in keys:
+        typed = extract_constraints(f"con {key}", frozenset()).negated
+        normalized = extract_constraints("còn không", frozenset()).negated
+        assert typed == normalized, key

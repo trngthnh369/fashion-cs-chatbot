@@ -33,7 +33,9 @@ _NON_WORD = re.compile(r"[^0-9a-z]+")
 _SPACES = re.compile(r"\s+")
 
 # Folded tokens that negate the request ("không", "chưa", "chẳng" and teencode).
-NEGATIONS = frozenset({"khong", "ko", "k", "kh", "hok", "hong", "chua", "chang"})
+NEGATIONS = frozenset(
+    {"khong", "ko", "k", "kh", "hok", "hong", "hem", "khum", "chua", "chang"}
+)
 # Folded function words left out of lexical queries and match statistics.
 # Negation words are among them: negation is a constraint, never a match.
 _STOPWORD_TEXT = """
