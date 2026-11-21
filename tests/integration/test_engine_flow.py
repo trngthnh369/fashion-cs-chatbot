@@ -41,7 +41,7 @@ async def test_an_unaccented_price_question_shows_sale_and_list_price(
             UnderstandingOutput(
                 intents=[IntentScore(name=Intent.PRODUCT_INFO, confidence=0.9)],
                 entities=EntitiesOutput(size="M"),
-                accent_restored="áo khoác chần bông size M",
+                normalized_query="áo khoác chần bông size M",
                 language="vi",
                 address_form="unknown",
                 sentiment="neutral",
@@ -71,7 +71,7 @@ def _said(*intents: tuple[Intent, float], **entities: object) -> UnderstandingOu
     return UnderstandingOutput(
         intents=[IntentScore(name=n, confidence=c) for n, c in intents],
         entities=EntitiesOutput(**entities),  # type: ignore[arg-type]
-        accent_restored=None,
+        normalized_query=None,
         language="vi",
         address_form="unknown",
         sentiment="neutral",

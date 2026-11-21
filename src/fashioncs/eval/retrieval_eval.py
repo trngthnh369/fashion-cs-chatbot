@@ -59,6 +59,13 @@ GATES = {
     "false_abstain_max": 0.10,
 }
 BASELINE_TOLERANCE = 0.005
+# Gate re-spec of 2026-11-22 (plan.md, phase-03-rag.md): restoring accents and
+# reading teencode is the understanding step's job, so on the deterministic path
+# the ranking cells of these variants are a reported floor, logged and never a
+# publish blocker; ``eval.e2e`` holds them to the same thresholds end to end.
+# Their error budgets and product recall still block here.
+FLOOR_VARIANTS = ("no_accent", "teencode")
+FLOOR_METRICS = ("kb_recall5", "kb_mrr", "kb_ndcg10", "variant_gap")
 OFF_TOPIC_MAX = GATES["off_topic_wrong_max"]
 # Float slack for the comparisons: 1.0 - 0.95 is 0.050000000000000044.
 EPS = 1e-9
@@ -91,6 +98,14 @@ class Record:
 
 def route_of(item: GoldenItem) -> str:
     return "product" if item.kind is Kind.PRODUCT else "policy_faq"
+
+
+def query_texts(
+    items: Iterable[GoldenItem], variants: Sequence[str] = ALL_VARIANTS
+) -> list[str]:
+    """The distinct query texts ``collect`` sends, in a stable order."""
+    texts = (item.variants[v] for item, _ in _jobs(items) for v in variants)
+    return list(dict.fromkeys(texts))
 
 
 def _jobs(items: Iterable[GoldenItem]) -> list[tuple[GoldenItem, str]]:
@@ -136,11 +151,21 @@ async def collect(
     pin: Pin,
     items: Iterable[GoldenItem],
     variants: Sequence[str] = ALL_VARIANTS,
+    restored: Mapping[str, str | None] | None = None,
 ) -> list[Record]:
+    """One record per item, route and variant.
+
+    ``restored`` maps a query text to the understanding step's accepted accent
+    restoration (``eval.e2e``); retrieval then embeds it and takes its query mode
+    from it, as ``Retriever.retrieve`` does in serving. Without it, the
+    deterministic path.
+    """
     records: list[Record] = []
     for item, route in _jobs(items):
         for variant in variants:
             query = item.variants[variant]
+            # Indexed, not .get: a text missing from the run must fail loudly.
+            normalized = restored[query] if restored is not None else None
             rows, lists, prepared = await retriever.candidates(
                 session,
                 pin,
@@ -148,6 +173,7 @@ async def collect(
                 query,
                 item.as_of,
                 filters=_filters(item) if route == "product" else None,
+                normalized_query=normalized,
             )
             records.append(
                 Record(
@@ -157,7 +183,7 @@ async def collect(
                     subtype=item.subtype,
                     variant=variant,
                     route=route,
-                    mode=retriever.mode(query),
+                    mode=retriever.mode(normalized or query),
                     evidence=tuple(canonical_ids(item.evidence)),
                     alternatives=tuple(
                         tuple(canonical_ids(group)) for group in item.alternatives
@@ -345,6 +371,27 @@ def gate(metrics: Mapping[str, Any]) -> list[str]:
             checks.append(("variant_gap", gap <= GATES["variant_gap_max"] + EPS))
         failures += [f"{variant}.{name}" for name, ok in checks if not ok]
     return failures
+
+
+def is_floor(cell: str) -> bool:
+    """Whether a gate or regression line (``<variant>.<metric>[: ...]``) is floor."""
+    variant, _, rest = cell.removeprefix("regression ").partition(".")
+    return variant in FLOOR_VARIANTS and rest.split(":", 1)[0] in FLOOR_METRICS
+
+
+def deterministic_gate(
+    metrics: Mapping[str, Any], baseline: Mapping[str, Any] | None = None
+) -> tuple[list[str], list[str]]:
+    """``(blocking, floor)``: the publish gate of the deterministic path.
+
+    Every ``gate`` failure and baseline regression blocks, except the floor cells
+    (``FLOOR_VARIANTS`` x ``FLOOR_METRICS``), which are returned to be reported.
+    """
+    found = gate(metrics)
+    if baseline is not None:
+        found += [f"regression {r}" for r in regressions(metrics, baseline)]
+    blocking = [f for f in found if not is_floor(f)]
+    return blocking, [f for f in found if is_floor(f)]
 
 
 def regressions(metrics: Mapping[str, Any], baseline: Mapping[str, Any]) -> list[str]:

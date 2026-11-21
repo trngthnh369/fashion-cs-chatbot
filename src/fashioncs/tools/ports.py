@@ -12,21 +12,24 @@ from typing import Protocol, Self
 
 from pydantic import Field, model_validator
 
-from fashioncs.knowledge.restore import is_restoration
+from fashioncs.knowledge.restore import is_normalization
 from fashioncs.tools.base import Ok, Schema, ToolContext, ToolKind, tool
 from fashioncs.tools.fields import SizeCode
 
 MAX_SEARCH_LIMIT = 10
-RESTORED_NOT_SAME_WORDS = "restored_query must be the same words as query with accents"
+RESTORED_NOT_SAME_WORDS = (
+    "restored_query must be the query with accents added and teencode expanded only"
+)
 
 
 class RestorableQuery(Schema):
-    """A customer query plus, optionally, its accent restoration.
+    """A customer query plus, optionally, its normalized form.
 
-    ``restored_query`` is the same words with diacritics added (Phase 4's
-    understanding step); retrieval embeds it while lexical search keeps the typed
-    words. Anything that is not a pure accent restoration is rejected here, so no
-    caller, a model-driven tool loop included, can steer retrieval with a rewrite.
+    ``restored_query`` is the typed words with diacritics added and teencode keys
+    replaced by their table expansion (Phase 4's understanding step,
+    ``knowledge.restore.normalize_query``); retrieval embeds it while lexical search
+    keeps the typed words. Anything else is rejected here, so no caller, a
+    model-driven tool loop included, can steer retrieval with a rewrite.
     """
 
     query: str
@@ -34,7 +37,7 @@ class RestorableQuery(Schema):
 
     @model_validator(mode="after")
     def _restoration_only(self) -> Self:
-        if self.restored_query is not None and not is_restoration(
+        if self.restored_query is not None and not is_normalization(
             self.query, self.restored_query
         ):
             raise ValueError(RESTORED_NOT_SAME_WORDS)

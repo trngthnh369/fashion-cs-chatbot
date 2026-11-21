@@ -14,7 +14,7 @@ import subprocess  # fixed argv lists only, never a shell string
 import sys
 from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime
-from typing import TYPE_CHECKING, Annotated, Literal, NoReturn
+from typing import TYPE_CHECKING, Annotated, Any, Literal, NoReturn
 
 import typer
 from sqlalchemy.exc import DBAPIError
@@ -370,10 +370,84 @@ def eval_retrieval(
         f"MRR {accented['kb_mrr']['mean']:.3f}, "
         f"product recall@5 {accented['product_recall5']['mean']:.3f}"
     )
+    if report["floor"]:
+        typer.echo(
+            "floor, not blocking (gated end to end by `fashioncs eval e2e`):\n  "
+            + "\n  ".join(report["floor"])
+        )
     if failures:
         typer.echo("gate failed:\n  " + "\n  ".join(failures))
         raise typer.Exit(1)
     typer.echo("gate passed")
+
+
+@eval_app.command("e2e")
+def eval_e2e(
+    split: Annotated[
+        str, typer.Option("--split", help="dev, or test once frozen")
+    ] = "dev",
+    yes: Annotated[
+        bool, typer.Option("--yes", help="Spend: one paid model call per query.")
+    ] = False,
+) -> None:
+    """End-to-end retrieval gate: understanding, then retrieval (Phase 4 done).
+
+    Embeds with the live local model (restored text is not in the cache).
+    Exit 0 passed, 1 failed, 2 not run (no key, bad split, no --yes, or an
+    understanding call that fell back).
+    """
+    from urllib.parse import urlsplit
+
+    from fashioncs.eval.context import load_context
+    from fashioncs.eval.e2e import (
+        RETRIES,
+        NotMeasured,
+        require_key,
+        require_split,
+        run_e2e,
+    )
+    from fashioncs.eval.retrieval_eval import query_texts
+    from fashioncs.llm.anthropic_client import AnthropicLLM
+
+    settings = get_settings()
+    try:
+        require_key(settings)
+        require_split(split)
+    except NotMeasured as exc:
+        typer.echo(str(exc), err=True)
+        raise typer.Exit(2) from exc
+    ctx = load_context(PROJECT_ROOT)
+    calls = len(query_texts(ctx.golden.split(split)))
+    model = settings.llm_fast_model  # the understanding call's tier (FAST)
+    if not yes:
+        host = urlsplit(settings.anthropic_base_url).hostname
+        typer.echo(
+            f"{calls} understanding calls (up to {calls * (1 + RETRIES)} with "
+            f"retries) on {model} via {host} (paid API); not run. "
+            "Re-run with --yes to spend.",
+            err=True,
+        )
+        raise typer.Exit(2)
+
+    async def work(engine: AsyncEngine) -> tuple[dict[str, Any], list[str]]:
+        llm = AnthropicLLM(settings)
+        try:
+            return await run_e2e(
+                engine, ctx, PROJECT_ROOT, llm, split=split, model=model
+            )
+        finally:
+            await llm.aclose()
+
+    try:
+        report, failures = _with_engine(work)
+    except NotMeasured as exc:
+        typer.echo(str(exc), err=True)
+        raise typer.Exit(2) from exc
+    typer.echo(f"{split}: {len(report['restored'])} queries restored by the model")
+    if failures:
+        typer.echo("end-to-end gate failed:\n  " + "\n  ".join(failures))
+        raise typer.Exit(1)
+    typer.echo("end-to-end gate passed")
 
 
 @eval_app.command("tune")

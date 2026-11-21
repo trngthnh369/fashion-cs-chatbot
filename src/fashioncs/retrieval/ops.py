@@ -17,6 +17,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Literal
 
+import structlog
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 
 from fashioncs.db.engine import create_session_factory
@@ -25,8 +26,7 @@ from fashioncs.eval.context import EvalContext
 from fashioncs.eval.retrieval_eval import (
     apply_fusion,
     collect,
-    gate,
-    regressions,
+    deterministic_gate,
     score,
     tune,
     tune_fusion,
@@ -45,6 +45,8 @@ from fashioncs.retrieval.indexer import (
 )
 from fashioncs.retrieval.models import model_dir
 from fashioncs.retrieval.search import Pin, Retriever, read_pin
+
+log = structlog.get_logger(__name__)
 
 EncoderKind = Literal["cache", "live"]
 BASELINE_DIR = Path("eval/baselines")
@@ -130,7 +132,9 @@ async def run_index(
     if skip_gate or not outcome.created:
         return outcome, []
     pin = await _build_pin(sessions, outcome.build_id, generation.generation_id)
-    metrics, failures = await _gate(sessions, ctx, generation, encoder, pin, root)
+    metrics, failures, _floor = await _gate(
+        sessions, ctx, generation, encoder, pin, root
+    )
     if failures:
         return outcome, failures
     async with sessions.begin() as session:
@@ -159,21 +163,24 @@ async def _gate(
     encoder: Encoder,
     pin: Pin,
     root: Path,
-) -> tuple[dict[str, Any], list[str]]:
+) -> tuple[dict[str, Any], list[str], list[str]]:
     check_splits(ctx, root)
     retriever = _retriever(ctx, generation, encoder)
     records = apply_fusion(
         await _records(sessions, retriever, pin, ctx, "dev"), generation.fusion
     )
     metrics = score(records, generation.thresholds)
-    failures = gate(metrics)
     baseline_path = (
         root / BASELINE_DIR / f"retrieval-g{generation.generation_id}-dev.json"
     )
+    baseline = None
     if baseline_path.exists():
         baseline = json.loads(baseline_path.read_text(encoding="utf-8"))
-        failures += [f"regression {r}" for r in regressions(metrics, baseline)]
-    return metrics, failures
+    failures, floor = deterministic_gate(metrics, baseline)
+    if floor:
+        # Reported, never blocking: the end-to-end gate owns these cells.
+        log.info("retrieval_floor", cells=floor)
+    return metrics, failures, floor
 
 
 async def run_tune(
@@ -253,13 +260,15 @@ async def run_evaluate(
     async with sessions() as session:
         pin = await read_pin(session)
     if split == "dev":
-        metrics, failures = await _gate(sessions, ctx, generation, encoder, pin, root)
+        metrics, failures, floor = await _gate(
+            sessions, ctx, generation, encoder, pin, root
+        )
     else:
         records = await _records(
             sessions, _retriever(ctx, generation, encoder), pin, ctx, split
         )
         metrics = score(apply_fusion(records, generation.fusion), generation.thresholds)
-        failures = gate(metrics)
+        failures, floor = deterministic_gate(metrics)
     report = {
         "generation_id": generation.generation_id,
         "build_id": pin.build_id,
@@ -268,6 +277,8 @@ async def run_evaluate(
         "thresholds": {r: asdict(t) for r, t in generation.thresholds.items()},
         "metrics": _rounded(metrics),
         "failures": failures,
+        # The deterministic floor (gate re-spec 2026-11-22): reported, not blocking.
+        "floor": floor,
     }
     out = root / REPORT_DIR / f"retrieval-g{generation.generation_id}-{split}.json"
     out.parent.mkdir(parents=True, exist_ok=True)

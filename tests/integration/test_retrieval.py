@@ -366,8 +366,8 @@ async def test_a_reverted_build_goes_through_the_gate_again(
     async with sessions() as session:
         changed = (await read_pin(session)).build_id
 
-    async def fake_gate(*args: Any) -> tuple[dict[str, Any], list[str]]:
-        return {}, [] if gate_passes else ["accented.kb_recall5"]
+    async def fake_gate(*args: Any) -> tuple[dict[str, Any], list[str], list[str]]:
+        return {}, [] if gate_passes else ["accented.kb_recall5"], []
 
     monkeypatch.setattr(ops, "_gate", fake_gate)
     try:

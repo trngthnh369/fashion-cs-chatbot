@@ -61,7 +61,7 @@ def output(*intents: tuple[Intent, float], **fields: Any) -> UnderstandingOutput
     base: dict[str, Any] = {
         "intents": [IntentScore(name=n, confidence=c) for n, c in intents],
         "entities": entities,
-        "accent_restored": None,
+        "normalized_query": None,
         "language": "vi",
         "address_form": "unknown",
         "sentiment": "neutral",

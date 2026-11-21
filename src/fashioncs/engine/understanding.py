@@ -43,7 +43,7 @@ from fashioncs.knowledge.normalize import (
     fold,
     tokens,
 )
-from fashioncs.knowledge.restore import restore_accents
+from fashioncs.knowledge.restore import normalize_query
 from fashioncs.llm.port import LLMClient, LLMError, LLMRequest, Message, Tier
 from fashioncs.retrieval.search import query_mode
 from fashioncs.tools.fields import Code, OrderId, PhoneLast4, SizeCode, VnMobile
@@ -121,7 +121,8 @@ class EntitiesOutput(_ModelOutput):
 class UnderstandingOutput(_ModelOutput):
     intents: list[IntentScore]
     entities: EntitiesOutput
-    accent_restored: str | None
+    # The retrieval query: accents restored and teencode expanded (code-checked).
+    normalized_query: str | None
     language: Literal["vi", "en", "other"]
     address_form: AddressForm
     sentiment: Sentiment
@@ -162,8 +163,11 @@ class Entities:
 class Understanding:
     """The validated reading of one customer message.
 
-    ``restored`` is the accepted accent restoration (``None`` unless ``mode`` is
-    ``unaccented`` and at least one word was restored); retrieval embeds it.
+    ``restored`` is the accepted normalization of the retrieval query: diacritics
+    added and teencode keys replaced by their table expansion, every other word as
+    typed (``knowledge.restore.normalize_query``). ``None`` when nothing changed,
+    for English, or for accented text without teencode; retrieval embeds it, and
+    ``text`` stays the customer's own words for the transcript.
     """
 
     text: str
@@ -613,6 +617,15 @@ def _language(mode: QueryMode, restored: str | None, proposed: str) -> Language:
     return "en" if proposed == "en" else "vi"
 
 
+def _normalizable(text: str, mode: QueryMode, teencode: Teencode) -> bool:
+    """Unaccented Vietnamese, or accented text that carries a teencode key."""
+    if mode == "unaccented":
+        return True
+    return mode == "accented" and any(
+        t in teencode.entries for w in text.split() for t in tokens(w)
+    )
+
+
 def validate_output(
     out: UnderstandingOutput,
     text: str,
@@ -622,15 +635,21 @@ def validate_output(
     history: tuple[Message, ...] = (),
 ) -> Understanding:
     mode = mode_of(text, teencode)
-    proposal = out.accent_restored
-    restored = restore_accents(text, proposal) if mode == "unaccented" else None
+    proposal = out.normalized_query
+    restored = (
+        normalize_query(
+            text, proposal, teencode, restoration_required=mode == "unaccented"
+        )
+        if _normalizable(text, mode, teencode)
+        else None
+    )
     sources = (text, *(m.content for m in history if m.role == "user"))
     entities, dropped = _entities(out.entities, sources, text)
     names_product = _names_product(
         text, restored, out.entities.style_refs, entities.product_codes
     )
     if proposal is not None and restored is None and proposal.split() != text.split():
-        dropped = tuple(sorted((*dropped, "accent_restored")))
+        dropped = tuple(sorted((*dropped, "normalized_query")))
     return Understanding(
         text=text,
         mode=mode,

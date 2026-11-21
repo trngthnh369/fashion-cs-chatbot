@@ -138,6 +138,8 @@ CI (keyless): normalizer, chunker, snapshots, indexer, answer decision, citation
 The no-accent (and teencode) gate is measured end to end, after the Phase 4 understanding step restores accents (`recorded_normalized_query`), with the same thresholds: recall@5 ≥ 0.90, MRR ≥ 0.75, gap to accented ≤ 5 points.
 The deterministic number stays in every report as the reported floor: dev no-accent kb recall@5 0.597 (0.5975 unrounded; the gate report rounds it to 0.598), MRR 0.424.
 Phase 4 may start; Phase 4 is not done until the end-to-end unaccented gate passes, which needs the owner's API keys.
+The end-to-end gate covers both no_accent and teencode because the understanding step now owns both normalizations: its retrieval query restores accents and writes teencode out, accepted word by word by code against `knowledge/teencode.yaml` (2026-11-22).
+In code since 2026-11-22: the deterministic gate (`fashioncs eval retrieval`, `index`) reports those cells as a floor and never blocks on them; `fashioncs eval e2e --yes` is the end-to-end gate Phase 4 points at (exit 2 without a key: not measured).
 Local real-model eval: the embedding bake-off; a **full-context arm** (the whole small policy corpus in a cached prompt) compared with retrieval on paired inputs with a pre-registered 2-point non-inferiority margin, where non-inferior means the simpler full-context path is adopted for policy questions and inconclusive keeps retrieval; end-to-end policy QA graded against the gold sources; verifier applicability errors on at least 150 mutation-generated wrong selections.
 
 ## Exception handling (summary; full matrix in `phase-05-guardrails-exceptions.md`)

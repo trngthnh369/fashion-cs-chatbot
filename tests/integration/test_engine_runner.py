@@ -71,7 +71,7 @@ def _said(
     return UnderstandingOutput(
         intents=[IntentScore(name=n, confidence=c) for n, c in intents],
         entities=EntitiesOutput(**entities),  # type: ignore[arg-type]
-        accent_restored=None,
+        normalized_query=None,
         language=language,  # type: ignore[arg-type]
         address_form="unknown",
         sentiment="neutral",

@@ -32,6 +32,7 @@ from fashioncs.engine.service_claims import SizeClaim, StockClaim
 from fashioncs.engine.service_flows import order_status, smalltalk_offtopic
 from fashioncs.engine.understanding import Understanding
 from fashioncs.knowledge.normalize import tokens
+from fashioncs.knowledge.restore import align, default_teencode
 from fashioncs.tools.base import Ok
 from fashioncs.tools.ports import Decision, PolicyQuery, SearchInput
 from fashioncs.tools.price import GetPriceInput, PriceInfo
@@ -50,11 +51,13 @@ MAX_PRICED_VARIANTS = 6
 def clip_words(text: str, restored: str | None, limit: int) -> tuple[str, str | None]:
     """The longest word prefix that fits ``limit`` on both forms.
 
-    Cut at the same word on both, so the restoration still pairs word for word
-    with the typed text (the port rejects anything else).
+    Cut after the same typed word on both, so the normalized form still pairs
+    with the typed text (the port rejects anything else); a teencode word and its
+    expansion stay together.
     """
     typed = text.split()
-    paired = restored.split() if restored is not None else typed
+    pairs = align(text, restored, default_teencode()) if restored is not None else None
+    paired = [t for _, t in pairs] if pairs is not None else typed
     count = 0
     for n in range(1, len(typed) + 1):
         if max(len(" ".join(typed[:n])), len(" ".join(paired[:n]))) > limit:
@@ -63,7 +66,7 @@ def clip_words(text: str, restored: str | None, limit: int) -> tuple[str, str | 
     if count == 0:
         return text[:limit], None
     clipped = " ".join(typed[:count])
-    return clipped, " ".join(paired[:count]) if restored is not None else None
+    return clipped, " ".join(paired[:count]) if pairs is not None else None
 
 
 def _asked(

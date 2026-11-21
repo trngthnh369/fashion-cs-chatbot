@@ -9,6 +9,7 @@ import pytest
 import structlog
 
 from fashioncs.config import Settings, get_settings
+from fashioncs.knowledge.restore import default_teencode
 
 _ISOLATED_PREFIXES = ("ANTHROPIC_", "FASHIONCS_")
 
@@ -21,8 +22,10 @@ def _isolate_env(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
     # Covers get_settings() too, not only the `settings` fixture.
     monkeypatch.setitem(Settings.model_config, "env_file", None)
     get_settings.cache_clear()
+    default_teencode.cache_clear()
     yield
     get_settings.cache_clear()
+    default_teencode.cache_clear()
     structlog.reset_defaults()
     structlog.contextvars.clear_contextvars()
 

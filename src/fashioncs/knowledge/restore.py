@@ -1,4 +1,10 @@
-"""Accent restoration accepted only as the typed words with Vietnamese diacritics.
+"""The retrieval query's normalization, accepted by code word by word.
+
+Two rules live here. ``restore_accents`` and ``is_restoration`` accept diacritics
+only. ``normalize_query`` and ``is_normalization`` (the Phase 4 understanding
+step and the ports since 2026-11-22) also accept a teencode key replaced by its
+``knowledge/teencode.yaml`` expansion; see the section at the end. The rest of
+this docstring describes the accent rule both share.
 
 The understanding call proposes an accented rewrite of an unaccented message; code
 decides what of it survives. A proposed word is kept only when, in NFC, it has the
@@ -13,6 +19,11 @@ constraints (negations, codes, order ids) are the same on both forms and the
 retriever's raw-vs-restored negation check cannot flip on it. Sizes can differ on
 purpose: the size keyword "cỡ" is accent-sensitive, so "co M" only reads as a size
 once restored.
+A teencode expansion keeps codes and order ids, and the negation keys "ko", "k",
+"kh", "hok" and "hong" are negations on both forms; "hem" and "khum" are not in
+``normalize.NEGATIONS`` yet, so their expansion makes ``Retriever.retrieve`` ask a
+clarifying question instead of answering (safe; adding them changes the index
+``pipeline_version``, so it waits for the next rebuild).
 
 This module builds on ``knowledge.normalize`` (the only normalizer) and is kept out
 of it on purpose: the normalizer's source is part of the index ``pipeline_version``.
@@ -20,9 +31,11 @@ of it on purpose: the normalizer's source is part of the index ``pipeline_versio
 
 from __future__ import annotations
 
+import re
 import unicodedata
+from functools import cache
 
-from fashioncs.knowledge.normalize import has_accents, unaccent
+from fashioncs.knowledge.normalize import Teencode, has_accents, load_teencode, unaccent
 
 _VOWELS = "aăâeêioôơuưy"
 _TONES = ("", "̀", "́", "̃", "̉", "̣")
@@ -80,3 +93,155 @@ def restore_accents(raw: str, candidate: str | None) -> str | None:
     ]
     restored = " ".join(kept)
     return restored if has_accents(restored) else None
+
+
+# --- normalization: accents restored and teencode expanded (2026-11-22) -----------
+#
+# The understanding step now owns both normalizations of the retrieval query, so
+# its proposal may also replace a teencode abbreviation in place ("ko" -> "không").
+# Code pairs the proposal with the typed words, in order, and accepts per typed
+# word only: the word itself, the word plus Vietnamese diacritics, or, for a word
+# that is a key of ``knowledge/teencode.yaml`` typed without accents, exactly that
+# key's table expansion (punctuation around it kept). Nothing else can enter, so
+# product names, sizes, numbers, product codes and order ids keep their typed form
+# (diacritics aside); a proposed word that fits none of these falls back to the
+# typed word. The model only chooses between the readings code allows: "hong" may
+# be "không" (the table) or "hông" (the hip, a restoration). Code never expands an
+# abbreviation on its own.
+
+_EDGES = re.compile(r"^(\W*)(.*?)(\W*)$", re.DOTALL)
+_DIGITS = re.compile(r"\d+")
+_UNPAIRED = 10**6  # cost of a proposal that cannot be paired at all
+# Longer messages are not normalized (retrieval keeps the typed text): the ports
+# cap queries at 300 characters, and the pairing recurses once per typed word.
+MAX_ALIGN_WORDS = 150
+# Keys that read as a unit after a number ("500 k" = 500 nghìn), never expanded there;
+# "8 r" is still "8 rồi" and "500 tr" is "500 triệu".
+UNITS_AFTER_NUMBER = frozenset({"k"})
+
+
+def _expansion(word: str, teencode: Teencode) -> str | None:
+    """The table text that may replace ``word`` (its punctuation kept), or None."""
+    match = _EDGES.match(word)
+    if match is None:
+        return None
+    prefix, core, suffix = match.groups()
+    key = core.lower()
+    if not core.isascii() or not core.isalpha() or key not in teencode.entries:
+        return None
+    return f"{prefix}{teencode.entries[key]}{suffix}"
+
+
+def _same_text(a: str, b: str) -> bool:
+    return _nfc(a).casefold() == _nfc(b).casefold()
+
+
+def align(
+    typed: str, proposal: str, teencode: Teencode
+) -> list[tuple[str, str]] | None:
+    """``(typed word, accepted text)`` pairs, or None when the words cannot pair.
+
+    Fewest rejected words first; a rejected word keeps its typed form. An accepted
+    text is the typed word, its restoration, or its teencode expansion.
+    """
+    words, proposed = _nfc(typed).split(), proposal.split()
+    m, n = len(words), len(proposed)
+    if max(m, n) > MAX_ALIGN_WORDS:
+        return None
+    # "k" right after a number is a unit, not "không": "500 k" is a price.
+    spans = [
+        None
+        if i and words[i - 1].isdigit() and w.lower() in UNITS_AFTER_NUMBER
+        else _expansion(w, teencode)
+        for i, w in enumerate(words)
+    ]
+
+    @cache
+    def best(i: int, j: int) -> tuple[int, tuple[tuple[str, str], ...]]:
+        if i == m:
+            return (0, ()) if j == n else (_UNPAIRED, ())
+        options: list[tuple[int, tuple[tuple[str, str], ...]]] = []
+        word = words[i]
+        span = spans[i]
+        if span is not None:
+            k = len(span.split())
+            if j + k <= n and _same_text(" ".join(proposed[j : j + k]), span):
+                cost, rest = best(i + 1, j + k)
+                # The table's own text: the proposal only had to match it.
+                options.append((cost, ((word, span), *rest)))
+        if j < n:
+            p = proposed[j]
+            cost, rest = best(i + 1, j + 1)
+            if p == word or restores_word(word, p):
+                options.append((cost, ((word, _nfc(p)), *rest)))
+            options.append((cost + 1, ((word, word), *rest)))
+        if not options:
+            return (_UNPAIRED, ())
+        return min(options, key=lambda o: o[0])
+
+    cost, pairs = best(0, 0)
+    best.cache_clear()
+    return list(pairs) if cost < _UNPAIRED else None
+
+
+def _keeps_numbers_and_codes(typed: str, normalized: str) -> bool:
+    """Digits and digit-bearing tokens (codes, order ids, sizes) are unchanged,
+    diacritics aside ("3ngay" may become "3ngày")."""
+    coded = [unaccent(w) for w in _nfc(typed).split() if _DIGITS.search(w)]
+    kept = [unaccent(w) for w in _nfc(normalized).split() if _DIGITS.search(w)]
+    return _DIGITS.findall(typed) == _DIGITS.findall(normalized) and coded == kept
+
+
+def normalize_query(
+    raw: str,
+    candidate: str | None,
+    teencode: Teencode,
+    *,
+    restoration_required: bool = False,
+) -> str | None:
+    """The accepted normalization of ``raw``, or None when nothing changes.
+
+    ``restoration_required`` (unaccented text): at least one word that is not a
+    teencode key must gain diacritics, so an English message that the query-mode
+    check calls unaccented ("do you ship to me") is not rewritten into Vietnamese
+    through its loanword keys.
+    """
+    if candidate is None:
+        return None
+    pairs = align(raw, candidate, teencode)
+    if pairs is None:
+        return None
+    if restoration_required and not any(
+        text != word and _expansion(word, teencode) is None for word, text in pairs
+    ):
+        return None
+    normalized = " ".join(text for _, text in pairs)
+    if normalized == _nfc(raw) or not _keeps_numbers_and_codes(raw, normalized):
+        return None
+    return normalized
+
+
+def is_normalization(
+    typed: str, normalized: str, teencode: Teencode | None = None
+) -> bool:
+    """Whether ``normalized`` pairs with ``typed`` with no word rejected.
+
+    The ports validate ``restored_query`` with this, so the rule holds for every
+    caller, a model-driven tool loop included. ``teencode`` defaults to the
+    configured table.
+    """
+    table = teencode if teencode is not None else default_teencode()
+    pairs = align(typed, normalized, table)
+    # A rejected word would put the typed word where the proposal has another.
+    accepted = pairs is not None and _same_text(
+        " ".join(t for _, t in pairs), " ".join(normalized.split())
+    )
+    return accepted and _keeps_numbers_and_codes(typed, normalized)
+
+
+@cache
+def default_teencode() -> Teencode:
+    """The configured ``teencode.yaml`` (read once per process)."""
+    from fashioncs.config import get_settings
+
+    return load_teencode(get_settings().knowledge_dir / "teencode.yaml")

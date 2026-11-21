@@ -59,7 +59,7 @@ GRAPH_CASES: list[tuple[str, list[Any], str, Any, Memory]] = [
         [
             output(
                 (Intent.PRODUCT_INFO, 0.9),
-                accent_restored="áo khoác chần bông size M giá bao nhiêu",
+                normalized_query="áo khoác chần bông size M giá bao nhiêu",
                 entities=EntitiesOutput(size="M"),
             )
         ],
@@ -69,7 +69,7 @@ GRAPH_CASES: list[tuple[str, list[Any], str, Any, Memory]] = [
     ),
     (
         "unaccented policy",
-        [output((Intent.POLICY_FAQ, 0.9), accent_restored="hàng sale có dc đổi ko")],
+        [output((Intent.POLICY_FAQ, 0.9), normalized_query="hàng sale có dc đổi ko")],
         "hang sale co dc doi ko",
         _unchanged,
         EMPTY,

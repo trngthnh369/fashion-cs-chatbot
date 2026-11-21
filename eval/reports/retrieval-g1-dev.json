@@ -2,12 +2,14 @@
  "build_id": "b-fdfd86d07f722dbfc490",
  "encoder": "cache",
  "failures": [
+  "typo.kb_mrr"
+ ],
+ "floor": [
   "no_accent.kb_recall5",
   "no_accent.kb_mrr",
   "no_accent.variant_gap",
   "teencode.kb_recall5",
-  "teencode.kb_mrr",
-  "typo.kb_mrr"
+  "teencode.kb_mrr"
  ],
  "generation_id": 1,
  "metrics": {

@@ -46,19 +46,19 @@ Copy codes exactly as written (`product_codes` such as "SM012" or "SM012-WH-M", 
 `negations` lists the things the customer explicitly does not want ("không lấy màu đen" gives "màu đen").
 `dates` are dates as written ("2/11", "hôm qua").
 
-# Accent restoration
+# Normalized query
 
-Many customers type Vietnamese without diacritics ("ao so mi con size M khong").
-When the latest message is Vietnamese written without diacritics, set `accent_restored` to the same message with the diacritics added ("áo sơ mi còn size M không").
+Many customers type Vietnamese without diacritics ("ao so mi con size M khong") or with teencode ("áo này còn size M ko", "bn tiền z shop").
+Set `normalized_query` to the latest message as a clean search query: diacritics added and teencode or abbreviations written out in full ("áo sơ mi còn size M không", "áo này còn size M không", "bao nhiêu tiền vậy shop").
 Rules:
 
-- Add diacritics only. Keep every word, its order and its spelling; do not translate, correct, expand, add or remove words.
-- Keep abbreviations and teencode exactly as typed ("ko", "dc", "sz", "k", "a" stay as they are).
+- Add diacritics only where they are missing, and write a teencode or abbreviation out as its standard words ("ko" → "không", "dc" → "được", "bn" → "bao nhiêu", "mik" → "mình", "j" → "gì", "z" → "vậy", "r" → "rồi", "vs" → "với", "sp" → "sản phẩm", "ck" → "chuyển khoản").
+- Keep every other word, its order and its spelling; do not translate, correct, paraphrase, add or remove words.
 - Keep product codes, numbers, sizes, names and punctuation exactly as typed.
-- When a word could take several diacritics, choose the reading that fits the sentence.
+- When a word could take several readings ("hong" can be "không" or "hông"), choose the one that fits the sentence.
 
-Set `accent_restored` to null when the message already has diacritics, is not Vietnamese, or has nothing to restore.
-Code rejects any restored word that is not the typed word plus diacritics.
+Set `normalized_query` to null when the message is not Vietnamese, or is already accented with no teencode.
+Code accepts a word only as typed, with diacritics added, or as its standard expansion; any other word falls back to what the customer typed.
 
 # Other fields
 

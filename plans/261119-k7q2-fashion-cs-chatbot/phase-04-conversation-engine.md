@@ -99,7 +99,7 @@ The numbers, dates and clause numbers above are illustrative synthetic values, n
 ## Carried from Phase 3.x (2026-11-21)
 
 - Product price filters compare the price the customer pays; when `get_price` returns a `final_price` below the `list_price`, the reply shows both (coordinator decision).
-- Accent restoration is this phase's job: the unaccented retrieval gate may be redefined end to end after this step (proposal in phase-03-rag.md); the live encoder and `generation.require_tuned()` are checked at startup.
+- Accent restoration is this phase's job: the unaccented retrieval gate is measured end to end after this step (applied 2026-11-22, phase-03-rag.md); the live encoder and `generation.require_tuned()` are checked at startup.
 
 ## Slice 1: understanding, controller, price rule (2026-11-21, offline)
 
@@ -145,7 +145,7 @@ Also noted: "Dạ" before a capitalised product name is kept for the owner's ren
 
 ### Open criteria (Phase 4 is NOT done until all hold)
 
-- [ ] **End-to-end unaccented gate**: unaccented (and teencode) retrieval measured after the understanding step meets the same thresholds (recall@5 ≥ 0.90, MRR ≥ 0.75, gap ≤ 5 points), once the owner provides API keys; the gate re-spec stays a proposal in `phase-03-rag.md` until the reranker bake-off result exists.
+- [ ] **End-to-end unaccented gate**: `fashioncs eval e2e --yes` passes on dev (exit 0): every golden query goes through the understanding step, then retrieval, and `gate()` holds in full, so no_accent and teencode meet the same thresholds (recall@5 ≥ 0.90, MRR ≥ 0.75, gap ≤ 5 points) end to end. Needs the owner's API key; exit 2 means not measured, never passed (gate re-spec applied 2026-11-22, `phase-03-rag.md`). It also holds typo kb MRR (0.742 today, a retrieval problem the understanding step does not touch; open question in `phase-03-rag.md`). Teencode is covered because the understanding step's `normalized_query` now writes teencode out (code-checked against `knowledge/teencode.yaml`); the live schema check below applies to that field too.
 - [ ] **Live schema check**: the real API accepts `UnderstandingOutput` as a structured-output schema and returns a valid instance (only the SDK transform is tested keylessly), once keys exist (coordinator decision, 2026-11-21).
 - [ ] Every step and success criterion above.
 

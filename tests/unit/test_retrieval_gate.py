@@ -21,6 +21,7 @@ from fashioncs.eval.retrieval_eval import (
     Record,
     best_recall,
     best_rr,
+    deterministic_gate,
     gate,
     regressions,
     tune,
@@ -90,6 +91,54 @@ def test_recall_that_falls_past_the_tolerance_is_a_regression() -> None:
         "typo.kb_mrr: 0.8000 -> 0.7900"
     ]
     assert regressions(_metrics(typo={"kb_mrr": 0.795}), _metrics()) == []
+
+
+# Today's dev shape (row 4): the unaccented ranking cells far below the gate.
+BELOW_FLOOR = {"kb_recall5": 0.597, "kb_mrr": 0.424}
+
+
+def test_unaccented_and_teencode_ranking_is_floor_not_a_blocker() -> None:
+    metrics = _metrics(no_accent=BELOW_FLOOR, teencode={"kb_mrr": 0.739})
+
+    blocking, floor = deterministic_gate(metrics)
+
+    assert blocking == []
+    assert floor == [
+        "no_accent.kb_recall5",
+        "no_accent.kb_mrr",
+        "no_accent.variant_gap",
+        "teencode.kb_mrr",
+    ]
+
+
+def test_the_strict_gate_still_fails_the_floor_cells() -> None:
+    # The end-to-end gate and the bake-off pass rule read gate() in full.
+    assert "no_accent.kb_recall5" in gate(_metrics(no_accent=BELOW_FLOOR))
+
+
+def test_floor_variants_still_block_on_their_error_budgets() -> None:
+    metrics = _metrics(no_accent={**BELOW_FLOOR, "hard_negative_wrong": 0.2})
+
+    blocking, _ = deterministic_gate(metrics)
+
+    assert blocking == ["no_accent.hard_negative_wrong"]
+
+
+def test_typo_ranking_stays_a_blocker() -> None:
+    blocking, floor = deterministic_gate(_metrics(typo={"kb_mrr": 0.742}))
+
+    assert blocking == ["typo.kb_mrr"]
+    assert floor == []
+
+
+def test_a_floor_regression_is_logged_and_any_other_blocks() -> None:
+    metrics = _metrics(no_accent={"kb_mrr": 0.7}, accented={"kb_mrr": 0.7})
+
+    blocking, floor = deterministic_gate(metrics, baseline=_metrics())
+
+    assert "regression accented.kb_mrr: 0.8000 -> 0.7000" in blocking
+    assert "regression no_accent.kb_mrr: 0.8000 -> 0.7000" in floor
+    assert not any(f.startswith("regression no_accent") for f in blocking)
 
 
 def _record(i: int, variant: str, kind: str, dense: float) -> Record:

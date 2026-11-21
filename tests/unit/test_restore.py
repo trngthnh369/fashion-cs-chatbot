@@ -121,13 +121,13 @@ def test_an_accepted_restoration_is_never_longer_than_the_typed_text() -> None:
 
 
 @pytest.mark.parametrize("model", [SearchInput, PolicyQuery])
-def test_the_ports_accept_only_an_accent_restoration(
+def test_the_ports_accept_only_a_normalization(
     model: type[SearchInput] | type[PolicyQuery],
 ) -> None:
     ok = model(query="doi tra hang sale", restored_query="đổi trả hàng sale")
     assert ok.restored_query == "đổi trả hàng sale"
 
-    with pytest.raises(ValidationError, match="same words"):
+    with pytest.raises(ValidationError, match="accents added"):
         model(query="doi tra hang sale", restored_query="hoàn tiền hàng sale")
 
 

@@ -62,7 +62,7 @@ async def test_an_unaccented_question_reaches_retrieval_restored() -> None:
     engine, tools, llm = controller(
         output(
             (Intent.PRODUCT_INFO, 0.9),
-            accent_restored=restored,
+            normalized_query=restored,
             entities=EntitiesOutput(size="M", style_refs=["áo khoác chần bông"]),
         )
     )
@@ -82,21 +82,21 @@ async def test_an_unaccented_question_reaches_retrieval_restored() -> None:
 async def test_an_unaccented_policy_question_reaches_lookup_restored() -> None:
     typed = "hang sale co dc doi ko"
     engine, tools, _ = controller(
-        output((Intent.POLICY_FAQ, 0.9), accent_restored="hàng sale có được đổi không")
+        output((Intent.POLICY_FAQ, 0.9), normalized_query="hàng sale có được đổi không")
     )
 
     outcome = await engine.handle(TurnInput(typed))
 
     (lookup,) = tools.inputs("lookup_policy")
-    # "dc" and "ko" were expanded by the model: those words stay as typed.
-    assert lookup.restored_query == "hàng sale có dc đổi ko"
+    # "dc" and "ko" are teencode keys: their table expansion is accepted.
+    assert lookup.restored_query == "hàng sale có được đổi không"
     assert outcome.reply is not None
     assert "RET-4.1" in outcome.reply
 
 
 async def test_an_accented_question_sends_no_restoration() -> None:
     engine, tools, _ = controller(
-        output((Intent.PRODUCT_INFO, 0.9), accent_restored="áo khoác chần bông")
+        output((Intent.PRODUCT_INFO, 0.9), normalized_query="áo khoác chần bông")
     )
 
     await engine.handle(TurnInput("áo khoác chần bông giá sao"))
@@ -106,7 +106,7 @@ async def test_an_accented_question_sends_no_restoration() -> None:
 
 async def test_an_english_question_sends_no_restoration() -> None:
     engine, tools, _ = controller(
-        output((Intent.PRODUCT_INFO, 0.9), language="en", accent_restored="quilted")
+        output((Intent.PRODUCT_INFO, 0.9), language="en", normalized_query="quilted")
     )
 
     outcome = await engine.handle(TurnInput("how much is the quilted jacket"))
@@ -121,14 +121,14 @@ async def test_a_restoration_with_other_words_never_reaches_retrieval() -> None:
     engine, tools, _ = controller(
         output(
             (Intent.PRODUCT_INFO, 0.9),
-            accent_restored="áo khoác da lộn màu nâu giá bao nhiêu",
+            normalized_query="áo khoác da lộn màu nâu giá bao nhiêu",
         )
     )
 
     outcome = await engine.handle(TurnInput("ao khoac chan bong gia bao nhieu"))
 
     assert tools.inputs("search_products")[0].restored_query is None
-    assert "accent_restored" in outcome.understanding.dropped
+    assert "normalized_query" in outcome.understanding.dropped
 
 
 async def test_a_model_error_falls_back_without_touching_any_tool() -> None:
@@ -275,7 +275,7 @@ def test_the_prompt_keeps_customer_text_out_of_the_cached_prefix() -> None:
 def test_the_understanding_schema_is_accepted_by_the_sdk_transform() -> None:
     schema = anthropic.transform_schema(TypeAdapter(UnderstandingOutput).json_schema())
 
-    assert set(schema["properties"]) >= {"intents", "entities", "accent_restored"}
+    assert set(schema["properties"]) >= {"intents", "entities", "normalized_query"}
 
 
 # --- routing -----------------------------------------------------------------------
@@ -381,7 +381,7 @@ def test_the_register_is_sticky() -> None:
 
 async def test_a_padded_restoration_is_dropped_without_crashing_the_turn() -> None:
     engine, tools, _ = controller(
-        output((Intent.PRODUCT_INFO, 0.9), accent_restored="áo" + "́" * 300)
+        output((Intent.PRODUCT_INFO, 0.9), normalized_query="áo" + "́" * 300)
     )
 
     outcome = await engine.handle(TurnInput("ao"))
@@ -392,7 +392,7 @@ async def test_a_padded_restoration_is_dropped_without_crashing_the_turn() -> No
 
 async def test_a_punctuation_only_message_does_not_crash() -> None:
     engine, tools, _ = controller(
-        output((Intent.PRODUCT_INFO, 0.9), accent_restored="...")
+        output((Intent.PRODUCT_INFO, 0.9), normalized_query="...")
     )
 
     outcome = await engine.handle(TurnInput("???"))
@@ -606,7 +606,7 @@ def test_code_decides_the_reply_language_where_it_can(
     text: str, restored: str | None, proposed: str, expected: str
 ) -> None:
     out = output(
-        (Intent.PRODUCT_INFO, 0.9), language=proposed, accent_restored=restored
+        (Intent.PRODUCT_INFO, 0.9), language=proposed, normalized_query=restored
     )
 
     u = validate_output(out, text, teencode=TEENCODE, image_present=False)
