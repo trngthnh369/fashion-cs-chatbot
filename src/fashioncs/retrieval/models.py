@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import shutil
 from pathlib import Path
+from typing import Protocol
 
 from fashioncs.retrieval.encoder import EncoderSpec
 
@@ -72,7 +73,20 @@ class DiskBudgetError(RuntimeError):
     pass
 
 
-def model_dir(spec: EncoderSpec) -> Path:
+class ModelFiles(Protocol):
+    """What the download needs: an embedding or a reranker spec."""
+
+    @property
+    def name(self) -> str: ...
+    @property
+    def model_id(self) -> str: ...
+    @property
+    def revision(self) -> str: ...
+    @property
+    def onnx_file(self) -> str: ...
+
+
+def model_dir(spec: ModelFiles) -> Path:
     """Reuse the pinned tokenizer and ONNX file, downloading only what is missing.
 
     A fully cached model needs no network. A download is checked against the
@@ -91,7 +105,7 @@ def model_dir(spec: EncoderSpec) -> Path:
     return tokenizer.parent
 
 
-def _download(spec: EncoderSpec, filenames: list[str]) -> None:
+def _download(spec: ModelFiles, filenames: list[str]) -> None:
     from huggingface_hub import HfApi, hf_hub_download
 
     info = HfApi().model_info(
@@ -109,19 +123,24 @@ def _download(spec: EncoderSpec, filenames: list[str]) -> None:
         hf_hub_download(spec.model_id, filename, revision=spec.revision)
 
 
-def _cached(spec: EncoderSpec, filename: str) -> Path | None:
+def _cached(spec: ModelFiles, filename: str) -> Path | None:
     from huggingface_hub import try_to_load_from_cache
 
     found = try_to_load_from_cache(spec.model_id, filename, revision=spec.revision)
     return Path(found) if isinstance(found, str) else None
 
 
-def _check_free_space(needed: int) -> None:
+def free_bytes() -> int:
+    """Free space on the model cache drive."""
     from huggingface_hub.constants import HF_HUB_CACHE
 
     root = Path(HF_HUB_CACHE)
     root.mkdir(parents=True, exist_ok=True)
-    free = shutil.disk_usage(root).free
+    return shutil.disk_usage(root).free
+
+
+def _check_free_space(needed: int) -> None:
+    free = free_bytes()
     if free - needed < MIN_FREE_AFTER_BYTES:
         raise DiskBudgetError(
             f"downloading {needed} bytes would leave {free - needed} free on the "

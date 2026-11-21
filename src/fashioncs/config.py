@@ -75,6 +75,13 @@ class Settings(BaseSettings):
     knowledge_dir: Path = PROJECT_ROOT / "knowledge"
     data_seed: int = 20261120
 
+    # Optional cross-encoder over the fused policy/FAQ top 8 (Phase 3.x). Off by
+    # default: no candidate passed the 2026-11-21 bake-off (phase-03-rag.md). A
+    # value is a ``retrieval.reranker.RERANKERS`` name, read only by
+    # ``retrieval.reranker.configured_reranker``, which loads that model (a first
+    # use downloads it under the disk guard). The Tier 1 gate never applies it.
+    reranker: str | None = None
+
     # Tool layer (Phase 2). Timeouts are per attempt; reads retry once.
     tool_read_timeout_s: float = Field(default=0.5, gt=0)
     tool_write_timeout_s: float = Field(default=1.0, gt=0)
@@ -105,6 +112,15 @@ class Settings(BaseSettings):
     @classmethod
     def _anchor_knowledge_dir(cls, value: Path) -> Path:
         return value if value.is_absolute() else PROJECT_ROOT / value
+
+    @field_validator("reranker")
+    @classmethod
+    def _known_reranker(cls, value: str | None) -> str | None:
+        from fashioncs.retrieval.reranker import RERANKERS
+
+        if value is not None and value not in RERANKERS:
+            raise ValueError(f"reranker must be one of {sorted(RERANKERS)}")
+        return value
 
     @field_validator("anthropic_base_url")
     @classmethod

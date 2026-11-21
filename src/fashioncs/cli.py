@@ -399,6 +399,43 @@ def eval_bakeoff() -> None:
     typer.echo(f"chosen by the rule: {data['decision']['chosen']}")
 
 
+@eval_app.command("rerank-bakeoff")
+def eval_rerank_bakeoff(
+    only: Annotated[
+        str | None, typer.Option("--only", help="Run one candidate by name.")
+    ] = None,
+    max_hours: Annotated[
+        float | None,
+        typer.Option(
+            "--max-hours",
+            help="Stop scoring a candidate after this long; saved scores resume.",
+        ),
+    ] = None,
+) -> None:
+    """Reranker bake-off on the dev split (downloads candidates, smallest first)."""
+    from fashioncs.eval.context import load_context
+    from fashioncs.eval.rerank_bakeoff import (
+        collect_dev,
+        corpus_of,
+        run_all,
+        stem_for,
+        write_report,
+    )
+    from fashioncs.retrieval.reranker import RERANKERS
+
+    if only is not None and only not in RERANKERS:
+        typer.echo(f"unknown candidate {only!r}; one of {sorted(RERANKERS)}", err=True)
+        raise typer.Exit(2)
+    specs = [RERANKERS[only]] if only else list(RERANKERS.values())
+    ctx = load_context(PROJECT_ROOT)
+    dev = _with_engine(lambda engine: collect_dev(engine, ctx, PROJECT_ROOT))
+    max_seconds = None if max_hours is None else max_hours * 3600
+    data = run_all(dev, corpus_of(ctx), specs, PROJECT_ROOT, typer.echo, max_seconds)
+    stem = stem_for() + (f"-{only}" if only else "")
+    path = write_report(data, PROJECT_ROOT / "eval/reports", stem)
+    typer.echo(f"report: {path}")
+
+
 @eval_app.command("ci")
 def eval_ci() -> None:
     """Keyless evaluation against recorded replays."""

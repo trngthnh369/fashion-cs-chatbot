@@ -1,0 +1,155 @@
+{
+ "pass_rule": "A candidate closes the gap when one ordering, on the dev split: brings no_accent kb recall@5 to at least 0.90 and MRR to at least 0.75 with a gap of at most 0.05 to accented; leaves no other metric of any variant worse than the baseline by more than the gate's 0.005 tolerance; keeps every error budget; and adds at most 200 ms p95 per query. 'Gate passes' is said only when gate() returns no failure at all (teencode and typo fail today on their own).",
+ "split": "dev",
+ "dev_checksum": "3719707434f2b53a33f5271a4b18c9e8f29ff1ca62012fdef67916dd5d94e62b",
+ "build_id": "b-fdfd86d07f722dbfc490",
+ "corpus_chunks": 69,
+ "corpus_fingerprint": "60a7f74582a06e16",
+ "baseline": {
+  "summary": {
+   "accented": {
+    "kb_recall5": 0.911,
+    "kb_mrr": 0.755
+   },
+   "no_accent": {
+    "kb_recall5": 0.597,
+    "kb_mrr": 0.424
+   },
+   "teencode": {
+    "kb_recall5": 0.89,
+    "kb_mrr": 0.739
+   },
+   "typo": {
+    "kb_recall5": 0.919,
+    "kb_mrr": 0.742
+   },
+   "english": {
+    "kb_recall5": 0.903,
+    "kb_mrr": 0.802
+   }
+  },
+  "failures": [
+   "no_accent.kb_recall5",
+   "no_accent.kb_mrr",
+   "no_accent.variant_gap",
+   "teencode.kb_recall5",
+   "teencode.kb_mrr",
+   "typo.kb_mrr"
+  ]
+ },
+ "pool_mismatches": [],
+ "disk": [
+  {
+   "event": "before gte-multilingual-reranker-base-int8",
+   "free_bytes": 23059226624
+  },
+  {
+   "event": "after download gte-multilingual-reranker-base-int8",
+   "free_bytes": 23058669568
+  },
+  {
+   "event": "after gte-multilingual-reranker-base-int8",
+   "free_bytes": 24176033792
+  }
+ ],
+ "candidates": [
+  {
+   "stopped": "fails the quality half of the pass rule, remaining variants not scored (budget): best no_accent recall@5 0.538 is under 0.8 once the no_accent block is scored",
+   "corpus_ms_per_query": 6054.1,
+   "keys_scored": "357/1062",
+   "score_batch": 1,
+   "free_ram_bytes": 66981888,
+   "spec": {
+    "name": "gte-multilingual-reranker-base-int8",
+    "model_id": "onnx-community/gte-multilingual-reranker-base",
+    "revision": "ee64367e35a2db0da46bb6497e13a18f8bd585cb",
+    "onnx_file": "onnx/model_int8.onnx",
+    "source": "Alibaba-NLP/gte-multilingual-reranker-base (Apache-2.0)"
+   },
+   "pairs_scored": 73278,
+   "scoring_seconds": 1555.9,
+   "batch_drift": 1.4492042064666748,
+   "arms": {
+    "top8": {
+     "incomplete": 704,
+     "first_variant": {
+      "kb_recall5": 0.538,
+      "kb_mrr": 0.319
+     },
+     "closes_gap_quality": false
+    },
+    "corpus": {
+     "incomplete": 704,
+     "first_variant": {
+      "kb_recall5": 0.237,
+      "kb_mrr": 0.151
+     },
+     "closes_gap_quality": false
+    },
+    "corpus_folded": {
+     "incomplete": 704,
+     "first_variant": {
+      "kb_recall5": 0.347,
+      "kb_mrr": 0.217
+     },
+     "closes_gap_quality": false
+    },
+    "corpus_unaccented_only": {
+     "incomplete": 1,
+     "first_variant": {
+      "kb_recall5": 0.229,
+      "kb_mrr": 0.144
+     },
+     "closes_gap_quality": false
+    },
+    "corpus_folded_unaccented_only": {
+     "incomplete": 1,
+     "first_variant": {
+      "kb_recall5": 0.339,
+      "kb_mrr": 0.21
+     },
+     "closes_gap_quality": false
+    }
+   },
+   "latency_ms": {
+    "accented": {
+     "p50": 999.3,
+     "p95": 1462.0,
+     "n": 37
+    },
+    "no_accent": {
+     "p50": 1845.7,
+     "p95": 8530.3,
+     "n": 37
+    },
+    "teencode": {
+     "p50": 1323.5,
+     "p95": 2207.4,
+     "n": 37
+    },
+    "typo": {
+     "p50": 1108.4,
+     "p95": 2402.8,
+     "n": 37
+    },
+    "english": {
+     "p50": 1187.8,
+     "p95": 2052.7,
+     "n": 37
+    }
+   },
+   "verdict": {
+    "passing_arms": [],
+    "quality_only_arms": [],
+    "incomplete_arms": [
+     "top8",
+     "corpus",
+     "corpus_folded",
+     "corpus_unaccented_only",
+     "corpus_folded_unaccented_only"
+    ]
+   }
+  }
+ ],
+ "stopped": null
+}

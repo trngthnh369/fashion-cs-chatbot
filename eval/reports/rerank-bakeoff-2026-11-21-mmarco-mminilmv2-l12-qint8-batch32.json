@@ -1,0 +1,404 @@
+{
+ "pass_rule": "A candidate closes the gap when one ordering, on the dev split: brings no_accent kb recall@5 to at least 0.90 and MRR to at least 0.75 with a gap of at most 0.05 to accented; leaves no other metric of any variant worse than the baseline by more than the gate's 0.005 tolerance; keeps every error budget; and adds at most 200 ms p95 per query. 'Gate passes' is said only when gate() returns no failure at all (teencode and typo fail today on their own).",
+ "split": "dev",
+ "dev_checksum": "3719707434f2b53a33f5271a4b18c9e8f29ff1ca62012fdef67916dd5d94e62b",
+ "build_id": "b-fdfd86d07f722dbfc490",
+ "corpus_chunks": 69,
+ "corpus_fingerprint": "60a7f74582a06e16",
+ "baseline": {
+  "summary": {
+   "accented": {
+    "kb_recall5": 0.911,
+    "kb_mrr": 0.755
+   },
+   "no_accent": {
+    "kb_recall5": 0.597,
+    "kb_mrr": 0.424
+   },
+   "teencode": {
+    "kb_recall5": 0.89,
+    "kb_mrr": 0.739
+   },
+   "typo": {
+    "kb_recall5": 0.919,
+    "kb_mrr": 0.742
+   },
+   "english": {
+    "kb_recall5": 0.903,
+    "kb_mrr": 0.802
+   }
+  },
+  "failures": [
+   "no_accent.kb_recall5",
+   "no_accent.kb_mrr",
+   "no_accent.variant_gap",
+   "teencode.kb_recall5",
+   "teencode.kb_mrr",
+   "typo.kb_mrr"
+  ]
+ },
+ "pool_mismatches": [],
+ "disk": [
+  {
+   "event": "before mmarco-mminilmv2-l12-qint8",
+   "free_bytes": 5021347840
+  },
+  {
+   "event": "after download mmarco-mminilmv2-l12-qint8",
+   "free_bytes": 4902338560
+  },
+  {
+   "event": "after mmarco-mminilmv2-l12-qint8",
+   "free_bytes": 6304366592
+  }
+ ],
+ "candidates": [
+  {
+   "spec": {
+    "name": "mmarco-mminilmv2-l12-qint8",
+    "model_id": "cross-encoder/mmarco-mMiniLMv2-L12-H384-v1",
+    "revision": "1427fd652930e4ba29e8149678df786c240d8825",
+    "onnx_file": "onnx/model_qint8_avx512_vnni.onnx",
+    "source": "cross-encoder/mmarco-mMiniLMv2-L12-H384-v1 (Apache-2.0)"
+   },
+   "pairs_scored": 73278,
+   "scoring_seconds": 4126.8,
+   "batch_drift": 0.32301902770996094,
+   "arms": {
+    "top8": {
+     "failures": [
+      "accented.kb_recall5",
+      "accented.kb_mrr",
+      "no_accent.kb_recall5",
+      "no_accent.kb_mrr",
+      "no_accent.variant_gap",
+      "teencode.kb_recall5",
+      "teencode.kb_mrr",
+      "typo.kb_recall5",
+      "typo.kb_mrr"
+     ],
+     "regressions": [
+      "accented.kb_recall5: 0.9110 -> 0.8686",
+      "accented.kb_mrr: 0.7551 -> 0.6788",
+      "accented.kb_ndcg10: 0.8014 -> 0.7434",
+      "accented.hard_negative_wrong: 0.0353 -> 0.0471",
+      "no_accent.kb_recall5: 0.5975 -> 0.5678",
+      "no_accent.kb_mrr: 0.4237 -> 0.3824",
+      "no_accent.kb_ndcg10: 0.4958 -> 0.4602",
+      "no_accent.hard_negative_wrong: 0.0824 -> 0.0941",
+      "teencode.kb_recall5: 0.8898 -> 0.8686",
+      "teencode.kb_mrr: 0.7385 -> 0.6713",
+      "teencode.kb_ndcg10: 0.7885 -> 0.7370",
+      "teencode.hard_negative_evidence_recall5: 0.8689 -> 0.8634",
+      "teencode.hard_negative_wrong: 0.0000 -> 0.0118",
+      "typo.kb_recall5: 0.9195 -> 0.8517",
+      "typo.kb_mrr: 0.7425 -> 0.6513",
+      "typo.kb_ndcg10: 0.7938 -> 0.7239",
+      "typo.hard_negative_wrong: 0.0235 -> 0.0353",
+      "english.kb_recall5: 0.9025 -> 0.8517",
+      "english.kb_mrr: 0.8023 -> 0.6542",
+      "english.kb_ndcg10: 0.8328 -> 0.7220",
+      "english.hard_negative_evidence_recall5: 0.8689 -> 0.8388"
+     ],
+     "closes_gap_quality": false,
+     "summary": {
+      "accented": {
+       "kb_recall5": 0.869,
+       "kb_mrr": 0.679
+      },
+      "no_accent": {
+       "kb_recall5": 0.568,
+       "kb_mrr": 0.382
+      },
+      "teencode": {
+       "kb_recall5": 0.869,
+       "kb_mrr": 0.671
+      },
+      "typo": {
+       "kb_recall5": 0.852,
+       "kb_mrr": 0.651
+      },
+      "english": {
+       "kb_recall5": 0.852,
+       "kb_mrr": 0.654
+      }
+     }
+    },
+    "corpus": {
+     "failures": [
+      "accented.kb_recall5",
+      "accented.kb_mrr",
+      "no_accent.kb_recall5",
+      "no_accent.kb_mrr",
+      "no_accent.hard_negative_wrong",
+      "no_accent.variant_gap",
+      "teencode.kb_recall5",
+      "teencode.kb_mrr",
+      "teencode.variant_gap",
+      "typo.kb_recall5",
+      "typo.kb_mrr"
+     ],
+     "regressions": [
+      "accented.kb_recall5: 0.9110 -> 0.7754",
+      "accented.kb_mrr: 0.7551 -> 0.6103",
+      "accented.kb_ndcg10: 0.8014 -> 0.6590",
+      "accented.hard_negative_wrong: 0.0353 -> 0.0471",
+      "no_accent.kb_recall5: 0.5975 -> 0.2924",
+      "no_accent.kb_mrr: 0.4237 -> 0.2207",
+      "no_accent.kb_ndcg10: 0.4958 -> 0.2443",
+      "no_accent.hard_negative_evidence_recall5: 0.5437 -> 0.3907",
+      "no_accent.hard_negative_wrong: 0.0824 -> 0.1059",
+      "teencode.kb_recall5: 0.8898 -> 0.7119",
+      "teencode.kb_mrr: 0.7385 -> 0.5680",
+      "teencode.kb_ndcg10: 0.7885 -> 0.6090",
+      "teencode.hard_negative_evidence_recall5: 0.8689 -> 0.7732",
+      "teencode.hard_negative_wrong: 0.0000 -> 0.0118",
+      "typo.kb_recall5: 0.9195 -> 0.7246",
+      "typo.kb_mrr: 0.7425 -> 0.5742",
+      "typo.kb_ndcg10: 0.7938 -> 0.6211",
+      "typo.hard_negative_evidence_recall5: 0.8607 -> 0.7350",
+      "typo.hard_negative_wrong: 0.0235 -> 0.0353",
+      "english.kb_recall5: 0.9025 -> 0.7754",
+      "english.kb_mrr: 0.8023 -> 0.5816",
+      "english.kb_ndcg10: 0.8328 -> 0.6433",
+      "english.hard_negative_evidence_recall5: 0.8689 -> 0.7186"
+     ],
+     "closes_gap_quality": false,
+     "summary": {
+      "accented": {
+       "kb_recall5": 0.775,
+       "kb_mrr": 0.61
+      },
+      "no_accent": {
+       "kb_recall5": 0.292,
+       "kb_mrr": 0.221
+      },
+      "teencode": {
+       "kb_recall5": 0.712,
+       "kb_mrr": 0.568
+      },
+      "typo": {
+       "kb_recall5": 0.725,
+       "kb_mrr": 0.574
+      },
+      "english": {
+       "kb_recall5": 0.775,
+       "kb_mrr": 0.582
+      }
+     }
+    },
+    "corpus_folded": {
+     "failures": [
+      "accented.kb_recall5",
+      "accented.kb_mrr",
+      "no_accent.kb_recall5",
+      "no_accent.kb_mrr",
+      "no_accent.variant_gap",
+      "teencode.kb_recall5",
+      "teencode.kb_mrr",
+      "teencode.variant_gap",
+      "typo.kb_recall5",
+      "typo.kb_mrr"
+     ],
+     "regressions": [
+      "accented.kb_recall5: 0.9110 -> 0.7754",
+      "accented.kb_mrr: 0.7551 -> 0.6103",
+      "accented.kb_ndcg10: 0.8014 -> 0.6590",
+      "accented.hard_negative_wrong: 0.0353 -> 0.0471",
+      "no_accent.kb_recall5: 0.5975 -> 0.3898",
+      "no_accent.kb_mrr: 0.4237 -> 0.2444",
+      "no_accent.kb_ndcg10: 0.4958 -> 0.2974",
+      "no_accent.hard_negative_evidence_recall5: 0.5437 -> 0.3279",
+      "no_accent.hard_negative_wrong: 0.0824 -> 0.0941",
+      "teencode.kb_recall5: 0.8898 -> 0.7119",
+      "teencode.kb_mrr: 0.7385 -> 0.5680",
+      "teencode.kb_ndcg10: 0.7885 -> 0.6090",
+      "teencode.hard_negative_evidence_recall5: 0.8689 -> 0.7732",
+      "teencode.hard_negative_wrong: 0.0000 -> 0.0118",
+      "typo.kb_recall5: 0.9195 -> 0.7246",
+      "typo.kb_mrr: 0.7425 -> 0.5742",
+      "typo.kb_ndcg10: 0.7938 -> 0.6211",
+      "typo.hard_negative_evidence_recall5: 0.8607 -> 0.7350",
+      "typo.hard_negative_wrong: 0.0235 -> 0.0353",
+      "english.kb_recall5: 0.9025 -> 0.7669",
+      "english.kb_mrr: 0.8023 -> 0.5774",
+      "english.kb_ndcg10: 0.8328 -> 0.6379",
+      "english.hard_negative_evidence_recall5: 0.8689 -> 0.7186"
+     ],
+     "closes_gap_quality": false,
+     "summary": {
+      "accented": {
+       "kb_recall5": 0.775,
+       "kb_mrr": 0.61
+      },
+      "no_accent": {
+       "kb_recall5": 0.39,
+       "kb_mrr": 0.244
+      },
+      "teencode": {
+       "kb_recall5": 0.712,
+       "kb_mrr": 0.568
+      },
+      "typo": {
+       "kb_recall5": 0.725,
+       "kb_mrr": 0.574
+      },
+      "english": {
+       "kb_recall5": 0.767,
+       "kb_mrr": 0.577
+      }
+     }
+    },
+    "corpus_unaccented_only": {
+     "failures": [
+      "no_accent.kb_recall5",
+      "no_accent.kb_mrr",
+      "no_accent.hard_negative_wrong",
+      "no_accent.variant_gap",
+      "teencode.kb_recall5",
+      "teencode.kb_mrr",
+      "typo.kb_mrr"
+     ],
+     "regressions": [
+      "no_accent.kb_recall5: 0.5975 -> 0.2839",
+      "no_accent.kb_mrr: 0.4237 -> 0.2137",
+      "no_accent.kb_ndcg10: 0.4958 -> 0.2389",
+      "no_accent.hard_negative_evidence_recall5: 0.5437 -> 0.3907",
+      "no_accent.hard_negative_wrong: 0.0824 -> 0.1059"
+     ],
+     "closes_gap_quality": false,
+     "summary": {
+      "accented": {
+       "kb_recall5": 0.911,
+       "kb_mrr": 0.755
+      },
+      "no_accent": {
+       "kb_recall5": 0.284,
+       "kb_mrr": 0.214
+      },
+      "teencode": {
+       "kb_recall5": 0.89,
+       "kb_mrr": 0.739
+      },
+      "typo": {
+       "kb_recall5": 0.919,
+       "kb_mrr": 0.742
+      },
+      "english": {
+       "kb_recall5": 0.903,
+       "kb_mrr": 0.804
+      }
+     }
+    },
+    "corpus_folded_unaccented_only": {
+     "failures": [
+      "no_accent.kb_recall5",
+      "no_accent.kb_mrr",
+      "no_accent.variant_gap",
+      "teencode.kb_recall5",
+      "teencode.kb_mrr",
+      "typo.kb_mrr"
+     ],
+     "regressions": [
+      "no_accent.kb_recall5: 0.5975 -> 0.3814",
+      "no_accent.kb_mrr: 0.4237 -> 0.2373",
+      "no_accent.kb_ndcg10: 0.4958 -> 0.2920",
+      "no_accent.hard_negative_evidence_recall5: 0.5437 -> 0.3279",
+      "no_accent.hard_negative_wrong: 0.0824 -> 0.0941",
+      "english.kb_recall5: 0.9025 -> 0.8941"
+     ],
+     "closes_gap_quality": false,
+     "summary": {
+      "accented": {
+       "kb_recall5": 0.911,
+       "kb_mrr": 0.755
+      },
+      "no_accent": {
+       "kb_recall5": 0.381,
+       "kb_mrr": 0.237
+      },
+      "teencode": {
+       "kb_recall5": 0.89,
+       "kb_mrr": 0.739
+      },
+      "typo": {
+       "kb_recall5": 0.919,
+       "kb_mrr": 0.742
+      },
+      "english": {
+       "kb_recall5": 0.894,
+       "kb_mrr": 0.8
+      }
+     }
+    }
+   },
+   "latency_ms": {
+    "accented": {
+     "top8": {
+      "p50": 241.2,
+      "p95": 338.1,
+      "n": 37
+     },
+     "corpus": {
+      "p50": 2879.5,
+      "p95": 3401.5,
+      "n": 37
+     }
+    },
+    "no_accent": {
+     "top8": {
+      "p50": 325.6,
+      "p95": 586.3,
+      "n": 37
+     },
+     "corpus": {
+      "p50": 3277.3,
+      "p95": 3727.5,
+      "n": 37
+     }
+    },
+    "teencode": {
+     "top8": {
+      "p50": 288.7,
+      "p95": 429.6,
+      "n": 37
+     },
+     "corpus": {
+      "p50": 3290.8,
+      "p95": 3999.1,
+      "n": 37
+     }
+    },
+    "typo": {
+     "top8": {
+      "p50": 316.6,
+      "p95": 460.5,
+      "n": 37
+     },
+     "corpus": {
+      "p50": 3392.6,
+      "p95": 4137.9,
+      "n": 37
+     }
+    },
+    "english": {
+     "top8": {
+      "p50": 274.5,
+      "p95": 371.8,
+      "n": 37
+     },
+     "corpus": {
+      "p50": 3363.9,
+      "p95": 4290.5,
+      "n": 37
+     }
+    }
+   },
+   "verdict": {
+    "passing_arms": [],
+    "quality_only_arms": []
+   }
+  }
+ ],
+ "stopped": null
+}

@@ -147,7 +147,7 @@ Tier 1, CI, keyless:
 - Retrieval golden set against a Postgres service container, using a **committed embedding cache** `eval/fixtures/embeddings/<generation_id>/`: vectors plus a manifest with the generation fingerprint (3.5), the exact post-normalization input text, a checksum per vector, dimension and dtype checks.
   A missing or mismatched fingerprint, input or checksum fails the job with a message naming `fashioncs embed-cache refresh`; it never skips or falls back.
 - Both query paths are gated: the deterministic path (raw-normalized query) and the runtime path (`recorded_normalized_query`).
-- Gate thresholds (initial; revised only from dev-split evidence with owner approval): recall@5 ≥ 0.90 and MRR ≥ 0.75 on policy, FAQ and guide queries; product recall@5 ≥ 0.85 after filters; each no-accent and teencode subset within 5 points of accented; on the 80 dev hard negatives at most 8 wrongly answered, on the 80 dev off-topic queries at most 4; false-abstain ≤ 10% on answerable queries; all with cluster-bootstrap intervals reported.
+- Gate thresholds (initial; revised only from dev-split evidence with owner approval): recall@5 ≥ 0.90 and MRR ≥ 0.75 on policy, FAQ and guide queries; product recall@5 ≥ 0.85 after filters; each no-accent and teencode subset within 5 points of accented (since 2026-11-22 these two subsets are gated end to end, after the understanding step; see "End-to-end unaccented gate (applied 2026-11-22)"); on the 80 dev hard negatives at most 8 wrongly answered, on the 80 dev off-topic queries at most 4; false-abstain ≤ 10% on answerable queries; all with cluster-bootstrap intervals reported.
 
 Tier 2, local, real model:
 - The embedding bake-off (3.5), the reranker decision (3.4) and a local parity probe that re-embeds a sample with the live encoder and compares it with the committed cache.
@@ -251,7 +251,10 @@ Not changed, with reasons:
 
 ## Phase 3.x: make the gate pass on accented and unaccented queries (blocked, see below)
 
+Outcome (2026-11-22): the reranker bake-off and the end-to-end gate re-spec at the end of this section supersede the "Blocked" and "on hold" notes below.
+
 Coordinator decision (2026-11-21): Phase 4 does not start until the dev gate passes on both accented and unaccented variants; unaccented text is how many fanpage customers type, so it is the top problem.
+Superseded on 2026-11-22 by "End-to-end unaccented gate (applied 2026-11-22)" below: Phase 4 may start, and is not done until that gate passes.
 No paid API work until the owner provides keys.
 
 ### Diagnosis: which channel loses unaccented queries
@@ -337,17 +340,34 @@ Dev after both changes, re-tuned (row 4; kb recall@5 / MRR):
 
 Gate failures left: no_accent recall, MRR and gap; teencode recall 0.890 and MRR 0.739; typo MRR 0.743. Every error budget holds; English false-abstain stays 0.35 (the zero-coverage rule, not gated).
 
-### Reranker bake-off: on hold
+### Reranker bake-off (2026-11-21 to 2026-11-22): no candidate passes
 
-Disk: C: 1.2 GB free, D: 1.1 GB free, against the 2.5 GB floor the download guard keeps; nothing is downloaded or deleted until the owner frees space (coordinator decision 2026-11-21). Candidates when space allows: mMiniLM-L12 qint8 119 MB, gte-multilingual-reranker int8 341 MB, bge-reranker-v2-m3 int8 571 MB (Apache-2.0); variants accented, unaccented, teencode, typo, English; recall@5, MRR and p95 added latency per candidate.
+Summary: `eval/reports/rerank-bakeoff-2026-11-22-summary.md`; per-model reports `eval/reports/rerank-bakeoff-2026-11-21-<model>.md`.
+Disk was freed by the owner before the run; the three candidates were downloaded one at a time, smallest first, with the 2.5 GB floor guard on (C: 20.6 GB free at the end).
+- Pass rule (fixed before scoring): one ordering brings no_accent to recall@5 ≥ 0.90, MRR ≥ 0.75 and a gap ≤ 5 points, leaves no other variant worse than the baseline by more than 0.005, keeps every error budget, and adds at most 200 ms p95.
+- Scores are taken one pair per run: the int8 exports quantize activations over the whole batch, so a pair's logit moves with its batch-mates (mMiniLM: up to 1.65 logits, the top-5 set differs for 69 of 120 queries between batch 1 and batch 32).
+- Early stop (coordinator, 2026-11-21): no_accent is scored first; a best no_accent recall@5 under 0.80 ends the run there, the other variants not scored (budget).
 
-### Proposal (not applied): end-to-end unaccented gate
+No_accent kb recall@5 / MRR, baseline 0.597 / 0.424:
 
-Proposed by the coordinator on 2026-11-21, to apply only if the reranker bake-off still leaves unaccented queries well short.
-- Reason: accent restoration belongs to the Phase 4 understanding step by design (plan 3.3: `recorded_normalized_query`), and guessing accents in retrieval is ruled out; the deterministic path cannot read unaccented Vietnamese well enough (lexical 0.59 to 0.66, dense 0.32).
-- Change: the unaccented (and teencode) gate is measured end to end, after the understanding step, with the SAME thresholds (recall@5 ≥ 0.90, MRR ≥ 0.75, gap ≤ 5 points); the deterministic number stays in every report as a floor.
+| Model | top8 | best whole-corpus arm | other variants | top8 p95, worst variant |
+|---|---|---|---|---|
+| mmarco-mMiniLMv2-L12 qint8 (119 MB) | 0.576 / 0.380 | 0.373 / 0.229 | scored; top8 below the baseline on all | 537 ms |
+| gte-multilingual-reranker-base int8 (341 MB) | 0.538 / 0.319 | 0.347 / 0.217 | not scored (early stop) | 8530 ms |
+| bge-reranker-v2-m3 int8 (571 MB) | 0.657 / 0.417 | 0.428 / 0.272 | not scored (early stop) | 25574 ms |
+
+- Every candidate fails the quality half of the rule; bge top8 is the only arm above the baseline recall, with a lower MRR, 24 points short of the gate.
+- Latency was measured on the 8 GB host under memory pressure (0.07-0.36 GB free, paging), so it is an upper bound; scoring one query against the whole corpus takes seconds there (mMiniLM p95 2.7 to 3.6 s, gte mean 6.1 s, bge mean 24 s), which rules out the corpus arms against the 200 ms budget whatever their quality, so only top8 was a live option (coordinator note).
+- The reranker stays in the code behind `FASHIONCS_RERANKER` (`config.py`), unset by default and read only by `reranker.configured_reranker` for the serving assembly (not built yet): a `Retriever` given one re-orders the fused top 8 on `policy_faq` with `search.rerank_top`, as the `top8` arm did, and the answer decision is unchanged. The Tier 1 gate scores `candidates` plus fusion and never applies it.
+
+### End-to-end unaccented gate (applied 2026-11-22)
+
+Proposed by the coordinator on 2026-11-21, to apply if the reranker bake-off still left unaccented queries well short; applied on 2026-11-22 after all three candidates failed (above).
+- Reason: accent restoration belongs to the Phase 4 understanding step by design (plan 3.3: `recorded_normalized_query`), and guessing accents in retrieval is ruled out; the deterministic path cannot read unaccented Vietnamese well enough (lexical 0.59 to 0.66, dense 0.32, best reranker 0.657).
+- Change: the unaccented (and teencode) gate is measured end to end, after the understanding step, with the SAME thresholds (recall@5 ≥ 0.90, MRR ≥ 0.75, gap ≤ 5 points); the deterministic number stays in every report as the reported floor: dev no_accent kb recall@5 0.597 (0.5975 unrounded; row 4 above rounds it to 0.598), MRR 0.424.
 - Consequence: Phase 4 may start; Phase 4 is not done until the end-to-end unaccented gate passes, which needs the owner's API keys.
-- When applied, the same text goes into `plan.md` with its date.
+- Not changed yet: `eval/retrieval_eval.py` `gate()` still fails no_accent (recall, MRR, gap) and teencode (recall, MRR) on the deterministic path, so the gated `fashioncs index` keeps refusing to publish; splitting the deterministic floor from the end-to-end gate in code is follow-up work. Typo MRR (0.742 against 0.75) is not moved by the re-spec and stays a deterministic gate failure.
+- The same text is in `plan.md` (RAG at a glance, 8. Testing) with its date.
 
 ### Label suggestions recorded, not applied (coordinator decision 7)
 

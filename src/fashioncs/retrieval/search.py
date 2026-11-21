@@ -20,10 +20,10 @@ import asyncio
 import re
 import threading
 import time
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from datetime import date, datetime
-from typing import Any
+from typing import Any, Protocol
 
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -266,6 +266,37 @@ def fused_order(lists: RankLists, fusion: Fusion, limit: int) -> list[Any]:
     return sorted(scores, key=lambda k: (-scores[k], k[1]))[:limit]
 
 
+class Reranker(Protocol):
+    """A cross-encoder: one relevance logit per document, higher ranks first."""
+
+    def score(self, query: str, docs: Sequence[str]) -> Iterable[float]: ...
+
+
+# The only route the bake-off measured a reranker on (phase-03-rag.md, 2026-11-21).
+RERANK_ROUTE = "policy_faq"
+
+
+def rerank_top(
+    reranker: Reranker, query: str, rows: Sequence[Row], ranked: Sequence[Any]
+) -> list[Any]:
+    """The fused keys re-ordered by the best logit over each clause's chunks.
+
+    The bake-off's ``top8`` arm: the query as the dense channel embeds it against
+    the stored (accented) chunk text, the pool is the fused list itself, ties break
+    on the clause id (the bake-off broke them on the canonical id). Nothing outside
+    the pool can enter.
+    """
+    pool = set(ranked)
+    parts = [r for r in rows if r.key in pool]
+    if not parts:
+        return list(ranked)
+    logits = reranker.score(query, [r.text for r in parts])
+    best: dict[Any, float] = {}
+    for row, logit in zip(parts, logits, strict=True):
+        best[row.key] = max(best.get(row.key, float("-inf")), float(logit))
+    return sorted(ranked, key=lambda k: (-best.get(k, float("-inf")), k[1]))
+
+
 @dataclass(frozen=True, slots=True)
 class RankLists:
     """Clause keys ranked by each retriever, before fusion."""
@@ -381,6 +412,7 @@ class Retriever:
         encoder: Encoder,
         teencode: Teencode,
         known_codes: frozenset[str] = frozenset(),
+        reranker: Reranker | None = None,
     ) -> None:
         if not _VECTOR_TABLE.fullmatch(generation.vector_table):
             raise ValueError(f"bad vector table {generation.vector_table!r}")
@@ -390,6 +422,7 @@ class Retriever:
         self.encoder = encoder
         self.teencode = teencode
         self.known_codes = known_codes
+        self.reranker = reranker  # None (the default): the fused order is served
         # A thread semaphore, not an asyncio one: it is taken inside the worker
         # thread, so it binds to no event loop and caps the threads themselves.
         self._encode_slots = threading.BoundedSemaphore(ENCODE_CONCURRENCY)
@@ -442,6 +475,16 @@ class Retriever:
         if decision is not Decision.ABSTAIN:
             weights = fusion or self.generation.fusion_for(route, mode)
             ranked = fused_order(lists, weights, limit)
+            if self.reranker is not None and route == RERANK_ROUTE:
+                # Ordering only: the decision above stays on calibrated signals.
+                # The bake-off scored the cleaned, teencode-expanded raw query.
+                ranked = await asyncio.to_thread(
+                    rerank_top,
+                    self.reranker,
+                    self.prepare(query).embedding_input,
+                    rows,
+                    ranked,
+                )
             clauses = await self._expand(session, pin, as_of, rows, ranked)
         return RetrievalResult(
             route=route,
