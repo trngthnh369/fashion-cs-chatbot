@@ -441,6 +441,31 @@ Results (report: `eval/reports/faq-heading-2026-11-22.md`): **rejected on dev, r
 - Reverted as pre-registered: `chunks.py`, `indexer.py`, `cache.py`, `bakeoff.py` and the committed cache are back at HEAD. `fashioncs index` reports `b-9a63cb490de2f86acc5c` current.
 - Proposed, not built: batch-invariant encoding. Every text is embedded alone, which is deterministic. A full re-embed of the cache takes about 4 minutes of CPU with the same model file. It needs a new vector table because rows are keyed by `text_hash`, so it is a new generation for the coordinator.
 
+### Test split ledger (coordinator decision 2026-11-22: frozen, no per-slice looks)
+
+From 2026-11-22 the test split is frozen for retrieval work: no slice looks at it. The next look is one final acceptance run when retrieval work is declared done.
+Looks so far, counted from the reports and from this pane's tool calls (a look means scoring retrieval on test items; counting the split's items is not a look):
+- **1 scored look.** 2026-11-22 about 03:30 (Asia/Ho_Chi_Minh), the dense hub penalty slice: one run scored base (weight 0) and candidate (weight 0.155) on build `b-9a63cb490de2f86acc5c`.
+  Decisions that used it: (a) the coordinator set the hub weight to 0 (the pre-registered criterion failed on `hard_negative_evidence_recall5`, accented 0.8456 -> 0.8382, teencode 0.8235 -> 0.8162); (b) it showed accented kb MRR (0.7217 base) and typo (0.7328 base) below 0.75 on held-out data, with or without the penalty, which framed the later slices as accented-mode ranking work.
+- Not looked at: the typo slice (nothing adopted), the FAQ-heading slice (stopped on dev), the embedding and reranker bake-offs (dev only by code), the serving-skew measurement below (dev only).
+- Not verifiable from this pane: `fashioncs eval e2e` takes `--split`; this pane never ran it and no e2e report is in `eval/reports/`, so any coordinator-run end-to-end test look is not counted here.
+
+### Serving skew: eval query vectors vs served ones (2026-11-22)
+
+Coordinator decision (2026-11-22): eval must score what serving does; embed eval queries one at a time (batch 1, as serving does), cache those vectors, re-run the dev eval, report every variant against the batch-16 numbers; if the numbers move, batch 1 becomes the new baseline and stays, with a test that eval and serving produce the same query vector; then propose the batch-independent corpus generation with numbers. Stop if C: or D: has under 2.5 GB free before writing any cache.
+- Disk before writing: C: 18.5 GB free, **D: 0.70 GB free, under the 2.5 GB floor: no cache was written.** The measurement below ran in memory with the live encoder, called by the Retriever one query at a time exactly as serving calls it (`Retriever._encode_query`); its output went to the session scratch on C:.
+- Query vectors over 300 dev query texts: the cached vector (batch 16) against serving's batch-1 vector, cosine min 0.968, mean 0.985. Batch-1 vectors are repeat-identical.
+- Dev, build `b-9a63cb490de2f86acc5c`, kb recall@5 / MRR, batch 16 (cache) -> batch 1 (as served):
+  accented 0.911 / 0.7551 -> 0.920 / 0.7653; no_accent 0.598 / 0.4237 unchanged; teencode 0.890 / 0.7385 -> 0.881 / 0.7343; typo 0.920 / 0.7425 -> 0.903 / 0.7449; english 0.903 / 0.8023 -> 0.886 / 0.7835.
+- 22 of 45 cells move, by up to 0.033: among them accented `hard_negative_evidence_recall5` 0.8361 -> 0.8689, accented `product_recall5` 0.9778 -> 0.9556, typo and accented `hard_negative_wrong` +0.012 each, no_accent `product_off_topic_wrong` 0.0222 -> 0.0333. The gate verdict is the same (blocking `typo.kb_mrr`, the same floor cells).
+- So the numbers move and the batch-1 run is to become the dev baseline, but that needs the committed cache rewritten on D:. Blocked on disk.
+- Design for when D: has room (not built):
+  - The cache manifest records the query encoding (`query_batch: 1`).
+  - `write_cache` embeds every query alone and reuses a cached query row only from a batch-1 cache, so the refresh re-embeds all 3281 queries once (about 57 ms each, about 3 minutes, the same 7.3 MB of vectors).
+  - A keyless test pins that `write_cache` calls the encoder with one query per call. A local real-model test pins that the cached query vector equals `Retriever._encode_query`'s within float16 rounding.
+  - `--write-baseline` writes only a passing dev run (`retrieval/ops.py:367`), and typo still blocks. So until typo clears, the batch-1 numbers are recorded in the refreshed `retrieval-g1-dev.json`, unless the coordinator wants a failing baseline written.
+- The batch-independent corpus generation is proposed only after this lands, as decided.
+
 ### Label suggestions recorded, not applied (coordinator decision 7)
 
 Low-confidence proposals from the sweeps and the census that were not applied (details in `.claude/artifacts/phase3x/*-applied.json`): `pa-072` alternatives, `pa-095` alternatives, `pa-096` alternatives, `pa-097` alternatives, `pa-130` english, `pa-136` alternatives, `pa-166` action, `pa-166` evidence, `pa-166` kind, `pa-166` subtype, `pb-037` query, `pb-047` query, `pb-069` action, `pb-070` action, `pb-163` alternatives, `pb-172` alternatives, `pc-042` query, `pc-043` filters, `pc-066` query, `pc-111` subtype, `pc-128` subtype, `pc-233` subtype.
