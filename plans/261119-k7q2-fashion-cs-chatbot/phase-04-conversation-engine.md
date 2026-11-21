@@ -278,3 +278,140 @@ Fixed:
 - MEDIUM: a stray run of four digits (a price, a year) became a tail and was tried against the remembered order, spending its budget. Four digits now count as a tail only when the message says it is a phone number ("4 số cuối", "sđt", "đuôi số"), gives a full mobile, names the order, or is little more than the digits.
 - LOW: the order id is forgotten once the order was answered; a lone id or tail re-triggering a counted attempt is covered by the tail rule above.
 Tests: the current id winning over a historical one, no fallback when the message names orders, six tail cases (bare, with filler, cued, with the order id, a price, a year), a stray number on a pending tail ask not sent, the id forgotten after an answer. Full suite 673 passed; ruff, ruff format, mypy --strict, alembic check and `fashioncs validate` clean.
+
+## Slice 4: durable state, write flows, tool calling (2026-11-21, offline; plan)
+
+Coordinator decision of 2026-11-21: durable conversation state with explicit commit points (a local migration on the dev DB), `order_capture` and `return_exchange` on top of it with idempotency at the commit point and crash tests, tool calling on the `LLMClient` port with `general_fallback` against the scripted fake, and a shared 4-digit guessing budget at the tool layer. `complaint` waits for the Phase 5 staff takeover.
+
+### Design
+
+- **Migration 0006** (applied to the local dev DB and the test DB only): `conversations.state_version` (optimistic concurrency for state writes) and `order_lookup_attempts.page_id` with an index on `(page_id, at)`.
+- **State store** (`engine/state.py`): `ConversationState` (schema version 1, pydantic, code-made values only): the `Memory` of slice 3, the order draft, the return draft and at most one `CommitIntent`. `load_state` reads state, `state_version`, `draft_version` and the inbound high-water mark; `save_state` is a compare-and-set on `state_version` (a concurrent writer gets `StateConflict`, nothing is written) and writes `draft_version` from the draft. The phone tail is never in state.
+- **Commit protocol** (`engine/commit.py`), three explicit points per write:
+  1. persist the state with the `CommitIntent` (kind, content-derived idempotency key, the exact tool input, status `pending`);
+  2. call the write tool (`create_draft_order` / `create_return_request`; their own commit-point check on high-water mark and draft version, idempotent by key);
+  3. persist the result (status `done`, the id) and run the follow-up handoff (`handoff_to_staff`, idempotent by its own key).
+  On load, a `pending` intent is resumed before anything else: the same input replays (an existing row is returned, never duplicated); `CONFLICT` superseded clears the intent and asks for confirmation again (after two aborted attempts the bot re-asks instead of looping); a changed quote updates the draft and re-confirms.
+- **Turn runner**: `load_state` -> resume intent -> the existing turn steps -> a `commit` step (between `flows` and `assemble`, also a graph node) -> `save_state`. Flows stay free of writes: a flow returns the draft update and, on an explicit "yes", a `CommitRequest`; only the commit step writes.
+- **order_capture**: slot filling over the variant (focus + size + color through `_choose`), quantity (default 1, shown in the confirm), name, phone (Vietnamese mobile), address (street, ward or district, city resolved by the shipping rules), delivery method (standard unless the customer names express or a store); validators in code (variant exists, in stock at the fulfilling location, price from `get_price`, shipping from `get_shipping_quote`); asks one or two missing fields at a time; a code-rendered `confirm` with lines, fee and total; the "yes" is decided by code on accented words while a confirm is pending (a correction or "không" re-opens the draft and bumps its version).
+- **return_exchange**: owner-only (the tool's `owned_order`); a new owner-only read tool `get_order_items` lists the order's lines so the customer can pick the item; reason mapped by code from the customer's words; conditions (used, tags attached) asked as `ask_condition`; a confirm, then the commit; eligible gets the request id and a handoff, ineligible the deciding clause, a defect claim `staff_review` with photos and a handoff.
+- **Tool calling on the port**: `LLMClient.tool_step(request, tools, steps, final_schema)` returns either tool calls or the final structured answer; `ToolSpec` (name, description, input schema), `ToolCall`, `ToolStep` (call plus result JSON, untrusted, delimited); `FakeLLM` scripts it; `FallbackLLM` forwards it; the Anthropic adapter maps it to `tools` / `tool_use` / `tool_result` blocks, tested over a mocked transport (the live check joins the open criteria).
+- **general_fallback**: `Intent.OTHER` routes here (small talk stays on the phrase bank); a scoped read-only loop over `search_products`, `get_product`, `lookup_policy`, at most 3 tool calls; the final answer is structured (`products` with style codes, `policy` with a clause id, or `none`), restricted by code to ids the tools returned, and rendered by code (a product choice ask, the clause, or the scope line); the model writes no customer-facing text.
+- **Shared guessing budget**: failed tail checks are also counted per page across every requester; past `order_lookup_page_failure_budget` in the failure window, tail verification on that page is rate limited for every non-owner (account owners keep direct access) and staff get one page alert per window; checks serialise page, then requester, then order.
+
+### Tests planned
+
+Unit (keyless): state round trip and refusal of unknown schema versions, CAS conflict, each slot ask and validator, the confirm and its "no", a correction after "yes" bumping the version, the commit step on fakes (ok, superseded, changed quote, two aborts), resume of a pending intent, the reason mapping, the fallback loop (cap, ids restricted, `none`), port and fake tool steps, adapter request and response mapping over a mocked transport.
+Integration (dev stack, `fashioncs_test`): a full draft order over several turns ending in one draft row and one ticket; a crash after the intent is saved and before the tool call, then a crash after the tool call and before the result is saved, each resumed to exactly one draft and one ticket; a newer customer message at the commit point aborts and re-asks; a return eligible and an ineligible one; the page budget across two requesters and many orders; migration 0006 up and down.
+
+### Plan amendments (advisor pass, before coding)
+
+- The `CommitIntent` stores the inbound high-water mark of the confirming turn, and a resume calls the write tool with that mark, never the resuming turn's: a newer customer message then aborts a write that was never made, and a write that was made replays.
+- The runner owns the conversation row and the inbound `Turn` rows: it gets or creates the conversation, inserts the customer message under the row lock (the writer contract in `db/operations.py`), at most once per inbound id, and builds the turn's `ToolContext` with that mark.
+- A "yes" commits only while the confirm is the pending ask, for the draft version that was shown, and when the message is little more than the affirmation; the tool input is built from the quote that was shown and saved, not from a recompute.
+- A conversation in `takeover` runs no flow and no model call.
+- Model-issued tool calls in `general_fallback` go through `call_from_model`; `get_product` only for style codes the loop's own search returned; turns with `injection_suspected` never enter the loop.
+- `get_order_items` and the return flow give one identical reply for an unknown order and a non-owner.
+
+### Built (slice 4)
+
+- Migration `0006`, applied to the local dev DB and to `fashioncs_test` only: `conversations.state_version`, `turns.inbound_id` (unique per conversation), `order_lookup_attempts.page_id` with its index, and `page_verification_failures` admitted as a staff alert kind. While adding the alert kind, `0006` was downgraded and upgraded again on the dev DB as well as on the test DB. Nothing was lost: the new columns were empty and no page alert existed.
+- Shared guessing budget (`tools/authz.py`): failed phone-tail checks are counted per page across every requester and order, under a page advisory lock taken before the requester and order locks. Past `order_lookup_page_failure_budget` (default 50 in the 24 h failure window), every non-owner check on that page gets `RATE_LIMITED`. Account owners keep direct access. Staff get one page alert per window. A config check keeps the page budget at least as large as one requester's failure limit.
+- New owner-only read tool `get_order_items`. It gives the same `FORBIDDEN owner_only` for an unknown order and for someone else's order.
+- `LLMClient.tool_step` with `ToolSpec`, `ToolCall`, `ToolTurn` and `ToolStep`. `ToolTurn` carries the provider's blocks, which are replayed unchanged. The step is implemented in `FakeLLM` (scripted, with a replay key over the loop), in `FallbackLLM` and in the Anthropic adapter (`tools`, `tool_use`, `tool_result`, mocked transport). The loop's final answer is a separate `structured` call, because combining `tools` with `output_config.format` was not confirmed offline.
+- `general_fallback` (`Intent.OTHER`): a read-only loop over `search_products`, `get_product` and `lookup_policy` through the registry's model gate.
+  - It runs at most 3 rounds and 3 requested calls; refused calls count too.
+  - `get_product` only for style codes this loop's search returned.
+  - Tool results reach the model as escaped, code-built JSON.
+  - The structured answer is restricted to ids the tools returned and rendered by code: the product names, the clause, or the scope line.
+  - `injection_suspected` turns never enter the loop.
+- `order_capture`:
+  - It fills one line: the variant, priced, checked in stock online, and capped at the write tool's `MAX_LINE_QTY`.
+  - It fills the contact fields: name, a Vietnamese mobile, and an address split into street, ward and city. Each field is checked against the write tool's own `DraftCustomer` schema.
+  - Delivery is standard or express.
+  - The line is re-priced at every quote. The confirm is code-rendered and the phone is masked.
+  - A `CommitRequest` is made only on a plain "yes" to the version shown.
+- `return_exchange`: order id, item (from `get_order_items`), reason and conditions (code reads the words; "xin lỗi" is not a defect), then a confirm and a commit. Conditions are asked for a defect claim too, so staff receive only what the customer said.
+- `understanding.affirmation_of`, decided by code on accented words. "yes" needs every word to be agreement or filler and at least one strong word. Any refusal word gives "no". Unaccented "dung roi" is neither. Quantity counts only when the number is in the current message.
+- Durable state (`engine/state.py`): `Memory`, the drafts, at most one `CommitIntent`, `handled_seq` and the conversation's language, schema-checked on read. It is saved by compare-and-set on `state_version`. Drafts left 72 h without a message are dropped on the next load.
+- Commit protocol (`engine/commit.py`), three steps:
+  1. The intent is saved with the exact tool input, its content-derived key and the confirming message's own seq as its high-water mark.
+  2. The write tool runs: its own commit-point check, idempotent by key.
+  3. The handoff runs (idempotent), then the final save.
+
+  Write errors are handled by kind:
+  - A transient error (unavailable, timeout, rate limited) keeps the intent and leaves the message for the job's retry. After 3 attempts the write goes to staff.
+  - A conflict aborts and shows the draft again, freshly quoted. After `MAX_ABORTS` aborts it goes to staff.
+  - Any other error goes to staff at once. "Đã chuyển cho nhân viên" is said only after a ticket exists.
+- Turn runner (`engine/runner.py`), the only writer:
+  - It stores the message once per inbound id under the row lock, so a redelivery inserts nothing and answers nothing twice.
+  - A retry of the confirming message only finishes its write, even under the takeover its own handoff set.
+  - A conversation in takeover runs no flow and no model call.
+  - A bare "ok" keeps the conversation's language.
+  - A resume that opened a ticket ends the run: the newer message belongs to staff, and the bot only says what happened to the write.
+  - An escalation whose own handoff fails keeps the intent and answers `unavailable`, so the job's retry tries staff again.
+- Deviation, conservative choice: the runner runs each turn through `TurnGraph`, but loading state, the commit points and the final save live in the runner around the graph, not as graph nodes. The graph keeps only the pure steps, so the graph-equals-plain test stays meaningful and writes cannot run in a replayed node. No LangGraph checkpointer is used.
+- Not built: store pickup, more than one line per draft, `complaint` (waits for the Phase 5 staff takeover).
+
+### Tests (slice 4)
+
+`tests/unit/test_engine_writes.py` (keyless) covers:
+- Order capture: asks for missing details, quote and confirm, the phone masked, the commit payload. Four replies that must not commit ("ok nhưng đổi size L", "ok ship địa chỉ khác", "chưa", "dung roi"). A change bumps the version and requotes. "No" asks what to change. A bad address. An out-of-stock variant is never quoted. Quantity over the cap. A name over the tool's limit. Express and back to standard.
+- Returns: reason, confirm and commit. Owner-only. Two items. "Xin lỗi" is not a defect, and a defect still asks its conditions.
+- The fallback: only returned ids, three rounds, refused calls, a model looping on a refused call, the clause, injection.
+- The commit: ack and handoff, key derivation, conflict, unavailable, a final error goes to staff or stays unknown when the handoff fails, each return outcome.
+- The state: round trip, corrupted state refused, empty row.
+
+`tests/unit/test_anthropic_client.py` and `tests/unit/test_llm_tools.py` cover tool steps over a mocked transport and the fake or fallback.
+
+`tests/integration/test_engine_runner.py` (dev stack) covers:
+- A three-turn order that ends in one draft and one ticket, with a redelivery answered once.
+- Silence under takeover.
+- A crash before and after the write, each resumed to exactly one draft and one ticket with no model call.
+- A newer message after a crash aborts and reconfirms, with no draft.
+- A write that keeps timing out is retried and then handed to staff.
+- A crash after the handoff still acknowledges the draft.
+- A stranger's return learns nothing.
+- Added after the advisor pass: a size change on the confirm stays on the draft's product (one search in the whole conversation, the written draft has the new size); a concurrent save raises `StateConflict`, overwrites nothing, and the retry answers once; a draft past its 72 h TTL is dropped before the yes; a bare "ok ạ" keeps an English conversation English; more aborts than `MAX_ABORTS` go to staff with no flow run on the newer message; an escalation whose handoff fails keeps the intent until staff are reachable; a retried yes after a newer message was stored aborts and reconfirms.
+
+`tests/integration/test_tools_orders.py` checks the page budget across two requesters and many orders, the other page, the owner and the window. Full suite 731 passed.
+
+### Slice review (2026-11-21)
+
+Code reviewer and security reviewer in parallel; no CRITICAL. Six MEDIUM fixes are listed; the security reviewer's other two MEDIUM (tool limits, an intent that kept failing) are the second and third HIGH below.
+
+Fixed:
+- HIGH (both reviewers): the fallback loop was not bounded by code; refused calls did not count. It is now bounded by rounds, and every requested call counts.
+- HIGH: a final write error (`INVALID_INPUT`, `FORBIDDEN`) left a kept intent that silenced the conversation for good. Errors are now classified: final errors go to staff, and transient ones are retried at most three times.
+- HIGH: a quantity of 11 to 20, or a name or address over the tool's limits, passed the flow and crashed the commit on every retry. The limits now come from the tool's schema at draft time, and a validation error at commit time is an ask.
+- MEDIUM: `MAX_ABORTS` was unused. Aborts past it now go to staff, and a same-message abort shows the draft again instead of staying silent.
+- MEDIUM: a crash after the handoff lost the acknowledgement under takeover. The confirming message's retry is now resumed before the takeover check.
+- MEDIUM: a redelivered confirm with a newer message stored used the newer mark. The intent now carries the message's own seq.
+- MEDIUM: a bare "ok" could switch the reply language. The conversation's language is now saved.
+- MEDIUM: defect returns showed conditions the customer never gave. They are now asked.
+- MEDIUM (security): draft contact details had no retention. Drafts now expire after 72 h without a message.
+- LOW: `_after_abort` is decided by kind. "Xin lỗi" is no longer a defect. Express can switch back to standard. A method not offered asks for a change, not the address. `return_exchange` is split under 50 lines. A message carrying a change while a confirm is pending reaches the flow. Tool results are escaped.
+
+Recorded, not changed:
+- Security L3: raw customer text in `turns.text` is sent unredacted as history to the understanding model (PII redaction is Phase 5).
+- Security L4 and the security retention finding: no purge job yet for old lookup attempts, stored turns, or the state of conversations that went silent (Phase 8 ops).
+- A later identical order replays the earlier draft (the key carries no time bucket).
+- `get_order_items` and `get_order_status` are model-visible reads, guarded only by the fallback's allowlist (an explicit exposure flag is a later hardening).
+- A confirm shown together with another flow's ask leaves the first ask pending (not seen in practice).
+- The runner assumes one job per conversation at a time; Phase 6 owns that serialization. Without it: if a run crashes after the handoff and a newer message is processed before the confirming message's retry, the takeover branch marks the newer message handled, the retry reads as a duplicate, and the acknowledgement is never sent (the intent stays in state).
+- The page budget of 50 is an owner decision: one fanpage makes it a page-wide lever against non-owner phone checks for up to 24 h.
+- Not re-reviewed: the review fixes above.
+
+### Advisor pass on the finished slice (2026-11-21)
+
+- Fixed, behaviour: a size or color change during an order searched products with the change message ("ok nhưng đổi size L"), because the order flow never set the focus. A draft line now keeps its style code, a variant change resolves against the draft's own product (only a message that names a product searches), and the order flow sets the focus. Either change alone stops the re-search, so the runner test guards the pair, not each one.
+- Fixed, behaviour: a change naming one attribute asked for the other again on a product with several colors ("đổi size L" on a white M asked the color). The unstated size or color now comes from the draft line, for the same product, unless the customer refused that color; a unit test covers both directions.
+- Fixed: an escalation whose own handoff failed dropped the draft and the intent and returned `silent`; it now keeps the intent and returns `unavailable`.
+- Fixed: after a resume that handed the conversation to staff, the controller still answered the newer message; the run now ends there.
+- Fixed: the runner called `Controller.handle`; it now runs turns through `TurnGraph` (same steps, so the graph is no longer test-only).
+- Checked, no change: understanding validates the phone entity with the same `VnMobile` adapter as `DraftCustomer` (`engine/understanding.py:248`, used at line 562), so a phone that reaches the draft cannot fail the tool's schema.
+- Still untested: the ask on a `ValidationError` at commit time (unreachable from the flows since the draft-time limits), an eligible and an ineligible return on the DB, and an automated 0006 downgrade/upgrade (run by hand on the dev and test DBs).
+
+### Open criteria added by slice 4
+
+- The Anthropic `tool_step` request shape, the replay of thinking blocks, and `max_tokens=512` with thinking are checked live once keys exist.

@@ -7,9 +7,10 @@ retry, fallback or abstention without parsing provider messages.
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from enum import StrEnum
-from typing import ClassVar, Literal, Protocol
+from typing import Any, ClassVar, Literal, Protocol
 
 from pydantic import BaseModel
 
@@ -57,6 +58,60 @@ class LLMRequest:
             raise ValueError("max_tokens must be positive")
         if self.timeout_s <= 0:
             raise ValueError("timeout_s must be positive")
+
+
+@dataclass(frozen=True, slots=True)
+class ToolSpec:
+    """A tool the model may call; ``input_schema`` describes, code still validates."""
+
+    name: str
+    description: str
+    input_schema: type[BaseModel]
+
+
+@dataclass(frozen=True, slots=True)
+class ToolCall:
+    """One call the model asked for; ``arguments`` is untrusted JSON."""
+
+    call_id: str
+    name: str
+    arguments: Mapping[str, Any]
+
+
+@dataclass(frozen=True, slots=True)
+class ToolTurn:
+    """The model's answer in a tool loop: calls to run, or none when it is done.
+
+    ``replay`` holds the provider's own content blocks for this turn (thinking,
+    tool use), sent back unchanged with the results; adapters that need nothing
+    leave it empty.
+    """
+
+    calls: tuple[ToolCall, ...]
+    replay: tuple[Mapping[str, Any], ...] = ()
+
+
+@dataclass(frozen=True, slots=True)
+class ToolOutcome:
+    """What code returned for one call (JSON text, or an error message)."""
+
+    call_id: str
+    content: str
+    is_error: bool = False
+
+
+@dataclass(frozen=True, slots=True)
+class ToolStep:
+    """One finished round of a tool loop: the model's turn and every outcome."""
+
+    turn: ToolTurn
+    outcomes: tuple[ToolOutcome, ...]
+
+    def __post_init__(self) -> None:
+        asked = [c.call_id for c in self.turn.calls]
+        answered = [o.call_id for o in self.outcomes]
+        if not asked or sorted(asked) != sorted(answered):
+            raise ValueError("a tool step answers each call of its turn exactly once")
 
 
 @dataclass(frozen=True, slots=True)
@@ -150,6 +205,20 @@ class LLMClient(Protocol):
 
     async def text(self, request: LLMRequest) -> LLMResult[str]:
         """Return the model's plain-text reply."""
+        ...
+
+    async def tool_step(
+        self,
+        request: LLMRequest,
+        tools: tuple[ToolSpec, ...],
+        steps: tuple[ToolStep, ...] = (),
+    ) -> LLMResult[ToolTurn]:
+        """One round of a tool loop: ``request.messages``, then ``steps`` so far.
+
+        The caller runs the calls (validated, read-only, bounded) and asks again
+        with one more step; an answer with no calls ends the loop. The loop's
+        final answer is a separate ``structured`` call.
+        """
         ...
 
     async def aclose(self) -> None:

@@ -309,6 +309,8 @@ class Conversation(Base):
     # Bumped by the engine whenever the DraftOrder changes; write tools compare it
     # at their commit point (Phase 6 supersede rule).
     draft_version: Mapped[int] = mapped_column(Integer, server_default="0")
+    # Compare-and-set counter of the engine's state writes (engine/state.py).
+    state_version: Mapped[int] = mapped_column(Integer, server_default="0")
     created_at: Mapped[datetime] = mapped_column(Tz)
     updated_at: Mapped[datetime] = mapped_column(Tz)
     __table_args__ = (UniqueConstraint("channel", "page_id", "channel_user_id"),)
@@ -323,8 +325,13 @@ class Turn(Base):
     seq: Mapped[int] = mapped_column(Integer)
     role: Mapped[str] = mapped_column(String(16))
     text: Mapped[str] = mapped_column(Text)
+    # The channel's message id for a customer turn: a redelivery inserts nothing.
+    inbound_id: Mapped[str | None] = mapped_column(String(128))
     created_at: Mapped[datetime] = mapped_column(Tz)
-    __table_args__ = (UniqueConstraint("conversation_id", "seq"),)
+    __table_args__ = (
+        UniqueConstraint("conversation_id", "seq"),
+        UniqueConstraint("conversation_id", "inbound_id"),
+    )
 
 
 class TurnTrace(Base):
@@ -399,12 +406,16 @@ class OrderLookupAttempt(Base):
     )
     order_id: Mapped[str] = mapped_column(String(16))
     caller_key: Mapped[str] = mapped_column(String(64))
+    # The fanpage the check came through; failures are budgeted per page too, so
+    # guesses spread over many requesters and orders still meet a limit.
+    page_id: Mapped[str | None] = mapped_column(String(64))
     outcome: Mapped[str] = mapped_column(String(8))
     at: Mapped[datetime] = mapped_column(Tz)
     __table_args__ = (
         CheckConstraint("outcome IN ('ok', 'wrong')", name="outcome"),
         Index(None, "order_id", "at"),
         Index(None, "caller_key", "at"),
+        Index(None, "page_id", "at"),
     )
 
 
@@ -431,7 +442,7 @@ class StaffAlert(Base):
     __table_args__ = (
         CheckConstraint(
             "kind IN ('requester_verification_failures', "
-            "'order_verification_failures')",
+            "'order_verification_failures', 'page_verification_failures')",
             name="kind",
         ),
         Index(None, "kind", "subject", "created_at"),

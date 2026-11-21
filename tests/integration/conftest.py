@@ -162,18 +162,22 @@ def make_ctx(
         conversation_id: str = "conv-1",
         inbound_hwm: int = 0,
         timeout_s: float = BEHAVIOUR_TIMEOUT_S,
+        page_id: str = "page-1",
+        page_budget: int | None = None,
     ) -> ToolContext:
+        base = ToolLimits.from_settings(settings)
         limits = replace(
-            ToolLimits.from_settings(settings),
+            base,
             read_timeout_s=timeout_s,
             write_timeout_s=timeout_s,
+            lookup_page_failure_budget=page_budget or base.lookup_page_failure_budget,
         )
         return ToolContext(
             app_mode="test",
             sessions=sessions,
             clock=FixedClock(now),
             conversation_id=conversation_id,
-            caller=VerifiedCaller("messenger", "page-1", psid),
+            caller=VerifiedCaller("messenger", page_id, psid),
             knowledge=knowledge,
             policy=PolicyContext.general(knowledge, vn_date(now)),
             build_id="build-test",

@@ -25,6 +25,9 @@ from fashioncs.llm.port import (
     LLMRequest,
     LLMResult,
     LLMUnavailable,
+    ToolSpec,
+    ToolStep,
+    ToolTurn,
 )
 
 log = structlog.get_logger(__name__)
@@ -83,6 +86,16 @@ class FallbackLLM:
 
     async def text(self, request: LLMRequest) -> LLMResult[str]:
         return await self._run(lambda c: c.text(request))
+
+    async def tool_step(
+        self,
+        request: LLMRequest,
+        tools: tuple[ToolSpec, ...],
+        steps: tuple[ToolStep, ...] = (),
+    ) -> LLMResult[ToolTurn]:
+        # A candidate switch mid-loop is safe: replayed provider blocks another
+        # model cannot read are dropped by that provider, tool ids stay valid.
+        return await self._run(lambda c: c.tool_step(request, tools, steps))
 
     async def aclose(self) -> None:
         """Close every candidate, even when one of them fails to close."""

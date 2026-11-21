@@ -8,15 +8,27 @@ price in one turn (price and stock together) share one call instead of two.
 
 from __future__ import annotations
 
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass, field
 from typing import Any, Literal, Protocol
 
-from fashioncs.engine.memory import Focus
+from fashioncs.engine.drafts import CommitRequest, OrderDraft, ReturnDraft
+from fashioncs.engine.memory import Focus, Memory
 from fashioncs.engine.render import Segment
 from fashioncs.engine.routing import Flow
 from fashioncs.engine.understanding import Understanding
-from fashioncs.tools.base import Schema, ToolContext, ToolResult
+from fashioncs.tools.base import Schema, ToolContext, ToolResult, call_from_model
+from fashioncs.tools.draft_order import (
+    DraftOrderInput,
+    DraftResult,
+    create_draft_order,
+)
+from fashioncs.tools.handoff import HandoffInput, HandoffResult, handoff_to_staff
+from fashioncs.tools.order_items import (
+    OrderItems,
+    OrderItemsInput,
+    get_order_items,
+)
 from fashioncs.tools.order_status import (
     OrderStatus,
     OrderStatusInput,
@@ -32,10 +44,22 @@ from fashioncs.tools.ports import (
 )
 from fashioncs.tools.price import GetPriceInput, PriceInfo, get_price
 from fashioncs.tools.product import GetProductInput, ProductInfo, get_product
+from fashioncs.tools.returns import (
+    ReturnRequestInput,
+    ReturnRequestResult,
+    create_return_request,
+)
+from fashioncs.tools.shipping import (
+    ShippingQuoteInfo,
+    ShippingQuoteInput,
+    get_shipping_quote,
+)
 from fashioncs.tools.size import RecommendSizeInput, SizeRecommendation, recommend_size
 from fashioncs.tools.stock import CheckStockInput, StockInfo, check_stock
 
-FlowStatus = Literal["answered", "asked", "unavailable"]
+# "committing": the flow asks the runner to write (``commit``); only the runner
+# writes, after saving its intent (engine/commit.py).
+FlowStatus = Literal["answered", "asked", "unavailable", "committing"]
 
 
 @dataclass(frozen=True, slots=True)
@@ -47,6 +71,12 @@ class FlowResult:
     # The message named a product that could not be resolved: the old focus
     # is not what the customer is talking about any more.
     drop_focus: bool = False
+    # Draft updates for the next memory; ``clear_*`` drops a finished draft.
+    order: OrderDraft | None = None
+    ret: ReturnDraft | None = None
+    clear_order: bool = False
+    clear_ret: bool = False
+    commit: CommitRequest | None = None
 
 
 class ToolGateway(Protocol):
@@ -69,6 +99,34 @@ class ToolGateway(Protocol):
     async def get_order_status(
         self, inp: OrderStatusInput
     ) -> ToolResult[OrderStatus]: ...
+
+    async def get_shipping_quote(
+        self, inp: ShippingQuoteInput
+    ) -> ToolResult[ShippingQuoteInfo]: ...
+
+    async def get_order_items(self, inp: OrderItemsInput) -> ToolResult[OrderItems]: ...
+
+    async def model_tool(
+        self, name: str, arguments: Mapping[str, Any]
+    ) -> ToolResult[Any]:
+        """A model-chosen read call: the name and arguments are untrusted."""
+        ...
+
+
+class WriteGateway(Protocol):
+    """The write tools; only the turn runner calls them, at a commit point."""
+
+    async def create_draft_order(
+        self, inp: DraftOrderInput
+    ) -> ToolResult[DraftResult]: ...
+
+    async def create_return_request(
+        self, inp: ReturnRequestInput
+    ) -> ToolResult[ReturnRequestResult]: ...
+
+    async def handoff_to_staff(
+        self, inp: HandoffInput
+    ) -> ToolResult[HandoffResult]: ...
 
 
 @dataclass(frozen=True, slots=True)
@@ -99,6 +157,38 @@ class RegistryTools:
 
     async def get_order_status(self, inp: OrderStatusInput) -> ToolResult[OrderStatus]:
         return await get_order_status(inp, self.ctx)
+
+    async def get_shipping_quote(
+        self, inp: ShippingQuoteInput
+    ) -> ToolResult[ShippingQuoteInfo]:
+        return await get_shipping_quote(inp, self.ctx)
+
+    async def get_order_items(self, inp: OrderItemsInput) -> ToolResult[OrderItems]:
+        return await get_order_items(inp, self.ctx)
+
+    async def model_tool(
+        self, name: str, arguments: Mapping[str, Any]
+    ) -> ToolResult[Any]:
+        # The registry's own gate: unknown names and write tools are refused there.
+        return await call_from_model(name, arguments, self.ctx)
+
+
+@dataclass(frozen=True, slots=True)
+class RegistryWrites:
+    """The real write tools, with their commit-point checks and idempotency keys."""
+
+    ctx: ToolContext
+
+    async def create_draft_order(self, inp: DraftOrderInput) -> ToolResult[DraftResult]:
+        return await create_draft_order(inp, self.ctx)
+
+    async def create_return_request(
+        self, inp: ReturnRequestInput
+    ) -> ToolResult[ReturnRequestResult]:
+        return await create_return_request(inp, self.ctx)
+
+    async def handoff_to_staff(self, inp: HandoffInput) -> ToolResult[HandoffResult]:
+        return await handoff_to_staff(inp, self.ctx)
 
 
 @dataclass
@@ -163,5 +253,26 @@ class TurnCache:
     async def get_order_status(self, inp: OrderStatusInput) -> ToolResult[OrderStatus]:
         return await self.tools.get_order_status(inp)
 
+    async def get_shipping_quote(
+        self, inp: ShippingQuoteInput
+    ) -> ToolResult[ShippingQuoteInfo]:
+        result: ToolResult[ShippingQuoteInfo] = await self._once(
+            "get_shipping_quote", inp, lambda: self.tools.get_shipping_quote(inp)
+        )
+        return result
+
+    async def get_order_items(self, inp: OrderItemsInput) -> ToolResult[OrderItems]:
+        result: ToolResult[OrderItems] = await self._once(
+            "get_order_items", inp, lambda: self.tools.get_order_items(inp)
+        )
+        return result
+
+    async def model_tool(
+        self, name: str, arguments: Mapping[str, Any]
+    ) -> ToolResult[Any]:
+        return await self.tools.model_tool(name, arguments)
+
 
 FlowNode = Callable[[Understanding, ToolGateway, Focus | None], Awaitable[FlowResult]]
+# Write flows read and update the drafts in memory.
+StatefulNode = Callable[[Understanding, ToolGateway, Memory], Awaitable[FlowResult]]

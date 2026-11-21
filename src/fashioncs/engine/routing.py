@@ -35,6 +35,7 @@ class Flow(StrEnum):
     POLICY_FAQ = "policy_faq"
     COMPLAINT = "complaint"
     SMALLTALK_OFFTOPIC = "smalltalk_offtopic"
+    GENERAL_FALLBACK = "general_fallback"
 
 
 FLOW_OF: dict[Intent, Flow] = {
@@ -47,7 +48,8 @@ FLOW_OF: dict[Intent, Flow] = {
     Intent.POLICY_FAQ: Flow.POLICY_FAQ,
     Intent.COMPLAINT: Flow.COMPLAINT,
     Intent.SMALLTALK: Flow.SMALLTALK_OFFTOPIC,
-    Intent.OTHER: Flow.SMALLTALK_OFFTOPIC,
+    # In scope but no fixed flow fits: the scoped read-only tool loop.
+    Intent.OTHER: Flow.GENERAL_FALLBACK,
 }
 _CHATTER = frozenset({Intent.SMALLTALK, Intent.OTHER})
 
@@ -55,7 +57,29 @@ _CHATTER = frozenset({Intent.SMALLTALK, Intent.OTHER})
 def _answers(ask: str, u: Understanding) -> bool:
     """Whether this message answers a pending question of kind ``ask``."""
     e = u.entities
+    contact = any(v is not None for v in (e.name, e.phone, e.address, e.quantity))
+    changes = (
+        contact
+        or u.names_product
+        or e.size is not None
+        or e.color is not None
+        or e.order_id is not None
+    )
+    reply = u.affirmation is not None or changes
     checks = {
+        AskKind.ORDER_DETAILS: contact,
+        AskKind.ORDER_ADDRESS: e.address is not None,
+        # While a confirm is pending, any message without a confident request is
+        # about the draft ("giao nhanh nha"): the flow commits only on a plain yes
+        # and shows the draft again otherwise.
+        AskKind.CONFIRM_ORDER: True,
+        AskKind.RECONFIRM: True,
+        AskKind.CONFIRM_RETURN: True,
+        AskKind.ORDER_CHANGE: reply,
+        # The flow reads these from the words and asks again when it finds none.
+        AskKind.RETURN_ITEM: True,
+        AskKind.RETURN_REASON: True,
+        AskKind.RETURN_CONDITION: True,
         AskKind.WHICH_SIZE: e.size is not None,
         AskKind.WHICH_COLOR: e.color is not None,
         AskKind.WHICH_PRODUCT: u.names_product,

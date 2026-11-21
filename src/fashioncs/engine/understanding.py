@@ -182,6 +182,10 @@ class Understanding:
     # The message itself names a product (a description or a code), as opposed
     # to referring to the one already in focus.
     names_product: bool = False
+    # Decided by code on accented words: "yes" only for a message that is little
+    # more than an agreement ("ok shop", "đúng rồi", "chốt đơn"), "no" for a
+    # refusal; a write commits only on "yes" while its confirm is pending.
+    affirmation: Affirmation | None = None
 
 
 @cache
@@ -474,6 +478,46 @@ def _bound_to_deictic(words: list[str]) -> bool:
     return all(next_to_deictic(a, b) for a, b in runs)
 
 
+# Every word of an agreement; a message with any other word is not a "yes"
+# (accented only: unaccented "dung" is "dùng" as much as "đúng").
+YES_STRONG = frozenset(
+    {"ok", "oke", "okay", "okie", "yes", "yep", "đúng", "vâng", "ừ", "ừm", "được",
+     "chốt", "đồng", "xác", "đặt"}
+)  # fmt: skip
+YES_WEAK = frozenset(
+    {"rồi", "ý", "nhận", "luôn", "nha", "nhé", "ạ", "dạ", "shop", "em", "ơi",
+     "đơn", "lên", "giúp", "mình", "cho", "với", "đi", "nhá", "ah", "à"}
+)  # fmt: skip
+NO_WORDS = frozenset(
+    {"không", "ko", "k", "sai", "chưa", "khoan", "thôi", "hủy", "huỷ", "no", "đợi"}
+)
+Affirmation = Literal["yes", "no"]
+
+
+def affirmation_of(text: str) -> Affirmation | None:
+    """``yes``, ``no`` or neither, from the customer's own words only."""
+    words = _accented_words(text)
+    if not words:
+        return None
+    if set(words) & NO_WORDS:
+        return "no"
+    if set(words) <= YES_STRONG | YES_WEAK and set(words) & YES_STRONG:
+        return "yes"
+    return None
+
+
+_DIGITS = re.compile(r"(?<![0-9])([0-9]{1,2})(?![0-9])")
+
+
+def _grounded_quantity(value: int | None, current: str) -> int | None:
+    """A quantity counts only when the customer wrote that number in this message."""
+    if value is None:
+        return None
+    return (
+        value if str(value) in {m.group(1) for m in _DIGITS.finditer(current)} else None
+    )
+
+
 def _names_product(
     text: str, restored: str | None, refs: list[str], codes: tuple[str, ...]
 ) -> bool:
@@ -521,7 +565,7 @@ def _entities(
         # The current message only: a tail from an earlier turn must not be
         # re-sent on every later turn and spend the order's failure budget.
         phone_last4=_grounded_tail(_optional(_LAST4, raw.phone_last4), current),
-        quantity=_in_range(raw.quantity, QUANTITY),
+        quantity=_grounded_quantity(_in_range(raw.quantity, QUANTITY), current),
         negations=tuple(
             v for v in raw.negations[:MAX_LIST] if _grounded(_free(v), sources)
         ),
@@ -601,6 +645,7 @@ def validate_output(
         source="model",
         dropped=dropped,
         names_product=names_product,
+        affirmation=affirmation_of(text),
     )
 
 

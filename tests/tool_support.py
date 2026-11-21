@@ -26,6 +26,8 @@ class ContextFactory(Protocol):
         conversation_id: str = ...,
         inbound_hwm: int = ...,
         timeout_s: float = ...,
+        page_id: str = ...,
+        page_budget: int | None = ...,
     ) -> ToolContext: ...
 
 

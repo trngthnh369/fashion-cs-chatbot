@@ -27,6 +27,10 @@ from fashioncs.llm.port import (
     LLMUnavailable,
     Message,
     Tier,
+    ToolCall,
+    ToolOutcome,
+    ToolSpec,
+    ToolStep,
 )
 
 TEST_KEY = "test-key-not-real"
@@ -332,3 +336,92 @@ async def test_aclose_closes_the_sdk_client() -> None:
     await llm.aclose()
 
     assert llm._client.is_closed()
+
+
+# --- tool steps (mocked transport; the live request shape is an open criterion) ----
+
+
+class SearchArgs(BaseModel):
+    query: str
+
+
+SEARCH = ToolSpec("search_products", "Search the catalog.", SearchArgs)
+TOOL_REQUEST = LLMRequest(system="S", messages=(Message("user", "có áo khoác không"),))
+CALL = ToolCall("toolu_1", "search_products", {"query": "áo khoác"})
+
+
+def _tool_use_message(*, stop: str = "tool_use") -> dict[str, Any]:
+    body = _message("", stop=stop)
+    body["content"] = [
+        {"type": "thinking", "thinking": "", "signature": "sig"},
+        {
+            "type": "tool_use",
+            "id": "toolu_1",
+            "name": "search_products",
+            "input": {"query": "áo khoác"},
+        },
+    ]
+    return body
+
+
+async def test_the_adapter_sends_tools_and_maps_tool_use_blocks() -> None:
+    recorder = Recorder(lambda _req: httpx2.Response(200, json=_tool_use_message()))
+    llm = _client(recorder)
+
+    result = await llm.tool_step(TOOL_REQUEST, (SEARCH,))
+
+    body = recorder.body()
+    assert [t["name"] for t in body["tools"]] == ["search_products"]
+    assert body["tools"][0]["input_schema"]["properties"] == {
+        "query": {"title": "Query", "type": "string"}
+    }
+    assert "tool_choice" not in body
+    assert result.content.calls == (CALL,)
+    assert [b["type"] for b in result.content.replay] == ["thinking", "tool_use"]
+
+
+async def test_the_adapter_replays_the_turn_unchanged_then_the_results() -> None:
+    recorder = Recorder(lambda _req: httpx2.Response(200, json=_message("")))
+    llm = _client(recorder)
+    first = Recorder(lambda _req: httpx2.Response(200, json=_tool_use_message()))
+    turn = (await _client(first).tool_step(TOOL_REQUEST, (SEARCH,))).content
+    step = ToolStep(turn=turn, outcomes=(ToolOutcome("toolu_1", "[]", True),))
+
+    done = await llm.tool_step(TOOL_REQUEST, (SEARCH,), (step,))
+
+    messages = recorder.body()["messages"]
+    assert [m["role"] for m in messages] == ["user", "assistant", "user"]
+    assert [b["type"] for b in messages[1]["content"]] == ["thinking", "tool_use"]
+    assert messages[1]["content"][0]["signature"] == "sig"
+    assert messages[2]["content"] == [
+        {
+            "type": "tool_result",
+            "tool_use_id": "toolu_1",
+            "content": "[]",
+            "is_error": True,
+        }
+    ]
+    assert done.content.calls == ()
+
+
+async def test_the_adapter_refuses_a_tool_use_stop_without_a_call() -> None:
+    body = _message("ok", stop="tool_use")
+    llm = _client(Recorder(lambda _req: httpx2.Response(200, json=body)))
+
+    with pytest.raises(LLMInvalidOutput):
+        await llm.tool_step(TOOL_REQUEST, (SEARCH,))
+
+
+async def test_a_refused_tool_turn_raises_refused() -> None:
+    body = _message("", stop="refusal", stop_details={"type": "refusal"})
+    llm = _client(Recorder(lambda _req: httpx2.Response(200, json=body)))
+
+    with pytest.raises(LLMRefused):
+        await llm.tool_step(TOOL_REQUEST, (SEARCH,))
+
+
+async def test_plain_calls_still_refuse_a_tool_use_stop() -> None:
+    llm = _client(Recorder(lambda _req: httpx2.Response(200, json=_tool_use_message())))
+
+    with pytest.raises(LLMInvalidOutput):
+        await llm.text(TOOL_REQUEST)

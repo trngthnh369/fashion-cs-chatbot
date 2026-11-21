@@ -32,11 +32,16 @@ from fashioncs.llm.port import (
     LLMInvalidOutput,
     LLMRequest,
     LLMResult,
+    ToolCall,
+    ToolSpec,
+    ToolStep,
+    ToolTurn,
     Usage,
 )
 
 FAKE_MODEL = "fake-llm"
 TEXT_SCHEMA = "__text__"
+TOOLS_SCHEMA = "__tools__"
 
 
 class ReplayMiss(LLMError):
@@ -66,6 +71,22 @@ def request_key(request: LLMRequest, schema_name: str) -> str:
     }
     canonical = json.dumps(payload, ensure_ascii=False, sort_keys=True)
     return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+
+
+def tools_key(tools: tuple[ToolSpec, ...], steps: tuple[ToolStep, ...]) -> str:
+    """The tool set and the loop so far, as part of the replay key."""
+    payload = {
+        "tools": [[t.name, schema_id(t.input_schema)] for t in tools],
+        "steps": [
+            [
+                [[c.call_id, c.name, dict(c.arguments)] for c in s.turn.calls],
+                [[o.call_id, o.content, o.is_error] for o in s.outcomes],
+            ]
+            for s in steps
+        ],
+    }
+    canonical = json.dumps(payload, ensure_ascii=False, sort_keys=True)
+    return f"{TOOLS_SCHEMA}@{hashlib.sha256(canonical.encode('utf-8')).hexdigest()}"
 
 
 @dataclass(frozen=True, slots=True)
@@ -99,6 +120,9 @@ class FakeLLM:
         self._script: deque[Any] = deque(script or [])
         self._recordings: dict[str, Recording] = dict(recordings or {})
         self.calls: list[tuple[LLMRequest, str]] = []
+        self.tool_requests: list[
+            tuple[LLMRequest, tuple[ToolSpec, ...], tuple[ToolStep, ...]]
+        ] = []
 
     @classmethod
     def from_file(cls, path: Path) -> FakeLLM:
@@ -167,6 +191,30 @@ class FakeLLM:
         if not isinstance(content, str):
             raise TypeError(f"text() expected a str, got {type(content).__name__}")
         return LLMResult(content=content, usage=usage)
+
+    async def tool_step(
+        self,
+        request: LLMRequest,
+        tools: tuple[ToolSpec, ...],
+        steps: tuple[ToolStep, ...] = (),
+    ) -> LLMResult[ToolTurn]:
+        """A scripted ``ToolTurn`` or ``{"calls": [...]}``, keyed by the loop so far."""
+        self.tool_requests.append((request, tools, steps))
+        content, usage = self._next(request, tools_key(tools, steps))
+        if isinstance(content, ToolTurn):
+            return LLMResult(content=content, usage=usage)
+        try:
+            calls = tuple(
+                ToolCall(
+                    call_id=str(c["call_id"]),
+                    name=str(c["name"]),
+                    arguments=dict(c["arguments"]),
+                )
+                for c in content["calls"]
+            )
+        except (KeyError, TypeError) as exc:
+            raise LLMInvalidOutput(f"replayed tool turn is malformed: {exc}") from exc
+        return LLMResult(content=ToolTurn(calls=calls), usage=usage)
 
     async def aclose(self) -> None:
         """Nothing to release."""

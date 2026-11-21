@@ -20,6 +20,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 
 from fashioncs.domain.sizing import FitPref
+from fashioncs.engine.drafts import OrderDraft, ReturnDraft
 from fashioncs.engine.register import DEFAULT, Register
 
 
@@ -53,6 +54,9 @@ class Memory:
     focus: Focus | None = None
     pending: Pending | None = None
     slots: Slots = field(default_factory=Slots)
+    # Write-flow drafts (engine/drafts.py); kept until committed or abandoned.
+    order: OrderDraft | None = None
+    ret: ReturnDraft | None = None
 
 
 EMPTY = Memory()

@@ -650,3 +650,49 @@ async def test_two_conversations_of_one_customer_cannot_over_return(
     outcomes = sorted(_ok(r).outcome.value for r in results)
     assert outcomes == [ReturnOutcome.ELIGIBLE.value, ReturnOutcome.INELIGIBLE.value]
     assert await _returns_count(seeded_engine) == 1
+
+
+# --- the shared guessing budget per page (2026-11-21) -------------------------------
+
+PAGE_BUDGET = 6
+
+
+async def test_guesses_spread_over_requesters_and_orders_meet_the_page_budget(
+    make_ctx: ContextFactory, seeded_engine: AsyncEngine
+) -> None:
+    # Three failures each from two requesters, every guess on a different unknown
+    # order: no requester limit and no order budget is reached, the page's is.
+    for n, psid in enumerate((STRANGER, OTHER_STRANGER)):
+        ctx = make_ctx(psid=psid, page_budget=PAGE_BUDGET)
+        for k in range(3):
+            await get_order_status(_status(f"LS-99{n}{k}0", "0000"), ctx)
+
+    fresh = await get_order_status(
+        _status("LS-90003", OWNER_TAIL),
+        make_ctx(psid="3333333333333333", page_budget=PAGE_BUDGET),
+    )
+    other_page = await get_order_status(
+        _status("LS-90003", OWNER_TAIL),
+        make_ctx(psid="3333333333333333", page_id="page-2", page_budget=PAGE_BUDGET),
+    )
+    account_owner = await get_order_status(
+        _status("LS-90003"), make_ctx(page_budget=PAGE_BUDGET)
+    )
+    later = WORLD_NOW + timedelta(hours=24, minutes=1)
+    after_window = await get_order_status(
+        _status("LS-90003", OWNER_TAIL),
+        make_ctx(psid="3333333333333333", now=later, page_budget=PAGE_BUDGET),
+    )
+
+    err = _err(fresh)
+    assert (err.code, err.retryable) == (ErrorCode.RATE_LIMITED, True)
+    assert _ok(other_page).status == "shipped"
+    assert _ok(account_owner).status == "shipped"  # owners keep direct access
+    assert _ok(after_window).status == "shipped"
+    page_alerts = [
+        a for a in await _alerts(seeded_engine) if a[0] == "page_verification_failures"
+    ]
+    assert page_alerts == [(AlertKind.PAGE_FAILURES.value, "page-1", PAGE_BUDGET)]
+    async with seeded_engine.connect() as conn:
+        pages = set(await conn.scalars(select(OrderLookupAttempt.page_id).distinct()))
+    assert pages == {"page-1", "page-2"}  # every attempt records its page

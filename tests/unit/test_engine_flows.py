@@ -218,7 +218,8 @@ def test_every_order_status_and_event_in_the_world_has_a_label(
 
 @pytest.mark.parametrize(
     ("intent", "kind"),
-    [(Intent.SMALLTALK, PhraseKind.GREETING), (Intent.OTHER, PhraseKind.OFF_TOPIC)],
+    # OTHER now goes to general_fallback (slice 4); small talk keeps the phrase.
+    [(Intent.SMALLTALK, PhraseKind.GREETING)],
 )
 async def test_small_talk_gets_a_vetted_phrase(
     intent: Intent, kind: PhraseKind

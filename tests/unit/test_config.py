@@ -130,3 +130,12 @@ def test_staff_are_alerted_before_an_order_budget_is_spent() -> None:
             order_lookup_order_alert_failures=6,
             order_lookup_order_failure_budget=5,
         )
+
+
+def test_one_requester_cannot_spend_the_whole_page_budget() -> None:
+    with pytest.raises(ValidationError, match="order_lookup_page_failure_budget"):
+        Settings(
+            _env_file=None,
+            order_lookup_page_failure_budget=4,
+            order_lookup_max_failures=5,
+        )

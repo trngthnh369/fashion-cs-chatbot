@@ -209,13 +209,13 @@ def test_a_fixed_clock_must_be_timezone_aware() -> None:
         FixedClock(datetime(2026, 11, 20))
 
 
-def test_registry_holds_all_fourteen_tools_and_exposes_reads_only() -> None:
-    assert len(tools.REGISTRY) == 14
+def test_registry_holds_all_fifteen_tools_and_exposes_reads_only() -> None:
+    assert len(tools.REGISTRY) == 15
     visible = {t.name for t in tools.model_tools()}
     assert visible.isdisjoint(
         {"create_draft_order", "create_return_request", "handoff_to_staff"}
     )
-    assert len(visible) == 11
+    assert len(visible) == 12
 
 
 def test_tool_names_are_unique() -> None:

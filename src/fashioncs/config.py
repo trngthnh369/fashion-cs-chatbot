@@ -96,6 +96,10 @@ class Settings(BaseSettings):
     # Failures on one order across requesters before phone verification for that
     # order is suspended for the window and every requester goes to staff.
     order_lookup_order_failure_budget: int = Field(default=5, ge=1)
+    # Failures on one page across every requester and order before phone-tail
+    # verification on that page is rate limited for the window (owners keep
+    # direct access). With one fanpage this is a page-wide lever: owner decision.
+    order_lookup_page_failure_budget: int = Field(default=50, ge=1)
 
     @field_validator("knowledge_dir")
     @classmethod
@@ -129,6 +133,12 @@ class Settings(BaseSettings):
             raise ValueError(
                 "order_lookup_order_alert_failures must not exceed "
                 "order_lookup_order_failure_budget"
+            )
+        if self.order_lookup_page_failure_budget < self.order_lookup_max_failures:
+            # One requester alone must never spend the whole page's budget.
+            raise ValueError(
+                "order_lookup_page_failure_budget must not be below "
+                "order_lookup_max_failures"
             )
         return self
 

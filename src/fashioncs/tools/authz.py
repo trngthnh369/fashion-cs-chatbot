@@ -8,6 +8,10 @@ M4, 2026-11-20, and its follow-up the same day):
 
 - a requester gets a bounded number of checks per window and of failures per
   failure window; past either, it gets ``RATE_LIMITED``;
+- a page has a failure budget across every requester and order (the shared
+  guessing budget, 2026-11-21); once it is spent, every non-owner check on that
+  page gets ``RATE_LIMITED`` for the rest of the window and staff get one page
+  alert, so guesses spread over many accounts and orders still meet a limit;
 - an order has a failure budget across all requesters; once it is spent, phone
   verification for that order is suspended for the rest of the window and every
   requester, the real owner included, gets ``FORBIDDEN`` with ``staff_handoff``
@@ -38,7 +42,9 @@ from fashioncs.db.operations import (
     conversation_for_update,
     lock_caller_lookups,
     lock_order_lookups,
+    lock_page_lookups,
     order_failures_since,
+    page_failures_since,
     raise_alert,
     record_lookup,
 )
@@ -128,15 +134,20 @@ async def _check_phone_tail(
     limits = ctx.limits
     now = ctx.now()
     caller_key = ctx.caller.key()
+    page_id = ctx.caller.page_id
     failure_since = now - timedelta(hours=limits.lookup_failure_window_hours)
     notified = False
     # Committed even when the check fails: the failure must count. Locks are taken
-    # caller first, then order, always in that order: the caller lock stops parallel
-    # calls from overshooting the requester's limits, the order lock keeps the
-    # per-order alert count exact.
+    # page, then caller, then order, always in that order: the page lock keeps the
+    # shared budget exact, the caller lock stops parallel calls from overshooting
+    # the requester's limits, the order lock keeps the per-order alert count exact.
     async with ctx.sessions.begin() as session:
+        await lock_page_lookups(session, page_id)
         await lock_caller_lookups(session, caller_key)
         await lock_order_lookups(session, order_id)
+        page_failures = await page_failures_since(session, page_id, failure_since)
+        if page_failures >= limits.lookup_page_failure_budget:
+            raise ToolError(ErrorCode.RATE_LIMITED, TOO_MANY_CHECKS)
         recent = await caller_lookups_since(
             session,
             caller_key,
@@ -189,7 +200,11 @@ async def _check_phone_tail(
                     order_failures + 1,
                     exact=True,
                 )
-        await record_lookup(session, order_id, caller_key, outcome, now)
+        if not verified and page_failures + 1 >= limits.lookup_page_failure_budget:
+            await _alert_once(
+                session, ctx, AlertKind.PAGE_FAILURES, page_id, page_failures + 1
+            )
+        await record_lookup(session, order_id, caller_key, page_id, outcome, now)
     if not verified or order is None:
         details = (
             [ErrorDetail(field="phone_last4", issue=STAFF_NOTIFIED)] if notified else []

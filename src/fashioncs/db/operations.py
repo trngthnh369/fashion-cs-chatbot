@@ -34,6 +34,7 @@ class LookupOutcome(StrEnum):
 class AlertKind(StrEnum):
     REQUESTER_FAILURES = "requester_verification_failures"
     ORDER_FAILURES = "order_verification_failures"
+    PAGE_FAILURES = "page_verification_failures"
 
 
 ALERT_OPEN = "open"
@@ -106,6 +107,27 @@ async def set_takeover(
         .where(Conversation.conversation_id == conversation_id)
         .values(takeover=True, takeover_at=at, updated_at=at)
     )
+
+
+async def lock_page_lookups(session: AsyncSession, page_id: str) -> None:
+    """Serialise phone checks on one page (taken first: page, caller, order)."""
+    await session.execute(
+        text("SELECT pg_advisory_xact_lock(hashtextextended(:key, 0))"),
+        {"key": f"page_lookup:{page_id}"},
+    )
+
+
+async def page_failures_since(
+    session: AsyncSession, page_id: str, since: datetime
+) -> int:
+    value = await session.scalar(
+        select(func.count()).where(
+            OrderLookupAttempt.page_id == page_id,
+            OrderLookupAttempt.outcome == LookupOutcome.WRONG.value,
+            OrderLookupAttempt.at >= since,
+        )
+    )
+    return int(value or 0)
 
 
 async def lock_caller_lookups(session: AsyncSession, caller_key: str) -> None:
@@ -182,12 +204,17 @@ async def record_lookup(
     session: AsyncSession,
     order_id: str,
     caller_key: str,
+    page_id: str,
     outcome: LookupOutcome,
     at: datetime,
 ) -> None:
     session.add(
         OrderLookupAttempt(
-            order_id=order_id, caller_key=caller_key, outcome=outcome.value, at=at
+            order_id=order_id,
+            caller_key=caller_key,
+            page_id=page_id,
+            outcome=outcome.value,
+            at=at,
         )
     )
 

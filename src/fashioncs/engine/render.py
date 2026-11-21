@@ -21,6 +21,11 @@ from fashioncs.domain.sizing import MIN_SIGNALS, SIGNAL_FIELDS
 from fashioncs.engine.register import Register
 from fashioncs.engine.service_claims import ServiceSegment, service_sentence
 from fashioncs.engine.understanding import Intent, Language
+from fashioncs.engine.write_claims import (
+    WRITE_TYPES,
+    WriteSegment,
+    write_sentence,
+)
 
 
 class AskKind(StrEnum):
@@ -35,11 +40,51 @@ class AskKind(StrEnum):
     PHONE_LAST4 = "phone_last4"
     ORDER_NOT_VERIFIED = "order_not_verified"
     BODY_MEASURES = "body_measures"
+    ORDER_DETAILS = "order_details"
+    ORDER_ADDRESS = "order_address"
+    CONFIRM_ORDER = "confirm_order"
+    ORDER_CHANGE = "order_change"
+    RECONFIRM = "reconfirm"
+    RETURN_ITEM = "return_item"
+    RETURN_REASON = "return_reason"
+    RETURN_CONDITION = "return_condition"
+    CONFIRM_RETURN = "confirm_return"
 
 
 CHOICE_KINDS = frozenset(
-    {AskKind.WHICH_PRODUCT, AskKind.WHICH_SIZE, AskKind.WHICH_COLOR}
+    {
+        AskKind.WHICH_PRODUCT,
+        AskKind.WHICH_SIZE,
+        AskKind.WHICH_COLOR,
+        AskKind.RETURN_ITEM,
+    }
 )
+# Asks whose options name fields, each from its own closed table.
+FIELD_KINDS = frozenset({AskKind.ORDER_DETAILS, AskKind.RETURN_CONDITION})
+ORDER_FIELDS: dict[Language, dict[str, str]] = {
+    "vi": {
+        "name": "tên người nhận",
+        "phone": "số điện thoại",
+        "address": (
+            "địa chỉ giao hàng (số nhà và đường, phường hoặc quận, tỉnh hoặc thành phố)"
+        ),
+    },
+    "en": {
+        "name": "the recipient's name",
+        "phone": "a phone number",
+        "address": "the delivery address (street, ward or district, city)",
+    },
+}
+CONDITION_FIELDS: dict[Language, dict[str, str]] = {
+    "vi": {
+        "used": "sản phẩm đã mặc hoặc giặt chưa",
+        "tags_attached": "còn nguyên tem mác không",
+    },
+    "en": {
+        "used": "whether the item was worn or washed",
+        "tags_attached": "whether the tags are still attached",
+    },
+}
 BODY_FIELDS: dict[Language, dict[str, str]] = {
     "vi": {
         "height_cm": "chiều cao",
@@ -67,6 +112,14 @@ class Ask:
             raise ValueError(f"a {self.kind} ask needs options")
         if self.kind is AskKind.MORE_TOPICS and not self.topics:
             raise ValueError("a more_topics ask needs topics")
+        if self.kind is AskKind.ORDER_DETAILS and (
+            not self.options or not set(self.options) <= set(ORDER_FIELDS["vi"])
+        ):
+            raise ValueError("an order_details ask names known order fields")
+        if self.kind is AskKind.RETURN_CONDITION and (
+            not self.options or not set(self.options) <= set(CONDITION_FIELDS["vi"])
+        ):
+            raise ValueError("a return_condition ask names known conditions")
         if self.kind is AskKind.BODY_MEASURES and (
             not self.options or not set(self.options) <= set(BODY_FIELDS["vi"])
         ):
@@ -99,7 +152,7 @@ class PolicyClaim:
     text: str
 
 
-Segment = Ask | PriceClaim | PolicyClaim | ServiceSegment
+Segment = Ask | PriceClaim | PolicyClaim | ServiceSegment | WriteSegment
 SENTENCE_ENDS = (".", "!", "?", "…")
 
 
@@ -194,8 +247,42 @@ def _ask(ask: Ask, reg: Register, language: Language) -> str:
         if (ask.kind is AskKind.BODY_MEASURES)
         else ()
     )
+    fields = (
+        tuple(ORDER_FIELDS[language][f] for f in ask.options)
+        if ask.kind is AskKind.ORDER_DETAILS
+        else tuple(CONDITION_FIELDS[language][f] for f in ask.options)
+        if ask.kind is AskKind.RETURN_CONDITION
+        else ()
+    )
     if language == "vi":
         templates = {
+            AskKind.ORDER_DETAILS: (
+                f"{a} cho {s} xin {_either(fields, 'và')} để {s} lên đơn nha."
+            ),
+            AskKind.ORDER_ADDRESS: (
+                f"{a} ghi giúp {s} địa chỉ đủ số nhà và đường, phường hoặc quận, "
+                f"tỉnh hoặc thành phố, cách nhau bằng dấu phẩy nha."
+            ),
+            AskKind.CONFIRM_ORDER: (
+                f'{a} trả lời "ok" để {s} gửi đơn cho nhân viên, hoặc cho {s} '
+                f"biết cần sửa gì nha."
+            ),
+            AskKind.ORDER_CHANGE: f"{a} muốn sửa thông tin nào ạ?",
+            AskKind.RECONFIRM: (
+                f"thông tin vừa thay đổi, {a} xem lại giúp {s} và xác nhận lần nữa nha."
+            ),
+            AskKind.RETURN_ITEM: (
+                f"{a} muốn đổi trả sản phẩm nào ạ: {_either(ask.options, 'hay')}?"
+            ),
+            AskKind.RETURN_REASON: (
+                f"{a} cho {s} biết lý do đổi trả nha: sản phẩm lỗi, giao nhầm, "
+                f"không vừa size hay đổi ý ạ?"
+            ),
+            AskKind.RETURN_CONDITION: (f"{a} cho {s} hỏi {_either(fields, 'và')} nha."),
+            AskKind.CONFIRM_RETURN: (
+                f'{a} trả lời "ok" để {s} gửi yêu cầu, hoặc cho {s} biết cần '
+                f"sửa gì nha."
+            ),
             AskKind.REPHRASE: f"{s} chưa hiểu rõ ý {a}, {a} nói rõ hơn giúp {s} nha.",
             AskKind.WHICH_PRODUCT: (
                 f"{a} đang hỏi mẫu nào ạ: {_either(ask.options, 'hay')}?"
@@ -268,6 +355,29 @@ def _ask(ask: Ask, reg: Register, language: Language) -> str:
                 "We could not verify that order; please check the order number and "
                 "the last 4 digits of the phone number on it."
             ),
+            AskKind.ORDER_DETAILS: (
+                f"Could you send {_either(fields, 'and')} so we can place the order?"
+            ),
+            AskKind.ORDER_ADDRESS: (
+                "Please write the full address: street, ward or district, city, "
+                "separated by commas."
+            ),
+            AskKind.CONFIRM_ORDER: (
+                'Reply "ok" to send the order to our staff, or tell us what to change.'
+            ),
+            AskKind.ORDER_CHANGE: "What would you like to change?",
+            AskKind.RECONFIRM: "Something changed; please check and confirm again.",
+            AskKind.RETURN_ITEM: (
+                f"Which item would you like to return: {_either(ask.options, 'or')}?"
+            ),
+            AskKind.RETURN_REASON: (
+                "Why are you returning it: a defect, a wrong item, the size, or a "
+                "change of mind?"
+            ),
+            AskKind.RETURN_CONDITION: f"Could you tell us {_either(fields, 'and')}?",
+            AskKind.CONFIRM_RETURN: (
+                'Reply "ok" to send the request, or tell us what to change.'
+            ),
             AskKind.BODY_MEASURES: (
                 f"Could you tell us {_needed(body, 'en')} so we can suggest a size?"
             ),
@@ -282,6 +392,8 @@ def _sentence(segment: Segment, reg: Register, language: Language) -> str:
         return _policy(segment, language)
     if isinstance(segment, Ask):
         return _ask(segment, reg, language)
+    if isinstance(segment, WRITE_TYPES):
+        return write_sentence(segment, reg, language)
     return service_sentence(segment, reg, language)
 
 

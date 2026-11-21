@@ -12,12 +12,21 @@ Verified against the installed SDK (anthropic 2.10, httpx2 transport, API versio
   subclasses ``InternalServerError``, so the except order below matters.
 - ``timeout=`` on the SDK call bounds one attempt only; ``asyncio.timeout`` around the
   call makes ``LLMRequest.timeout_s`` a total deadline, SDK retries included.
+- Tool loops (``tool_step``): client tools go in ``tools`` with their JSON schema;
+  each finished step is sent back as the assistant's own content blocks (thinking
+  included, unchanged) followed by one user message with every ``tool_result``;
+  ``stop_reason`` is ``tool_use`` while calls are pending. Forced ``tool_choice``
+  is rejected by current models, so the default ``auto`` is used. Combining
+  ``tools`` with ``output_config.format`` is not relied on: the loop's final answer
+  is a separate ``structured`` call.
 """
 
 from __future__ import annotations
 
 import asyncio
 import time
+from collections.abc import Mapping
+from typing import Any, cast
 
 import anthropic
 import httpx2
@@ -28,6 +37,7 @@ from anthropic.types import (
     MessageParam,
     OutputConfigParam,
     TextBlockParam,
+    ToolParam,
     UserMessageParam,
 )
 from anthropic.types import Message as ApiMessage
@@ -48,6 +58,10 @@ from fashioncs.llm.port import (
     LLMUnavailable,
     Message,
     Tier,
+    ToolCall,
+    ToolSpec,
+    ToolStep,
+    ToolTurn,
     Usage,
 )
 from fashioncs.obs.logging import mask_phones
@@ -59,6 +73,8 @@ HTTP_REQUEST_TIMEOUT = 408
 MAX_ERROR_DETAIL_CHARS = 200
 # A reply ends cleanly only on these; anything else is not a complete answer.
 COMPLETE_STOP_REASONS = frozenset({"end_turn", "stop_sequence"})
+# In a tool loop, pending calls end the turn as well.
+TOOL_STOP_REASONS = COMPLETE_STOP_REASONS | {"tool_use"}
 
 
 class MissingApiKeyError(RuntimeError):
@@ -134,8 +150,44 @@ class AnthropicLLM:
             content="".join(parts), usage=usage, request_id=_request_id(message)
         )
 
+    async def tool_step(
+        self,
+        request: LLMRequest,
+        tools: tuple[ToolSpec, ...],
+        steps: tuple[ToolStep, ...] = (),
+    ) -> LLMResult[ToolTurn]:
+        if not tools:
+            raise ValueError("tool_step needs at least one tool")
+        message, usage = await self._call(
+            request, None, tools=tools, steps=steps, complete=TOOL_STOP_REASONS
+        )
+        calls = tuple(
+            ToolCall(call_id=block.id, name=block.name, arguments=dict(block.input))
+            for block in message.content
+            if block.type == "tool_use"
+        )
+        if message.stop_reason == "tool_use" and not calls:
+            raise LLMInvalidOutput(
+                "tool_use stop without a tool call", model=usage.model
+            )
+        replay = tuple(
+            block.model_dump(mode="json", exclude_none=True)
+            for block in message.content
+        )
+        return LLMResult(
+            content=ToolTurn(calls=calls, replay=replay),
+            usage=usage,
+            request_id=_request_id(message),
+        )
+
     async def _call(
-        self, request: LLMRequest, output_format: JSONOutputFormatParam | None
+        self,
+        request: LLMRequest,
+        output_format: JSONOutputFormatParam | None,
+        *,
+        tools: tuple[ToolSpec, ...] = (),
+        steps: tuple[ToolStep, ...] = (),
+        complete: frozenset[str] = COMPLETE_STOP_REASONS,
     ) -> tuple[ApiMessage, Usage]:
         model = self.model_for(request.tier)
         output_config: OutputConfigParam = {"effort": request.effort}
@@ -149,6 +201,11 @@ class AnthropicLLM:
             }
         ]
         messages = [_message_param(m) for m in request.messages]
+        for step in steps:
+            messages += _step_params(step)
+        extra: dict[str, Any] = (
+            {"tools": [_tool_param(t) for t in tools]} if tools else {}
+        )
         started = time.monotonic()
         try:
             async with asyncio.timeout(request.timeout_s):
@@ -159,6 +216,7 @@ class AnthropicLLM:
                     messages=messages,
                     output_config=output_config,
                     timeout=request.timeout_s,
+                    **extra,
                 )
         except TimeoutError as exc:
             raise LLMTimeout(
@@ -182,18 +240,61 @@ class AnthropicLLM:
             latency_ms=latency_ms,
             request_id=_request_id(message),
         )
-        _check_stop_reason(message, request, model)
+        _check_stop_reason(message, request, model, complete)
         return message, usage
 
 
-def _check_stop_reason(message: ApiMessage, request: LLMRequest, model: str) -> None:
+def _tool_param(spec: ToolSpec) -> ToolParam:
+    return {
+        "name": spec.name,
+        "description": spec.description,
+        "input_schema": cast(Any, spec.input_schema.model_json_schema()),
+    }
+
+
+def _step_params(step: ToolStep) -> list[MessageParam]:
+    """The assistant turn as the provider sent it, then one user message of results."""
+    blocks: list[Mapping[str, Any]] = list(step.turn.replay) or [
+        {
+            "type": "tool_use",
+            "id": c.call_id,
+            "name": c.name,
+            "input": dict(c.arguments),
+        }
+        for c in step.turn.calls
+    ]
+    assistant: AssistantMessageParam = {
+        "role": "assistant",
+        "content": cast(Any, [dict(b) for b in blocks]),
+    }
+    results: UserMessageParam = {
+        "role": "user",
+        "content": [
+            {
+                "type": "tool_result",
+                "tool_use_id": o.call_id,
+                "content": o.content,
+                "is_error": o.is_error,
+            }
+            for o in step.outcomes
+        ],
+    }
+    return [assistant, results]
+
+
+def _check_stop_reason(
+    message: ApiMessage,
+    request: LLMRequest,
+    model: str,
+    complete: frozenset[str] = COMPLETE_STOP_REASONS,
+) -> None:
     reason = message.stop_reason
     if reason == "refusal":
         category = getattr(message.stop_details, "category", None)
         raise LLMRefused(f"model declined (category={category})", model=model)
     if reason == "max_tokens":
         raise LLMTruncated(f"output hit max_tokens={request.max_tokens}", model=model)
-    if reason not in COMPLETE_STOP_REASONS:
+    if reason not in complete:
         raise LLMInvalidOutput(
             f"incomplete response (stop_reason={reason})", model=model
         )

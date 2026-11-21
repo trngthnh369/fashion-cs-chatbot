@@ -31,6 +31,8 @@ from __future__ import annotations
 from dataclasses import dataclass, replace
 from typing import Literal
 
+from fashioncs.engine.drafts import CommitRequest
+from fashioncs.engine.fallback_flow import general_fallback
 from fashioncs.engine.flows import BUILT
 from fashioncs.engine.gateway import FlowResult, ToolGateway, TurnCache
 from fashioncs.engine.memory import (
@@ -48,10 +50,13 @@ from fashioncs.engine.understanding import (
     order_ids_in,
     understand,
 )
+from fashioncs.engine.write_flows import STATEFUL
 from fashioncs.knowledge.normalize import Teencode
 from fashioncs.llm.port import LLMClient, Message
 
-TurnStatus = Literal["replied", "partial", "not_built", "unavailable"]
+# ``committing``: a flow asked for a write and nothing else needs saying yet;
+# the runner makes the write and renders its outcome.
+TurnStatus = Literal["replied", "partial", "not_built", "unavailable", "committing"]
 
 
 @dataclass(frozen=True, slots=True)
@@ -72,6 +77,8 @@ class TurnOutcome:
     status: TurnStatus
     unbuilt: tuple[Flow, ...]
     failed: tuple[Flow, ...]
+    # A write the runner must make at its commit point (engine/commit.py).
+    commit: CommitRequest | None = None
 
     @property
     def register(self) -> Register:
@@ -115,10 +122,18 @@ class Controller:
         seen = with_slots(u, memory.slots)
         results = []
         for flow in decision.flows:
-            node = BUILT.get(flow)
-            result = await node(seen, tools, memory.focus) if node else None
-            results.append(result)
+            results.append(await self._flow(flow, seen, tools, memory))
         return tuple(results)
+
+    async def _flow(
+        self, flow: Flow, u: Understanding, tools: TurnCache, memory: Memory
+    ) -> FlowResult | None:
+        if flow is Flow.GENERAL_FALLBACK:
+            return await general_fallback(u, tools, self.llm)
+        if (stateful := STATEFUL.get(flow)) is not None:
+            return await stateful(u, tools, memory)
+        node = BUILT.get(flow)
+        return await node(u, tools, memory.focus) if node is not None else None
 
 
 def _slots(u: Understanding, slots: Slots) -> Slots:
@@ -190,6 +205,10 @@ def _next_memory(
             if any(isinstance(s, Ask) and s.kind.value == kind for s in r.segments)
         )
         asked = Pending(flows=flows, ask=kind)
+    order, ret = memory.order, memory.ret
+    for r in built:
+        order = None if r.clear_order else (r.order or order)
+        ret = None if r.clear_ret else (r.ret or ret)
     slots = _slots(u, memory.slots)
     if any(r.flow is Flow.ORDER_STATUS and r.status == "answered" for r in built):
         # Verified and answered: the id is not kept for a later, unrelated turn.
@@ -199,6 +218,8 @@ def _next_memory(
         focus=focus,
         pending=asked,
         slots=slots,
+        order=order,
+        ret=ret,
     )
 
 
@@ -215,8 +236,11 @@ def assemble(
         f for f, r in zip(decision.flows, results, strict=True) if r is None
     )
     failed = tuple(r.flow for r in built if r.status == "unavailable")
+    commit = next((r.commit for r in built if r.commit is not None), None)
     status: TurnStatus = "replied"
-    if not segments:
+    if not segments and commit is not None:
+        status = "committing"
+    elif not segments:
         status = "unavailable" if failed else "not_built"
     elif unbuilt or failed:
         status = "partial"
@@ -232,4 +256,5 @@ def assemble(
         status=status,
         unbuilt=unbuilt,
         failed=failed,
+        commit=commit,
     )

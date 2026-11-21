@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime
 from pathlib import Path
@@ -19,6 +20,9 @@ from fashioncs.engine.understanding import (
 from fashioncs.knowledge.normalize import load_teencode
 from fashioncs.llm.fake import FakeLLM
 from fashioncs.tools.base import Err, ErrorCode, Ok, ToolResult
+from fashioncs.tools.draft_order import DraftOrderInput, DraftResult, DraftShipping
+from fashioncs.tools.handoff import HandoffInput, HandoffResult
+from fashioncs.tools.order_items import OrderItem, OrderItems, OrderItemsInput
 from fashioncs.tools.order_status import OrderStatus, OrderStatusInput
 from fashioncs.tools.ports import (
     Decision,
@@ -31,6 +35,12 @@ from fashioncs.tools.ports import (
 )
 from fashioncs.tools.price import AppliedPromo, GetPriceInput, PriceInfo
 from fashioncs.tools.product import GetProductInput, ProductInfo, VariantInfo
+from fashioncs.tools.returns import (
+    ReturnOutcome,
+    ReturnRequestInput,
+    ReturnRequestResult,
+)
+from fashioncs.tools.shipping import LeadTime, ShippingQuoteInfo, ShippingQuoteInput
 from fashioncs.tools.size import Measurement, RecommendSizeInput, SizeRecommendation
 from fashioncs.tools.stock import CheckStockInput, LocationStock, StockInfo, StockStatus
 
@@ -114,6 +124,20 @@ class RecordingTools:
             carrier="GHN",
             tracking_code="GHN123456",
             eta=date(2026, 11, 23),
+        )
+    )
+
+    shipping_fee: int = 30_000
+    unknown_cities: frozenset[str] = frozenset()
+    items: OrderItems | Err = field(
+        default_factory=lambda: OrderItems(
+            order_id="LS-90001",
+            status="delivered",
+            items=(
+                OrderItem(
+                    sku="OT007-BLK-M", product=JACKET, size="M", color="Đen", qty=1
+                ),
+            ),
         )
     )
 
@@ -203,6 +227,48 @@ class RecordingTools:
         self._seen("get_order_status", inp)
         return self.order if isinstance(self.order, Err) else ok_stub(self.order)
 
+    async def get_shipping_quote(
+        self, inp: ShippingQuoteInput
+    ) -> ToolResult[ShippingQuoteInfo]:
+        self._seen("get_shipping_quote", inp)
+        if inp.city in self.unknown_cities:
+            return Err(code=ErrorCode.INVALID_INPUT, retryable=False, message="city")
+        return ok_stub(
+            ShippingQuoteInfo(
+                fee=self.shipping_fee,
+                free_shipping_applied=self.shipping_fee == 0,
+                free_shipping_threshold=1_000_000,
+                lead_time_days=LeadTime(min=1, max=3),
+                rule_id="SHIP-HN",
+                rule_city=inp.city,
+                snapshot_id="snap-1",
+            )
+        )
+
+    async def get_order_items(self, inp: OrderItemsInput) -> ToolResult[OrderItems]:
+        self._seen("get_order_items", inp)
+        return self.items if isinstance(self.items, Err) else ok_stub(self.items)
+
+    async def model_tool(
+        self, name: str, arguments: Mapping[str, Any]
+    ) -> ToolResult[Any]:
+        """The registry gate's behaviour: known reads only, arguments validated."""
+        self._seen(f"model:{name}", dict(arguments))
+        readers: dict[str, tuple[type[BaseModel], Any]] = {
+            "search_products": (SearchInput, self.search_products),
+            "get_product": (GetProductInput, self.get_product),
+            "lookup_policy": (PolicyQuery, self.lookup_policy),
+        }
+        if name not in readers:
+            return Err(code=ErrorCode.FORBIDDEN, retryable=False, message="no")
+        schema, call = readers[name]
+        try:
+            inp = schema.model_validate(arguments)
+        except ValueError:
+            return Err(code=ErrorCode.INVALID_INPUT, retryable=False, message="bad")
+        result: ToolResult[Any] = await call(inp)
+        return result
+
     async def get_price(self, inp: GetPriceInput) -> ToolResult[PriceInfo]:
         self._seen("get_price", inp)
         if inp.sku in self.failing_skus:
@@ -229,3 +295,43 @@ def controller(*script: Any) -> tuple[Controller, RecordingTools, FakeLLM]:
     llm = FakeLLM(script=list(script))
     tools = RecordingTools(llm)
     return Controller(llm=llm, tools=tools, teencode=TEENCODE), tools, llm
+
+
+@dataclass
+class FakeWrites:
+    """Write tools that record every call; outcomes are set per test."""
+
+    draft: DraftResult | Err | None = None
+    ret: ReturnRequestResult | Err | None = None
+    handoff: HandoffResult | Err | None = None
+    calls: list[tuple[str, Any]] = field(default_factory=list)
+
+    async def create_draft_order(self, inp: DraftOrderInput) -> ToolResult[DraftResult]:
+        self.calls.append(("create_draft_order", inp))
+        result = self.draft or DraftResult(
+            draft_id="DR-ABCDEF123456",
+            lines=(),
+            shipping=DraftShipping(
+                method=inp.method, fee=0, rule_id="r", free_shipping_applied=True
+            ),
+            total=inp.confirmed_total,
+            status="pending_staff_confirm",
+        )
+        return result if isinstance(result, Err) else ok_stub(result)
+
+    async def create_return_request(
+        self, inp: ReturnRequestInput
+    ) -> ToolResult[ReturnRequestResult]:
+        self.calls.append(("create_return_request", inp))
+        result = self.ret or ReturnRequestResult(
+            outcome=ReturnOutcome.ELIGIBLE, snapshot_id="snap-1", request_id="RR-1"
+        )
+        return result if isinstance(result, Err) else ok_stub(result)
+
+    async def handoff_to_staff(self, inp: HandoffInput) -> ToolResult[HandoffResult]:
+        self.calls.append(("handoff_to_staff", inp))
+        result = self.handoff or HandoffResult(ticket_id="TK-1", takeover=True)
+        return result if isinstance(result, Err) else ok_stub(result)
+
+    def names(self) -> list[str]:
+        return [n for n, _ in self.calls]
