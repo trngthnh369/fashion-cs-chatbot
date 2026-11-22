@@ -1,0 +1,48 @@
+# fashion-cs-chatbot
+
+A Vietnamese-first customer-care chatbot for a fictional fashion brand, on Facebook Messenger.
+Every brand, customer, order, phone number and address in it is synthetic.
+It has never been connected to a real page.
+
+The design keeps the model away from facts: one structured understanding call per turn, then code routes the turn, calls typed tools and renders every price, stock level, order status and policy clause itself.
+The architecture and the module map are in `docs/codebase-summary.md`; the plan and its phases in `plans/261119-k7q2-fashion-cs-chatbot/`.
+
+## Run the offline demo
+
+The demo plays four scripted chats through the real webhook handler and the same process loop that `fashioncs run` uses.
+Only the edges are stand-ins: a fake Graph API takes the replies, a scripted fake model answers the one understanding call per turn, and keyword search replaces the indexed retrieval.
+It makes no model call and no network call, and needs no API key.
+
+```sh
+uv sync
+uv run fashioncs up      # Postgres and Redis in Docker, on 127.0.0.1
+uv run fashioncs demo
+```
+
+The first run creates, migrates and seeds its own database, `fashioncs_demo`; later runs took 31 s and 34 s on the development machine.
+Each run uses a fresh page and fresh customers, so runs never meet; the demo never empties its database.
+It refuses a database name other than its own and a database host other than this machine.
+A run that leaves its script, such as a reply that never comes, stops with an error instead of printing a different transcript.
+
+What it shows:
+
+1. **Order status.** A customer who does not own the order is asked for the phone number's last four digits before seeing its status.
+2. **Order capture.** Product, size, contact, then a code-rendered confirmation; a plain "ok" turns it into a draft order and a ticket for staff.
+3. **Complaint.** An apology, a high-priority ticket and alert, and the bot steps back.
+4. **Staff takeover.** A staff reply in the Page Inbox reaches the webhook as an echo and silences the bot for that chat; after the release the bot answers again.
+
+The output ends with what staff see: alerts and tickets, with ids, kinds and priorities only, never the customer's words.
+Phone numbers in the bot's replies are masked.
+
+## Develop
+
+```sh
+uv run fashioncs test        # pytest; integration tests need `fashioncs up`
+uv run fashioncs lint        # ruff
+uv run fashioncs typecheck   # mypy src
+```
+
+`fashioncs run` is the production loop: it refuses to start without a page token, the app secret, the app id, an API key, the live encoder and a current index.
+It pins the index at start, so a reindex takes a restart.
+A job that fails `loop_failure_limit` steps in a row (12 by default) stops the process with a non-zero exit, so a supervisor sees it.
+Taking a page live, including the ASGI server for the webhook, is a decision for the owner.

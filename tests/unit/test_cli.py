@@ -203,3 +203,36 @@ def test_database_errors_get_a_hint_not_a_traceback(
 
     assert result.exit_code == 1
     assert "fashioncs migrate" in result.output
+
+
+@pytest.mark.parametrize(
+    ("error", "said"),
+    [
+        ("refused", "DemoRefused: the demo writes only to a database on this machine"),
+        ("drift", "DemoDrift: no reply to 'Shop ơi'"),
+        ("database", "database error (ConnectionRefusedError)"),
+    ],
+)
+def test_the_demo_reports_a_refusal_in_one_line(
+    monkeypatch: pytest.MonkeyPatch, error: str, said: str
+) -> None:
+    from fashioncs import demo
+
+    raised = {
+        "refused": demo.DemoRefused(
+            "the demo writes only to a database on this machine"
+        ),
+        "drift": demo.DemoDrift("no reply to 'Shop ơi'"),
+        "database": ConnectionRefusedError(),
+    }[error]
+
+    async def failing() -> demo.Transcript:
+        raise raised
+
+    monkeypatch.setattr(demo, "run_demo", failing)
+
+    result = runner.invoke(cli.app, ["demo"])
+
+    assert result.exit_code == 1
+    assert said in result.output
+    assert "Traceback" not in result.output

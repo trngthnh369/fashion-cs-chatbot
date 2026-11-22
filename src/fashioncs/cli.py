@@ -254,8 +254,8 @@ def _encoder_kind(value: str) -> Literal["cache", "live"]:
     return "cache" if value == "cache" else "live"
 
 
-def _with_engine[T](work: Callable[[AsyncEngine], Awaitable[T]]) -> T:
-    from fashioncs.db.engine import create_engine
+def _domain_errors() -> tuple[type[Exception], ...]:
+    """The refusals a command reports as one line: their messages are ours."""
     from fashioncs.retrieval.encoder import EmbeddingCacheMiss
     from fashioncs.retrieval.generations import UntunedGeneration
     from fashioncs.retrieval.indexer import (
@@ -267,7 +267,7 @@ def _with_engine[T](work: Callable[[AsyncEngine], Awaitable[T]]) -> T:
     from fashioncs.retrieval.ops import GateFailed
     from fashioncs.retrieval.search import IndexNotReady
 
-    domain_errors = (
+    return (
         EmbeddingCacheMiss,
         UntunedGeneration,
         GenerationMismatch,
@@ -278,6 +278,15 @@ def _with_engine[T](work: Callable[[AsyncEngine], Awaitable[T]]) -> T:
         IndexNotReady,
     )
 
+
+DATABASE_HINT = (
+    "is the stack up, migrated and seeded (`fashioncs up`, `migrate`, `seed`)?"
+)
+
+
+def _with_engine[T](work: Callable[[AsyncEngine], Awaitable[T]]) -> T:
+    from fashioncs.db.engine import create_engine
+
     async def run() -> T:
         engine = create_engine(get_settings())
         try:
@@ -287,15 +296,11 @@ def _with_engine[T](work: Callable[[AsyncEngine], Awaitable[T]]) -> T:
 
     try:
         return asyncio.run(run())
-    except domain_errors as exc:
+    except _domain_errors() as exc:
         typer.echo(f"{type(exc).__name__}: {exc}", err=True)
         raise typer.Exit(1) from exc
     except (DBAPIError, ConnectionError, TimeoutError) as exc:
-        typer.echo(
-            f"database error ({type(exc).__name__}); is the stack up, migrated and "
-            "seeded (`fashioncs up`, `migrate`, `seed`)?",
-            err=True,
-        )
+        typer.echo(f"database error ({type(exc).__name__}); {DATABASE_HINT}", err=True)
         raise typer.Exit(1) from exc
 
 
@@ -970,3 +975,56 @@ def bot_status() -> None:
         at = row.changed_at.astimezone(vn).strftime("%Y-%m-%d %H:%M")
         state = "off" if row.disabled else "on"
         typer.echo(f"{row.scope} {state} by {row.changed_by} at {at}")
+
+
+# --- the process loop and the offline demo (Phase 6) ------------------------------
+
+
+@app.command()
+def run() -> None:
+    """Run the queue worker, the reply sender and the sweeps until Ctrl+C.
+
+    On the real ports (model client, indexed retrieval, Graph API): it refuses
+    to start while a needed setting, the live encoder or the index is missing.
+    """
+    from fashioncs.scheduler import JobFailing
+    from fashioncs.serve import missing, serve
+
+    settings = get_settings()
+    gaps = missing(settings)
+    if gaps:
+        typer.echo("cannot run without: " + ", ".join(gaps), err=True)
+        raise typer.Exit(code=2)
+    refusals: tuple[type[Exception], ...] = (*_domain_errors(), JobFailing)
+    try:
+        asyncio.run(serve(settings))
+    except refusals as exc:
+        typer.echo(f"{type(exc).__name__}: {exc}", err=True)
+        raise typer.Exit(1) from exc
+    except (DBAPIError, ConnectionError, TimeoutError) as exc:
+        typer.echo(f"database error ({type(exc).__name__}); {DATABASE_HINT}", err=True)
+        raise typer.Exit(1) from exc
+
+
+@app.command()
+def demo() -> None:
+    """Walk through four scripted chats offline (no model call, no network).
+
+    Signed webhooks into the real handler, the same loop as `run`, a fake
+    Graph API and a scripted fake model; prints what the customers and the
+    staff see. Writes only to its own database (fashioncs_demo).
+    """
+    from fashioncs.demo import DemoDrift, DemoRefused, run_demo
+    from fashioncs.obs.logging import configure_logging
+
+    configure_logging("ERROR")  # the transcript is the output; failures still log
+    try:
+        transcript = asyncio.run(run_demo())
+    except (DemoRefused, DemoDrift) as exc:  # their messages are ours
+        typer.echo(f"{type(exc).__name__}: {exc}", err=True)
+        raise typer.Exit(1) from exc
+    except (DBAPIError, ConnectionError, TimeoutError) as exc:
+        typer.echo(f"database error ({type(exc).__name__}); {DATABASE_HINT}", err=True)
+        raise typer.Exit(1) from exc
+    for line in transcript.lines:
+        typer.echo(line)

@@ -305,3 +305,53 @@ Tests: 24 integration tests for the slice (27 cases with parameters); 23 mechani
   - staff replies from Business Suite and the mobile app carry the Page Inbox's app id;
   - whether the Page's automated replies (away, instant) echo, and under which app id.
 - Next slice: a scheduler entry point running worker, sender and sweeps in one process loop, and an offline `fashioncs demo` walk-through.
+
+## Slice 5 (2026-11-22, offline): the process loop and the offline demo
+
+- **The loop** (`scheduler.py`). The worker, the sender, the stale-takeover sweep and the unconfirmed-reply sweep run as separate tasks in one process under one stop event:
+  - a busy job steps again at once, an idle one waits its interval (`loop_idle_ms`, default 500; the sweeps `loop_sweep_seconds`, default 60);
+  - a job that raised is logged by error type and waits `loop_error_backoff_seconds` (default 5) while the others carry on;
+  - a stop is taken between steps, so a turn or a send in flight always finishes (a cancelled send would leave a row that turns `unknown`);
+  - Ctrl+C, SIGTERM and, on Windows, Ctrl+Break set the stop through `signal.signal` (asyncio on win32 has no signal handlers, checked on this machine); a second signal ends the process at once. `taskkill /F` never delivers SIGTERM on Windows.
+  - `drain()` steps every job in turn until a round does nothing: the demo and the tests drive the same jobs deterministically.
+- **The caller.** The engine's `Contexts` now receives the loaded conversation's customer (`Loaded.caller`) at every call site, the resume path included; before, each factory fixed one caller, which only a test could do. A test with two customers in one process shows a stranger asking about another's order is asked to verify.
+- **`fashioncs run`** (`serve.py`): the loop on the real ports (`build_llm`, `build_http_graph`, `production_ports`). It refuses to start without a page token, the app secret, the app id or an API key, or in `test`/`simulator` mode; `production_ports` refuses a live encoder that does not load or a published index that is not the build the current knowledge and catalog make. Nothing falls back to a fake. The webhook needs an ASGI server, which is not installed: taking a page live stays the owner's step. **Composed, not exercised**: the live encoder model is not on this machine and nothing may be downloaded.
+- **`fashioncs demo`** (`demo.py`): four scripted chats as signed webhooks into the real handler (in process, `httpx2.ASGITransport`), then the same jobs; `FakeGraph`, a scripted `FakeLLM` and the keyword fakes are the only stand-ins.
+  - Scenes: an order status for a stranger verified by the phone tail; an order captured, confirmed with "ok" and sent to staff as a draft; a complaint (high-priority ticket and alert); a staff reply in the Page Inbox (an echo naming the staff app) that silences the bot until the release.
+  - Its own database `fashioncs_demo` (or a `*_test` one, for the tests), created, migrated and seeded when missing, never emptied; every run a fresh page and fresh customers, per-run secrets, `simulator` mode on its own clock after the world's history ends.
+  - The transcript prints what customers see and what staff see (alerts and tickets: kinds and priorities, no customer words); phone numbers in replies are masked. A run whose model calls differ from its script stops with `DemoDrift`.
+  - Measured: 14 s for a run on an existing database; after the fixes, 31 s, 34 s and 33 s, the last on an otherwise idle machine; the full suite also went from 347 s to 690 s (not investigated). README section "Run the offline demo".
+
+### Slice 5 review (code-reviewer and security-reviewer, one pass; the fix set is not reviewed again)
+
+Security: 0 CRITICAL, 0 HIGH, 2 MEDIUM, 4 LOW.
+Code: 0 CRITICAL, 1 HIGH, 4 MEDIUM, 4 LOW.
+Fixed:
+- **A job ended by a cancel (code H1).** `gather` raised at once, the other jobs kept stepping while `serve` closed the clients under them, and `asyncio.run` then cancelled a send in flight.
+  Now such a job sets the stop, `run` gathers with `return_exceptions=True`, so every other job finishes its step, and only then raises it.
+- **A job that is broken looked healthy (code M1).** A job failing `loop_failure_limit` steps in a row (default 12, about a minute at the 5 s backoff) raises `JobFailing`: the loop stops as on a signal and `fashioncs run` exits 1 with one line.
+  A success ends the streak.
+  A failure is logged with the exception's type and frames (file, line, function), never its message.
+- **The demo's shared budget window (code M2).** Every run starts at the same simulated instant, so all runs share one global budget window; the demo sets the global turn cap to its maximum (each run's fresh page keeps the page caps).
+- **A scripted reply that never came (code M3).** A deferred turn printed a transcript with a reply missing; now `beat` raises `DemoDrift("no reply ...")` for a scripted turn with no reply.
+- **The demo's database host (security M1, code M4).** `ensure_database` refuses a host other than `127.0.0.1`, `::1` or `localhost`, and the run id is 64 bits (it was 24).
+- **A reindex while `run` runs (security M2, code L3).** Policy lookups already refuse a stale pin, product search warns; documented in `serve.py` and the README that a reindex takes a restart, rather than re-checking the pin per call.
+- **A context for another customer's conversation (security L1).** `build_contexts` refuses a caller whose conversation id is not the conversation's; the demo's stock check uses a real conversation id; the `Loaded.caller` docstring says where the caller comes from (the verified sender of the turn's message).
+- **The demo's database name (security L2):** `fashioncs_demo` or `fashioncs_*test` only (it allowed any `*_test`).
+- **Cleanup in `serve` (security L3, code L1 and L2):** one `AsyncExitStack`: every client is closed whatever fails, in reverse order, and the signal handlers are given back only after the clients closed.
+  `cli demo` does the same for `DemoRefused` (the name and host guards) and `DemoDrift`, which a run outside the tests showed as a message-less exception summary.
+  `cli run` reports the startup refusals (`IndexNotReady`, `UntunedGeneration`, ...) and `JobFailing` as one line with exit 1, a database error with the usual hint.
+- **Logging in the signal handler (security L4):** the handler only hands the stop to the loop; the loop logs it.
+- **Tests (code L4):** the failure test waits on a condition instead of the wall clock and checks the backoff is not the idle wait; new tests for the cancel, the failure streak and its reset, the foreign caller, the host and the no-reply drift.
+  The demo tests take random run ids: with fixed ones a second test session met the first one's messages (the new no-reply check found it).
+  A slice 2 test (`test_the_lease_is_renewed_while_a_turn_runs`) failed once in a full run on the loaded host: it moved the fake clock 10 s every 50 ms of real time, and a database round-trip over that let two steps pass between renewals; it now waits on the row for each renewal (bounded at 5 s), and still fails when the worker never renews (kill-tested).
+
+Recorded, not changed:
+- A second Ctrl+C ends the process at once without the cleanup (code L1): accepted.
+  A `SystemExit` or `KeyboardInterrupt` raised inside a job is not graceful either: asyncio raises it out of the event loop and `asyncio.run` cancels the step in flight (checked with a probe on this machine; a leaked cancel is graceful).
+  Database state stays consistent (leases expire, a send in flight turns `unknown` and the unconfirmed sweep reports it).
+  SIGTERM has no escalation and a stuck step can hold the shutdown: the supervisor's kill timeout is the bound.
+- `production_ports`, `build_jobs` and `serve` have no test on the real ports: the live encoder is not on this machine (see "Composed, not exercised").
+- Whether the live ONNX model is the published generation's: only its output dimension is checked at load (`encoder.py`); a check against the generation's fingerprint is for the first owner-run live smoke.
+
+Kill-tests: the 10 of the slice and 11 of the fixes, all killed, the source restored byte for byte.

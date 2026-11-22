@@ -112,6 +112,7 @@ LOG_KEYS = frozenset(
         "inbound_seq",
         "input_hash",
         "input_tokens",
+        "job",
         "kept",
         "kept_chars",
         "kind",

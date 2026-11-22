@@ -111,9 +111,11 @@ def _runner(
 ) -> tuple[TurnRunner, FakeLLM]:
     llm = FakeLLM(script=list(script))
 
-    def contexts(conversation_id: str, inbound_hwm: int) -> ToolContext:
+    def contexts(
+        conversation_id: str, inbound_hwm: int, given: VerifiedCaller
+    ) -> ToolContext:
         return make_ctx(
-            psid=caller.channel_user_id,
+            psid=given.channel_user_id,
             conversation_id=conversation_id,
             inbound_hwm=inbound_hwm,
         )

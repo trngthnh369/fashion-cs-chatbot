@@ -157,12 +157,14 @@ class World:
     def sessions(self) -> Any:
         return create_session_factory(self.engine)
 
-    def contexts(self, conversation_id: str, inbound_hwm: int) -> ToolContext:
+    def contexts(
+        self, conversation_id: str, inbound_hwm: int, caller: VerifiedCaller
+    ) -> ToolContext:
         return self.make_ctx(
-            psid=FIXTURE_PSID,
+            psid=caller.channel_user_id,
             conversation_id=conversation_id,
             inbound_hwm=inbound_hwm,
-            page_id=PAGE,
+            page_id=caller.page_id,
             now=self.clock.now,
         )
 
@@ -1259,11 +1261,27 @@ class Slow:
     seen: list[Any] = field(default_factory=list)
 
     async def handle(self, inbound: Inbound) -> RunOutcome:
+        step = timedelta(seconds=10)
         for _ in range(4):
-            self.world.clock.tick(timedelta(seconds=10))
-            await asyncio.sleep(0.05)
+            self.world.clock.tick(step)
+            await self._renewed_past(step)
         self.seen.append(await self.world.claim())  # another worker tries
         return RunOutcome("silent", CONV)
+
+    async def _renewed_past(self, step: timedelta) -> None:
+        """Wait (real time, bounded) for a renewal after the clock moved.
+
+        Before it, the 20 s lease ends one ``step`` after the new time; after
+        it, a full lease after. Waiting on the row, not on a fixed sleep,
+        keeps a slow database round-trip from letting two steps pass between
+        renewals (the test then failed with ``lease_lost`` on a loaded host).
+        """
+        async with asyncio.timeout(5):
+            while True:
+                (row,) = await self.world.rows(InboundMessage)
+                if row.lease_until and row.lease_until > self.world.clock() + step:
+                    return
+                await asyncio.sleep(0.01)
 
 
 def _renewing(world: World, runner: Any) -> Any:
@@ -2065,3 +2083,25 @@ async def test_staff_can_list_the_chats_an_alert_stands_for(world: World) -> Non
     assert {r.conversation_id for r in listed} == {CONV}
     assert len(listed) == 2
     assert other_page == []
+
+
+# --- slice 5: each chat's tools act for that chat's customer ----------------------
+
+
+async def test_each_chat_gets_its_own_customer_as_the_caller(world: World) -> None:
+    status = _said((Intent.ORDER_STATUS, 0.9), order_id="LS-90003")
+    stranger = _message("m_s", "đơn LS-90003 tới đâu rồi")
+    stranger["sender"]["id"] = "1111111111111111"  # not the order's owner
+    await world.say("m_o", "đơn LS-90003 tới đâu rồi")  # the owner
+    await world.post(_payload(stranger))
+    worker = world.worker(world.runner(status, status))
+
+    assert await worker.run_once() == "done"
+    assert await worker.run_once() == "done"
+    sender = world.sender()
+    assert await sender.run_once() == "sent"
+    assert await sender.run_once() == "sent"
+
+    replies = {m.recipient_id: m.text for m in world.graph.sent}
+    assert "LS-90003 đang được giao" in replies[FIXTURE_PSID]
+    assert "4 số cuối" in replies["1111111111111111"]  # learns nothing

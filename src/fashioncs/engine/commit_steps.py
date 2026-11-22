@@ -69,7 +69,7 @@ class CommitSteps:
 
     def _writes(self, loaded: Loaded, intent: CommitIntent) -> WriteGateway:
         # Always the confirming turn's mark: a newer message must abort the write.
-        ctx = self.contexts(loaded.conversation_id, intent.inbound_hwm)
+        ctx = self.contexts(loaded.conversation_id, intent.inbound_hwm, loaded.caller)
         return self._gated(loaded, ctx)
 
     def _gated(self, loaded: Loaded, ctx: ToolContext) -> WriteGateway:
@@ -191,7 +191,7 @@ class CommitSteps:
 
     def _alert_cap(self, loaded: Loaded) -> AlertCap:
         """The same budgets the turn's tools use (one source per turn)."""
-        ctx = self.contexts(loaded.conversation_id, loaded.hwm)
+        ctx = self.contexts(loaded.conversation_id, loaded.hwm, loaded.caller)
         return ctx.limits.alert_cap()
 
     def _overdue(self, intent: CommitIntent) -> bool:

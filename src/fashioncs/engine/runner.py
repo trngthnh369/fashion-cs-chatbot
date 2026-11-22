@@ -201,7 +201,7 @@ class TurnRunner(CommitSteps):
                 loaded = await self._hand_over(loaded, intent)
             killed = Fired(Guard.KILL_SWITCH, GuardAction.SILENCE)
             return await self._quiet(loaded, killed)
-        ctx = self.contexts(conv, loaded.hwm)
+        ctx = self.contexts(conv, loaded.hwm, loaded.caller)
         tools = self.reads(ctx)
         if intent is not None and confirming:
             # The confirming message again (a retry): finish its write, nothing else.
@@ -705,7 +705,7 @@ class TurnRunner(CommitSteps):
     async def _window_handoff(self, loaded: Loaded) -> None:
         """A ticket for staff, who may still answer (human-agent tag)."""
         conv = loaded.conversation_id
-        writes = self._gated(loaded, self.contexts(conv, loaded.hwm))
+        writes = self._gated(loaded, self.contexts(conv, loaded.hwm, loaded.caller))
         made = await writes.handoff_to_staff(window_ticket(conv, loaded.hwm))
         if isinstance(made, Err):  # no ticket: take the chat and alert anyway
             log.warning("window_handoff_failed", code=made.code.value)

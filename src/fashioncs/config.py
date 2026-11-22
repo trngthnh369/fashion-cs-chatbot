@@ -224,6 +224,16 @@ class Settings(BaseSettings):
     outbox_max_attempts: int = Field(default=3, ge=1, le=20)
     outbox_retry_seconds: int = Field(default=30, ge=1, le=3600)
     outbox_lease_seconds: int = Field(default=60, ge=5, le=3600)
+    # The process loop (``fashioncs run``): an idle job waits this long before
+    # it looks again, the sweeps run this often, and a job that failed waits
+    # this long before its next try (the others keep running).
+    loop_idle_ms: int = Field(default=500, ge=50, le=10_000)
+    loop_sweep_seconds: int = Field(default=60, ge=5, le=3600)
+    loop_error_backoff_seconds: int = Field(default=5, ge=1, le=300)
+    # A job failing this many steps in a row is broken (a schema mismatch, a
+    # revoked token): the process stops and exits non-zero instead of looking
+    # healthy while no customer gets an answer (12 x 5 s: about a minute).
+    loop_failure_limit: int = Field(default=12, ge=1, le=1000)
     # A reply whose result stayed unknown this long with no echo confirming it
     # is reported to staff (one counting alert per page and alert window).
     outbox_unconfirmed_alert_minutes: int = Field(default=10, ge=1, le=1440)

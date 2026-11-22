@@ -198,8 +198,10 @@ class Setup:
             for c in callers
         }
 
-        def contexts(conversation_id: str, inbound_hwm: int) -> ToolContext:
-            caller = by_conversation[conversation_id]
+        def contexts(
+            conversation_id: str, inbound_hwm: int, caller: VerifiedCaller
+        ) -> ToolContext:
+            assert caller == by_conversation[conversation_id]  # the runner's
             ctx = self.make_ctx(
                 psid=caller.channel_user_id,
                 conversation_id=conversation_id,

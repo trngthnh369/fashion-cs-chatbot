@@ -69,7 +69,13 @@ class TurnFence(Protocol):
 
 
 class Contexts(Protocol):
-    def __call__(self, conversation_id: str, inbound_hwm: int) -> ToolContext: ...
+    """A turn's tool context. ``caller`` is the loaded conversation's customer,
+    never anything the model or the message said: authorization rests on it.
+    """
+
+    def __call__(
+        self, conversation_id: str, inbound_hwm: int, caller: VerifiedCaller
+    ) -> ToolContext: ...
 
 
 @dataclass(frozen=True, slots=True)
@@ -130,6 +136,12 @@ class Loaded:
     text: str = ""
     first_seq: int = 0  # its first message: the key of its turn count and guards
     fence: TurnFence | None = None
+
+    @property
+    def caller(self) -> VerifiedCaller:
+        """The tools' caller: the sender the channel verified for this turn's
+        message (``Inbound.caller``), which owns the loaded conversation."""
+        return VerifiedCaller(self.channel, self.page_id, self.user_id)
 
 
 @dataclass(frozen=True, slots=True)
