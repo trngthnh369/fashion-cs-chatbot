@@ -49,6 +49,7 @@ A graph where code owns control flow and correctness, the LLM understands and pl
    - address terms in `chat` must match the register; emoji only from the allowlist and never inside claims;
    - policy subjects then go through one batched **applicability verifier** call (Phase 3 3.7);
    - one regeneration budget per turn, shared by the screen, binding checks and the verifier; a regenerated reply is screened and verified again; after that, the fallback keeps every validated claim and replaces the rest with a flow template, instead of discarding the whole reply.
+   - **Retired 2026-11-22 (coordinator decision on s43): code-rendered replies are final.** There is no free-text writer: `write_reply` (step 8), the regeneration budget, the Sonnet escalation of the next section, and the applicability verifier call are retired; the screen and the `chat` checks of step 9 guard free text that no longer exists, so they stay unbuilt. What step 9 still needs from code is the clause applicability check, rebuilt as a deterministic check at the clause pick (`phase-07-eval.md` slice 7.3).
 10. `render_and_send`: code renders templates and authored texts in the register, joins claims of the same entity into composite sentences, appends citation labels, masks phone numbers on echo, derives quick replies, and hands the `OutboundMessage` to the outbox (Phase 6).
 11. `persist`: state, trace, usage and cost; the running summary is updated **after** send, off the latency path.
 
@@ -65,6 +66,8 @@ Segment kinds in brackets; everything except `[chat]` is rendered by code.
 The numbers, dates and clause numbers above are illustrative synthetic values, not the final policy.
 
 ## Escalation to Sonnet 5.5
+
+Retired 2026-11-22 (s43): only `write_reply` escalated, and it is retired.
 
 - Only `write_reply` can escalate, and only for failure classes that Phase 7 measures Haiku failing (for example multi-intent complaints).
 - Escalation reserves its worst-case cost first (Phase 5 budget) and hands off instead when the reservation would exceed the cap.

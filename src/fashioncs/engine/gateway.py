@@ -10,6 +10,7 @@ from __future__ import annotations
 
 from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass, field
+from datetime import date
 from typing import Any, Literal, Protocol
 
 from fashioncs.engine.drafts import CommitRequest, OrderDraft, ReturnDraft
@@ -17,6 +18,7 @@ from fashioncs.engine.memory import Focus, Memory
 from fashioncs.engine.render import Segment
 from fashioncs.engine.routing import Flow
 from fashioncs.engine.understanding import Understanding
+from fashioncs.knowledge.snapshot import PolicySnapshot, snapshot_at
 from fashioncs.tools.base import Schema, ToolContext, ToolResult, call_from_model
 from fashioncs.tools.draft_order import (
     DraftOrderInput,
@@ -106,6 +108,11 @@ class ToolGateway(Protocol):
 
     async def get_order_items(self, inp: OrderItemsInput) -> ToolResult[OrderItems]: ...
 
+    def policy_snapshot(self, day: date) -> PolicySnapshot:
+        """The policy in force on ``day``, from the knowledge the tools read: the
+        clause metadata the applicability check trusts (not a tool's output)."""
+        ...
+
     async def model_tool(
         self, name: str, arguments: Mapping[str, Any]
     ) -> ToolResult[Any]:
@@ -137,6 +144,11 @@ class RegistryTools:
 
     async def search_products(self, inp: SearchInput) -> ToolResult[SearchResult]:
         return await search_products(inp, self.ctx)
+
+    def policy_snapshot(self, day: date) -> PolicySnapshot:
+        if day == self.ctx.policy.as_of:
+            return self.ctx.policy.snapshot
+        return snapshot_at(self.ctx.knowledge, day)
 
     async def lookup_policy(self, inp: PolicyQuery) -> ToolResult[PolicyResult]:
         return await lookup_policy(inp, self.ctx)
@@ -211,6 +223,9 @@ class TurnCache:
         if key not in self._seen:
             self._seen[key] = await call()
         return self._seen[key]
+
+    def policy_snapshot(self, day: date) -> PolicySnapshot:
+        return self.tools.policy_snapshot(day)
 
     async def search_products(self, inp: SearchInput) -> ToolResult[SearchResult]:
         result: ToolResult[SearchResult] = await self._once(

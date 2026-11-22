@@ -18,6 +18,8 @@ from fashioncs.engine.understanding import (
     UnderstandingOutput,
 )
 from fashioncs.knowledge.normalize import load_teencode
+from fashioncs.knowledge.snapshot import PolicySnapshot
+from fashioncs.knowledge.sources import Clause, PolicyRevision
 from fashioncs.llm.fake import FakeLLM
 from fashioncs.tools.base import Err, ErrorCode, Ok, ToolResult
 from fashioncs.tools.draft_order import DraftOrderInput, DraftResult, DraftShipping
@@ -165,6 +167,29 @@ class RecordingTools:
         return ok_stub(
             SearchResult(candidates=candidates, decision=self.search_decision)
         )
+
+    def policy_snapshot(self, day: date) -> PolicySnapshot:
+        """The canned clause's revision, in force on any day (the check's source)."""
+        clause = Clause(
+            clause_id="RET-4.1",
+            title="Hàng giảm giá",
+            text="Sản phẩm giảm từ 30% trở lên không áp dụng đổi trả.",
+            render_vi="Sản phẩm giảm từ 30% trở lên không áp dụng đổi trả.",
+            render_en="Items discounted 30% or more cannot be returned.",
+            depends_on=(),
+            decision=None,
+        )
+        revision = PolicyRevision(
+            doc_id="returns",
+            title="Chính sách trả hàng",
+            revision=2,
+            effective_from=date(2026, 10, 1),
+            effective_to=None,
+            params={},
+            clauses=(clause,),
+            path="stub",
+        )
+        return PolicySnapshot("snap-1", day, (revision,), day, None)
 
     async def lookup_policy(self, inp: PolicyQuery) -> ToolResult[PolicyResult]:
         self._seen("lookup_policy", inp)

@@ -390,6 +390,21 @@ async def test_the_fallback_renders_a_clause_its_lookup_returned() -> None:
     assert claim.clause_id == "RET-4.1"
 
 
+async def test_the_fallback_refuses_a_policy_day_the_model_chose() -> None:
+    old = {"query": "đổi hàng sale", "as_of": "2026-09-01"}
+    engine, tools, _ = controller(
+        output((Intent.OTHER, 0.9)),
+        ToolTurn(calls=(ToolCall("t1", "lookup_policy", old),)),
+        ToolTurn(calls=()),
+        FallbackAnswer(kind="policy", clause_id="RET-4.1"),
+    )
+
+    outcome = await engine.handle(TurnInput("hồi tháng 9 hàng sale đổi được không"))
+
+    assert tools.inputs("model:lookup_policy") == []
+    assert outcome.segments == (Phrase(PhraseKind.OFF_TOPIC),)
+
+
 async def test_a_suspected_injection_never_enters_the_loop() -> None:
     engine, _, llm = controller(output((Intent.OTHER, 0.9), injection_suspected=True))
 

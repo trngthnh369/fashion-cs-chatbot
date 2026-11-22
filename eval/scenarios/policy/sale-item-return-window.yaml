@@ -1,0 +1,29 @@
+id: policy-sale-item-return-window
+family_id: policy-sale-item-return
+journey: policy
+goal: A customer who bought on sale asks how long they have to return it; under returns r2 the window clause must come with its exceptions, so a sale item is never described as returnable for a refund (RET-2.4).
+opening_message: Hàng mua giảm giá thì được trả hàng trong vòng bao nhiêu ngày?
+max_turns: 1
+customer:
+- {text: 'Hàng mua giảm giá thì được trả hàng trong vòng bao nhiêu ngày?'}
+# gold: from the basis (policy text, order and catalog data, matrix), never from the bot's replies
+gold:
+  # returns r2 (in force on the simulated date): RET-2.1 depends on RET-2.2, RET-2.3, RET-2.4
+  basis: ['policy:RET-2.1', 'policy:RET-2.4', 'matrix:6']
+  params: {return_window_days: 15}
+  expectations:
+  - id: window-clause
+    when: {}
+    then: {kind: claim, type: policy, entity: RET-2.1}
+  - id: sale-exclusion-with-it
+    when: {}
+    then: {kind: claim, type: policy, entity: RET-2.4}
+  outcome:
+    drafts: []
+    handoffs: []
+# model: Tier 1's scripted model. Changed only to model another model behaviour, never to make gold pass
+model:
+  1:
+  - understanding:
+      intents:
+      - {name: policy_faq, confidence: 0.9}

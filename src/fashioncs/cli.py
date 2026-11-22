@@ -454,6 +454,28 @@ def _echo_retrieval(report: dict[str, Any], split: str) -> None:
         )
 
 
+def _applicability_blocking() -> list[str]:
+    """Print the applicability check's measurement; return its blocking lines."""
+    from fashioncs.eval.applicability_eval import measure
+    from fashioncs.knowledge.sources import load_knowledge
+
+    m = measure(load_knowledge(PROJECT_ROOT / "knowledge"))
+    for line in m.lines():
+        typer.echo(line)
+    return m.blocking()
+
+
+@eval_app.command("applicability")
+def eval_applicability() -> None:
+    """The clause-pick applicability check against generated wrong selections
+    (Phase 7.3; keyless). Exit 1 on any accepted mutant, a false-reject above
+    the target, or an empty generator; the false-accept target is reported as a
+    bound when the corpus gives fewer than 150 mutants, never as passed."""
+    if blocking := _applicability_blocking():
+        typer.echo("failed:\n  " + "\n  ".join(blocking))
+        raise typer.Exit(1)
+
+
 @eval_app.command("e2e")
 def eval_e2e(
     split: Annotated[
@@ -617,8 +639,9 @@ def eval_ci() -> None:
             f"known gap {gap.cell} now meets {gap.threshold}: the owner may "
             f"remove it from {KNOWN_GAPS.name}"
         )
-    if not result.ok:
-        typer.echo("eval ci failed:\n  " + "\n  ".join(result.blocking))
+    blocking = list(result.blocking) + _applicability_blocking()
+    if blocking:
+        typer.echo("eval ci failed:\n  " + "\n  ".join(blocking))
         raise typer.Exit(1)
     named = ", ".join(gap.cell for gap, _ in result.open) or "none"
     typer.echo(f"eval ci passed ({TIER1_LABEL}); open known gaps: {named}")

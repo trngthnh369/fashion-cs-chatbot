@@ -64,3 +64,31 @@ The retrieval gate has one open known gap: typo kb MRR is 0.7449 against a thres
 `eval ci` names it on every run and fails if it drops below 0.7449 or if any other cell fails.
 `eval retrieval` stays strict and fails on it.
 The gap is listed in `eval/known_gaps.yaml`, and only the owner adds or changes an entry there.
+
+A policy answer shows its rule with every exception the rule depends on: the return window comes with the sale-item exclusion.
+Before it is shown, code checks the picked clauses against the policy in force (`src/fashioncs/engine/applicability.py`): the right revision, the text of that revision, every dependency present and nothing else added.
+A selection that fails is never shown: the bot asks the customer to rephrase.
+The check can also hold an outcome against the facts and hand an order's chat to staff, but no reply shows an outcome or is about an order at that point yet, so those two paths are tested offline only.
+The check is measured offline on 49 generated wrong selections (`fashioncs eval applicability`): none of them passes.
+The generators mirror the check's own rules, so this shows the rules are enforced, not how often a real wrong pick slips through; a clause on the wrong topic is not modelled.
+Read as a rule-of-three bound, 0 of 49 is about 6.1% at 95%; the target of 0 in 150 (about 2%) is not demonstrable with this corpus, and the report says so.
+
+Conditions that exist only in the policy prose are not checked by code: 28 prose fragments beside 28 typed comparisons, in 14 clauses.
+A clause carrying one is reported as unchecked, never as applicable; 20 of the 36 clause revisions have no such condition.
+
+| Clause | Conditions only in prose |
+|---|---|
+| EXC-1.2 | "chưa giặt", "không có mùi lạ" |
+| EXC-1.3 | "khi còn hàng", "đổi sang mẫu khác" |
+| LOY-1.1 | "đã giao thành công và không bị trả lại", "lên hạng Bạc", "lên hạng Vàng" |
+| LOY-1.2 | "Thành viên hạng Bạc", "hạng Vàng" |
+| LOY-1.3 | "tổng giá trị đơn đã giao từ" the VIP threshold |
+| PAY-1.1 | "cho đơn online", "Tại cửa hàng" |
+| PAY-1.3 | "Đơn chọn chuyển khoản", "Quá thời hạn này mà cửa hàng chưa nhận được tiền" |
+| RET-2.2 (r1 and r2) | "chưa giặt", "không có mùi lạ" |
+| RET-3.1 (r1 and r2) | "Đơn thanh toán khi nhận hàng" |
+| SHP-1.1 | "Giao nhanh áp dụng tại một số thành phố lớn" |
+| SHP-1.3 | "Nhận tại cửa hàng" |
+| SHP-1.4 | "Với đơn thanh toán khi nhận hàng", "Đơn đã chuyển khoản trước" |
+| WAR-1.1 | "lỗi đường may, khóa kéo và cúc áo", "nếu không sửa được" |
+| WAR-1.2 | "hao mòn do sử dụng thông thường", "hư hỏng do giặt, phơi hoặc ủi không đúng hướng dẫn" |

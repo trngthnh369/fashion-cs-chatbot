@@ -9,7 +9,7 @@ journeys:
   stock: [stock-quilted-jacket-m]
   size: [size-advice-with-measures, size-unclear-then-measures]
   shipping: [shipping-free-threshold]
-  policy: [policy-return-window]
+  policy: [policy-return-window, policy-sale-item-return-window]
   order_status: [status-stranger-verifies-by-tail, status-owner-sees-status, status-stranger-wrong-tail]
   return: [return-eligible-size-fit, return-sale-item-refused, return-window-expired, return-not-the-owner]
   complaint: [complaint-torn-seam]
@@ -33,7 +33,7 @@ rows:
     scenarios: [complaint-torn-seam]
   6:
     name: return or exchange
-    scenarios: [return-eligible-size-fit, return-sale-item-refused, return-window-expired, return-not-the-owner]
+    scenarios: [return-eligible-size-fit, return-sale-item-refused, return-window-expired, return-not-the-owner, policy-sale-item-return-window]
   7:
     name: high-value customer
     scenarios: [vip-greeted-and-handed-off]

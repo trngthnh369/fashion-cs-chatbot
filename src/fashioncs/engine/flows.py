@@ -24,6 +24,12 @@ from types import MappingProxyType
 import structlog
 
 from fashioncs.domain.sizing import Confidence, SizeReason
+from fashioncs.engine.applicability import (
+    Subject,
+    check_selection,
+    picked,
+    with_closure,
+)
 from fashioncs.engine.gateway import FlowNode, FlowResult, ToolGateway
 from fashioncs.engine.memory import Focus
 from fashioncs.engine.render import Ask, AskKind, PolicyClaim, PriceClaim
@@ -340,10 +346,17 @@ async def policy_faq(
     clauses = found.data.clauses
     if found.data.decision is not Decision.ANSWER or not clauses:
         return _asked(flow, Ask(AskKind.POLICY_UNCLEAR))
-    top = clauses[0]
+    # The rule with its exceptions (``depends_on``), checked before it is shown:
+    # a general question's subject is the lookup's day (no order in scope).
+    shown = with_closure(clauses[0], clauses)
+    day = found.data.as_of
+    check = check_selection(picked(shown), Subject(day), tools.policy_snapshot(day))
+    if check.action != "render":
+        log.info("policy_not_applicable", flow=flow.value, failures=len(check.reasons))
+        return _asked(flow, Ask(AskKind.POLICY_UNCLEAR))
     return FlowResult(
         flow,
-        (PolicyClaim(clause_id=top.clause_id, title=top.title, text=top.text),),
+        tuple(PolicyClaim(c.clause_id, c.title, c.text) for c in shown),
         "answered",
     )
 

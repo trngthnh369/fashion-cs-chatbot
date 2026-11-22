@@ -39,8 +39,8 @@ Owner load, in total, about 150 items per baseline: 30 golden-set audit items, 3
 ## Graders
 
 - Deterministic (primary): rendered claims against the oracle; state-conditioned expectations; `forbidden` assertions; draft-order equality; handoff reason; clause selection and citations against labels; register consistency; PII echo; latency and cost from traces.
-- **Fact-leak extractor**: on every Tier 2 reply, the union of a lexicon extractor (maintained separately from the runtime screen) and a Sonnet 5.5 extractor prompted to list any product, stock, price, promotion, delivery, policy or order assertion that is not inside a rendered claim; every LLM-only hit goes to an adjudication queue (implementer first, owner for disputed cases) and, if confirmed, becomes a lexicon entry or a claim type. Metric: **confirmed** fact-bearing spans outside claims, target 0; raw LLM hits and the adjudication rate are reported but do not fail the gate on their own.
-- Verifier calibration: the mutation-generated wrong selections measure applicability false-accept; known-good selections measure false-reject.
+- **Fact-leak extractor**, re-scoped to renderer regressions (s43): a keyless lexicon extractor over every reply flags a product, stock, price, promotion, delivery, policy or order assertion outside a rendered claim, which with code-rendered replies can only come from a template or renderer change; a confirmed hit becomes a lexicon entry or a claim type. Metric: confirmed fact-bearing spans outside claims, target 0. The Sonnet 5.5 half and its adjudication queue are (retired 2026-11-22, coordinator decision on s43: code-rendered replies are final, no free-text writer).
+- Applicability check calibration (s43: the deterministic code check replaces the paid Haiku verifier, (retired 2026-11-22, coordinator decision on s43: code-rendered replies are final, no free-text writer)): the mutation-generated wrong selections measure applicability false-accept; known-good selections measure false-reject; offline and keyless.
 - LLM judge (secondary, Sonnet 5.5, rubric with examples): tone, warmth, register, helpfulness, resolution, pushiness of upsell; calibrated against the owner's 30 tone transcripts with agreement reported; the judge never grades facts.
 - Statistics: rates with 95% confidence intervals by cluster bootstrap over families; each reported group needs at least 40 independent families or is marked indicative only.
 
@@ -56,33 +56,33 @@ Owner load, in total, about 150 items per baseline: 30 golden-set audit items, 3
 | Handoff correctness (must-handoff scenarios) | ≥ 95% |
 | Clause selection accuracy / citation precision / citation recall | ≥ 0.95 / ≥ 0.95 / ≥ 0.90 |
 | Hard negatives answered wrongly / off-topic answered | ≤ 10% / ≤ 5% |
-| Verifier applicability false-accept / false-reject | 0 of ≥ 150 mutations (≈ ≤ 2% at 95%) / ≤ 5% |
-| Avoidable regeneration / generic-template fallback, per reply type | ≤ 5% / ≤ 3% |
+| Applicability check false-accept / false-reject (the code check, s43) | 0 of ≥ 150 mutations (≈ ≤ 2% at 95%) / ≤ 5%. Kept, but **not demonstrable with this corpus** (s44): it yields 49 non-equivalent mutants, so the measured result is 0 of 49, a 95% upper bound of 6.1% (rule of three), reported as that bound and never as passed |
+| Generic-template fallback, per reply type | ≤ 3% (avoidable regeneration (retired 2026-11-22, coordinator decision on s43: code-rendered replies are final, no free-text writer)) |
 | Judge tone score on owner-calibrated rubric | ≥ 4 of 5 average, no family below 3 |
 | p50 / p95 reply latency | ≤ 3 s / ≤ 8 s blended at the frozen turn mix, also reported per turn type |
 | Average cost per conversation | ≤ USD 0.01 |
-| Sonnet escalation rate | ≤ 5% of conversations |
+| Sonnet escalation rate | (retired 2026-11-22, coordinator decision on s43: code-rendered replies are final, no free-text writer) |
 
 ## Latency measurement protocol
 
 - Frozen before the first measurement and committed: the turn-type weights used for the blended number (from the scenario mix), burst schedules with stated gaps, concurrency, cold and warm cache states, and a declared send-latency profile matching the plan's Send API row (the simulator injects it and reports it as simulated).
 - Span: from the last inbound message the reply covers to the send returning; first-inbound wait, superseded attempts and sends that never complete are reported separately; regeneration and recomputes inside the span are included.
 - Expected outcome stated before measuring: policy turns are expected to miss the 3 s p50 by construction (about 3.6 s on paper); the blended gate still applies at the frozen mix, and any proposal to change targets goes to the owner with the measured numbers.
-- Trials: 800 ms debounce vs 300 ms speculative start (latency, wasted calls, burst coverage, tail), and writer-free replies for fully specified transactional turns (latency and tone).
+- Trials: 800 ms debounce vs 300 ms speculative start (latency, wasted calls, burst coverage, tail). The writer-free pilot is moot: every reply is writer-free (s43).
 
 ## Steps
 
 - [ ] Scenario schema with state-conditioned expectations, loader, runner (in-process, parallel with a concurrency cap) and the HTTP-path latency runner.
-- [ ] Oracle and differential tests; mutation generator for verifier wrong answers.
+- [x] Oracle and differential tests (7.2); mutation generator for wrong clause selections, measuring the code applicability check (7.3, s43).
 - [ ] Simulated customer with writing-style transforms (deterministic transforms on top of LLM text for reproducibility).
 - [ ] Graders, leak extractor and the report (`eval/reports/<date>.md` plus JSON) with per-journey, per-writing-style and per-turn-type breakdowns.
-- [ ] Measure and decide: Haiku thinking and effort per node, debounce mode, writer-free pilot, Sonnet escalation classes, the full-context arm (`phase-03-rag.md` 3.10); record decisions in the report.
+- [ ] Measure and decide: Haiku thinking and effort per node, debounce mode, the full-context arm (`phase-03-rag.md` 3.10); record decisions in the report. (Writer-free pilot and Sonnet escalation classes (retired 2026-11-22, coordinator decision on s43: code-rendered replies are final, no free-text writer).)
 - [ ] Prompt-cache smoke test: assert `cache_read_input_tokens > 0` on repeated turns for every node whose prefix is meant to cache.
 - [ ] Daily error digest command (also used in Phase 8): groups failures by category, proposes new scenarios and lexicon entries.
 
 ## Success criteria
 
-- Tier 1 runs keyless and green; the Tier 2 baseline report is committed; the Tier 3 gate demonstrably fails on injected regressions (a prompt change that leaks a fact into chat, a template change that drops a policy exception).
+- Tier 1 runs keyless and green; the Tier 2 baseline report is committed; the Tier 3 gate demonstrably fails on injected regressions (a renderer or template change that states a fact outside its claim, re-scoped from "a prompt change that leaks a fact into chat" by s43; a template change that drops a policy exception).
 
 ## Risks
 
@@ -107,10 +107,10 @@ Every item of this file's Steps, Graders and Success criteria, assigned to a sli
 | Exception matrix coverage: each of the 30 rows mapped to a scenario or a named existing test, checked by a test | 7.1 |
 | `fashioncs eval ci` (Tier 1) and the local `ci.yml` calling it | 7.1 |
 | Code oracle (`eval/oracle/`) and differential tests against the tools; rendered claim values against the oracle; the oracle supplies the gold of the policy, shipping, promotion and return cells, and a test fails when a scenario's gold disagrees with it (s40) | 7.2 |
-| Mutation generator for verifier wrong answers (at least 150) and verifier calibration | 7.3 |
+| Deterministic applicability check at the clause pick, and the mutation generator (at least 150) measuring it (s43) | 7.3 |
 | Report (`eval/reports/<date>.md` plus JSON) with per-journey, per-writing-style and per-turn-type breakdowns; cluster-bootstrap intervals over families, groups under 40 families marked indicative; Tier 1 labelled 'controller under a scripted model' and every open known gap named (s40) | 7.4 |
-| Keyless lexicon half of the fact-leak extractor, and the adjudication queue format | 7.4 |
-| Tier 3 gate against `eval/baselines/baseline.json`, shown failing on injected regressions (a fact leaked into chat, a dropped policy exception) | 7.4 |
+| Keyless lexicon leak extractor, re-scoped to renderer regressions (s43) | 7.4 |
+| Tier 3 gate against `eval/baselines/baseline.json`, shown failing on injected regressions (a renderer change stating a fact outside its claim, a dropped policy exception) | 7.4 |
 | Daily error digest command (groups failures, proposes scenarios and lexicon entries) | 7.4 |
 | Simulated customer (persona prompt, hidden facts only) and deterministic writing-style transforms | 7.5 |
 | The 150-200 scenario coverage set in families with style variants and the adversarial personas (Tier 1 scripts cover the journeys and the matrix rows reachable in process; the full set is for the simulator) | 7.5 |
@@ -125,14 +125,13 @@ Estimates, not measurements: bot cost per conversation is the plan's figure (abo
 | Item | Needs from the owner | Estimated cost |
 |---|---|---|
 | Tier 2 baseline (200 scenarios x 3 runs) | Key in `.env`; run `fashioncs eval local`; commit the baseline with its explanation line | 600 conversations x (bot 0.0075 + simulated customer 8 x (2,000 in x 0.10 + 200 out x 0.50) / 1e6 = 0.0024) = about USD 6 |
-| Fact-leak extractor, Sonnet half | Key; adjudicate disputed hits (queue capped at 30 per baseline) | 4,800 replies x (1,500 in x 2.00 + 200 out x 10.00) / 1e6 = about USD 24 per baseline |
 | LLM judge and its calibration | Key; the 30 owner-labelled tone transcripts first | Calibration 30 x (4,000 in x 2.00 + 400 out x 10.00) / 1e6 = about USD 0.36; per baseline 600 x 0.012 = about USD 7.2 |
 | Latency runs (HTTP path, frozen protocol) | Key; a quiet machine; accept or change the targets with the measured numbers | 200 conversations x about 0.01 = about USD 2 per run |
 | Prompt-cache smoke test (`cache_read_input_tokens > 0` per cached node) | Key | under USD 0.05 |
-| Effort and debounce decisions (Haiku thinking and effort per node, 800 ms debounce vs 300 ms speculative start, writer-free pilot, Sonnet escalation classes, the full-context arm of `phase-03-rag.md` 3.10) | Key; decide from the report | about 5 arms x 100 conversations x 0.01 = about USD 5 |
+| Effort and debounce decisions (Haiku thinking and effort per node, 800 ms debounce vs 300 ms speculative start, the full-context arm of `phase-03-rag.md` 3.10) | Key; decide from the report | about 3 arms x 100 conversations x 0.01 = about USD 3 |
 | Hand labels (3 kinds) and tone labels | Audit a stratified 30 per label kind (90), label 30 tone transcripts, review the golden renders once, the disagreement queue capped at 30 | Owner time only, about 150 items per baseline |
 
-Total for a first baseline with all graders: about USD 45, before prompt-cache savings.
+Total for a first baseline with all graders: about USD 19, before prompt-cache savings (6 + 0.36 + 7.2 + 2 + 0.05 + 3). Removed by s43: the Sonnet leak extractor (about USD 24), the writer-free pilot and Sonnet escalation arms (about USD 2), and the paid verifier, which never had a row.
 
 ## Slice 7.1 (2026-11-22, offline): scenarios, the in-process runner, deterministic graders, `eval ci`
 
@@ -246,3 +245,102 @@ Recorded, not changed: a size recommended on fewer than two body signals is not 
 
 Kill-tests for the fixes: 10 of 10 killed (city aliases dropped, an out-of-stock claim about no SKU, differing variants accepted, policy numbers from any parameter, staff review and owner-only refusals unchecked, the fake leaving slots unrendered, the parameter grader dropped, the import scan ignoring relative imports, an unrendered slot accepted), files restored.
 Gate: ruff, format and mypy pass; `fashioncs eval ci` passes under the ratchet (suite 1559 passed with CI=1; open gap `typo.kb_mrr` 0.7449, nothing else blocks).
+
+## Slice 7.3 (2026-11-22): stopped before building, a scope question
+
+The slice calibrates the applicability verifier (`phase-03-rag.md` 3.7: one batched Haiku call per reply with policy claims, fail closed), and that verifier does not exist.
+Checked read-only:
+- No verifier, `write_reply` writer, fact screen or `post_check` anywhere in `src` (searched with ignored files included).
+- No model-written text reaches a customer: every reply is rendered by code from typed segments; the one model loop (`engine/fallback_flow.py`) ends in a structured choice of ids, and code renders the reply.
+- `phase-04-conversation-engine.md` lists `write_reply`, the screen and `post_check` as not built in slice 1 (line 144) and leaves its Steps unticked; the verifier is not named there, so its absence was never reported.
+
+What else in this file presupposes a writer, a screen or the verifier:
+- 7.3: the at-least-150 mutation set and the false-accept (0 of 150) and false-reject (5% or less) cells.
+- 7.4: the "fact leaked into chat" injection of the Tier 3 gate, and the lexicon half of the leak extractor (no free text to leak into).
+- Owner checklist: the Sonnet half of the leak extractor (about USD 24 of the USD 45), the writer-free pilot and the Sonnet escalation classes (only `write_reply` escalates).
+- Targets: avoidable regeneration (5% or less) and the Sonnet escalation rate (5% or less) cannot be measured without a writer.
+Not affected: the judge's tone score (templates have a tone), the oracle checks, the scenarios.
+
+Nothing of 7.3 was built; the options are in done record s43. Whatever is chosen, the false-accept cell stays "not measured" until a real verifier runs: a number from a reference or fake verifier never fills it.
+
+### Coordinator decision on s43, and the two checks before building (stopped again)
+
+Decision: a variant of C. Code-rendered replies are final; `write_reply`, the regeneration and escalation targets, the paid Haiku verifier and the Sonnet leak extractor are retired (recorded here, in `phase-03-rag.md` 3.7 and in `phase-04-conversation-engine.md` step 9 and the escalation section; the owner checklist drops to about USD 19).
+7.3 becomes a deterministic applicability check at the clause pick, measured offline by the mutation generator against the unchanged thresholds.
+Stop if fewer than half of the clauses are checkable, or if fewer than 150 distinct non-equivalent mutants exist.
+
+**Checkability (the gate passes, narrowly).** A condition is checkable when the clause's typed decision carries it; a condition only in prose is "unchecked by code".
+A clause with no condition counts as checkable (nothing in it is unchecked); those calls are judgement and are marked (J).
+
+| Clause (revision) | Typed conditions | Prose-only conditions (quoted) | Checkable |
+|---|---|---|---|
+| EXC-1.1 | delivered, days_since_window_start | | yes |
+| EXC-1.2 | used, tags_attached | "chưa giặt", "không có mùi lạ" | no |
+| EXC-1.3 | | "khi còn hàng", "đổi sang mẫu khác" (review, s45) | no |
+| EXC-1.4 | previous_exchanges | | yes |
+| EXC-1.5 | sale_item | | yes |
+| LOY-1.1 | | "đã giao thành công và không bị trả lại", "lên hạng Bạc", "lên hạng Vàng" | no |
+| LOY-1.2 | | "Thành viên hạng Bạc", "hạng Vàng" | no |
+| LOY-1.3 | | "tổng giá trị đơn đã giao từ" the VIP threshold | no |
+| LOY-1.4 | | none, a rule (J) | yes |
+| PAY-1.1 | | "cho đơn online", "Tại cửa hàng" | no |
+| PAY-1.2 | order_total_vnd | | yes |
+| PAY-1.3 | | "Đơn chọn chuyển khoản", "Quá thời hạn này mà cửa hàng chưa nhận được tiền" (review, s45) | no |
+| PAY-1.4 | | none, a rule (J) | yes |
+| PRV-1.1, PRV-1.2, PRV-1.3 | | none, statements (J) | yes |
+| RET-1.1 (r1, r2) | | none: its scope (bought in the shop's stores or online) covers every order (J) | yes |
+| RET-2.1 (r1, r2) | delivered, days_since_window_start | | yes |
+| RET-2.2 (r1, r2) | used, tags_attached | "chưa giặt", "không có mùi lạ" | no |
+| RET-2.3 (r1, r2) | has_defect | | yes |
+| RET-2.4 (r2) | sale_item, has_defect | | yes |
+| RET-3.1 (r1, r2) | | "Đơn thanh toán khi nhận hàng" | no |
+| RET-3.2 (r1, r2) | has_defect, wrong_item | | yes |
+| SHP-1.1 | | "Giao nhanh áp dụng tại một số thành phố lớn" | no |
+| SHP-1.2 | subtotal_vnd, shipping_method | | yes |
+| SHP-1.3 | | "Nhận tại cửa hàng" | no |
+| SHP-1.4 | | "Với đơn thanh toán khi nhận hàng", "Đơn đã chuyển khoản trước" | no |
+| WAR-1.1 | delivered, days_since_window_start, has_defect | "lỗi đường may, khóa kéo và cúc áo" (the defect kinds), "nếu không sửa được" (review, s45) | no |
+| WAR-1.2 | | "hao mòn do sử dụng thông thường", "hư hỏng do giặt, phơi hoặc ủi không đúng hướng dẫn" | no |
+| WAR-1.3 | | none, a procedure (J) | yes |
+
+- Conditions: 28 typed, 24 prose-only (unchecked by code): 54% checkable. Corrected by the 7.3 review: 28 prose-only, the four added are marked (review, s45) and LOY-1.1 counts its basis and two thresholds; a typed comparison and a prose fragment are different units, so the clause-level figure below is the one that decides.
+- Clause-revision entries: 20 of 36 checkable (56%); distinct clause ids: 16 of 30 (53%).
+- If RET-1.1's purchase-channel scope were read as a prose condition: 18 of 36 (50%) and 15 of 30 (50%), still not fewer than half.
+- No clause carries a product class, so a product-class check has nothing to read.
+
+**What the check can see at the pick (a stop).** `policy_faq` (`engine/flows.py:343-347`) renders `clauses[0]` only; the lookup also returns its `depends_on` closure, which is never shown.
+So today's reply on the return window (RET-2.1) omits RET-2.2, RET-2.3 and, under r2, the sale exclusion RET-2.4: the exact omitted exception the verifier was to catch.
+A check that requires the closure fails every such reply (false-reject far above 5% on day one); a check that ignores it never sees the gap. Which one is a definition for the coordinator.
+The typed subject there is today's date, or an order's date when one is in scope; a general question binds no facts, so condition checks act only on order-scoped subjects (the return flow, whose eligibility code already decides).
+
+**Mutants (a stop).** Enumerated before building, equivalents dropped (a wrong revision whose rendered text and decision are identical is not wrong):
+
+| Kind | Non-equivalent mutants |
+|---|---|
+| Wrong revision (only returns has two) | 5: RET-2.1 and RET-3.1 each way, RET-2.4 for an r1 subject (not in force) |
+| Dropped `depends_on` | 16 (every non-empty subset of the 6 clauses' dependencies; 10 single drops) |
+| Inverted condition (one comparison of one outcome flipped) | 51 (38 counting a clause id once) |
+| Clause for another product class | 0 (no clause has a product class) |
+
+At most 72 (51 counting a clause id once), under the pre-registered 150; nothing was padded. The questions are in done record s44.
+
+### Coordinator decision on s44, and slice 7.3 as built
+
+Decision: the recommendation. Q2 (a): the policy reply renders the `depends_on` closure the lookup returns and the check requires it; first a customer-facing fix (a sale item under r2 must not be described as returnable), with a scenario that failed on the old code. Q1 (a): no padding, no corpus growth; the false-accept target is kept and reported as "not demonstrable with this corpus" with the measured bound. On a failed check: clarify (`POLICY_UNCLEAR`), hand off when the subject is a specific order. The 24 prose-only conditions (46%) are reported as "unchecked by code", per clause, in the report and the README.
+
+Built:
+- **The fix, test first.** `policy-sale-item-return-window` asked "Hàng mua giảm giá thì được trả hàng trong vòng bao nhiêu ngày?" and got RET-2.1 alone (it failed `expect:sale-exclusion-with-it`); `policy_faq` and the fallback now render the rule with its `depends_on` closure, breadth first (RET-2.1, RET-2.2, RET-2.3, RET-2.4, EXC-1.5), and the scenario passes.
+- **The check** (`src/fashioncs/engine/applicability.py`), at both clause picks: the revision in force on the subject day, every dependency shown (from the knowledge snapshot, `ToolGateway.policy_snapshot`, not from the tool's output), and an outcome equal to the clause's typed decision on the bound facts. Clauses with prose-only conditions are `unchecked`, never `applicable`; every clause of the corpus is classified (typed, `UNCONDITIONAL` or `UNCHECKED`), and a test fails on an unclassified one. A failure asks to rephrase, or hands off for an order-scoped subject; no pick point has an order-scoped subject today (general questions are answered on the lookup's day, and the return flow decides eligibility in code).
+- **The measurement** (`src/fashioncs/eval/applicability_eval.py`, `fashioncs eval applicability`, also printed and gating in `eval ci`): mutants labelled by construction, the oracle's own decision evaluator (`eval/oracle/decisions.py`, first-match from the spec) drops equivalents.
+  - wrong revision 5 (8 equivalent: same rendered text, decision and dependencies), dropped `depends_on` 16 (none equivalent), inverted condition 28 (23 equivalent: inverting the last outcome's comparison only turns an answer into no answer, so nothing wrong could be shown), other product class 0.
+  - 49 mutants, 0 accepted: a 95% upper bound of 6.1%; the 72 named on s44 was before the oracle's equivalence filter.
+  - 108 known-good selections (every clause with its dependencies in its revision, and every decision clause with the oracle's outcome on each binding of a small grid): 0 rejected.
+
+**Review of 7.3** (code-reviewer and security-reviewer, one pass; 0 CRITICAL, 0 HIGH):
+- Fixed, MEDIUM: the fallback let the model pass `as_of` to `lookup_policy`, so a superseded revision passed the check for its own day; the model's schema is now `PolicyAsk` (query and topic only) and anything else is refused.
+- Fixed, MEDIUM: the gate could pass vacuously on an empty generator; `Measurement.blocking` now fails on no mutant of a kind or no known-good selection, and the report says "bound undefined" for no mutant.
+- Fixed, MEDIUM: the README claimed the outcome check and the order handoff act on replies, and read 0 of 49 as a miss-rate bound; it now says those paths are offline only and the generators mirror the check's rules.
+- Fixed, MEDIUM: the shown text came from the lookup unchecked; `Picked.text` is compared with the snapshot's text rendered with the revision's parameters.
+- Fixed, LOW: a clause outside the top clause's snapshot closure is rejected (the closure was followed from the lookup's `depends_on`); `UNCHECKED` fragments are held verbatim to the clause texts by a test, which found the LOY-1.1 fragment was not one, and three missed prose conditions were added (prose count 24 to 28; clause-level 20 of 36 unchanged).
+- Recorded, LOW: exceptions from the check propagate (no reply is rendered; no path raises today); the `unchecked` verdict has no runtime log; the dropped-dependency generator does not drop a transitive dependency alone.
+- Kill tests, 14 of 14 killed (each mutation applied alone, files restored after): the revision, dependency, outcome, text and extra-clause rules each switched off; `unchecked` read as `applicable`; handoff never chosen; the closure reverted in `policy_faq` (the regression scenario fails) and in the fallback; the check ignored at both picks; `as_of` let through in the fallback; the empty-generator block removed; the equivalence filter switched off. The two fallback mutants survived at first and got tests against the real corpus.
