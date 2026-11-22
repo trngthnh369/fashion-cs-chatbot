@@ -569,8 +569,8 @@ def eval_local() -> None:
 
 staff_app = typer.Typer(
     help=(
-        "Staff actions: take or release a conversation, read and ack alerts, "
-        "record a reply, sweep stale takeovers."
+        "Staff actions: take or release a conversation, close a ticket, read "
+        "and ack alerts, record a reply, sweep stale takeovers."
     ),
     no_args_is_help=True,
 )
@@ -647,6 +647,30 @@ def staff_release(conversation_id: str, by: StaffOption) -> None:
     kept = released.kept_commit
     resumes = f"; a confirmed {kept} write resumes on the next message" if kept else ""
     typer.echo(f"{conversation_id}: released to the bot{dropped}{resumes}")
+
+
+@staff_app.command("close-ticket")
+def staff_close_ticket(ticket_id: str, by: StaffOption) -> None:
+    """Close a handoff ticket: its conversation's transcript hold ends."""
+    from fashioncs.engine.takeover import TICKET_ID, close_ticket
+
+    if TICKET_ID.fullmatch(ticket_id) is None:
+        typer.echo("a ticket id like TK-0123ABCD is needed", err=True)
+        raise typer.Exit(2)
+    staff = _staff_id(by)
+    closed = _staff_call(
+        lambda sessions: close_ticket(sessions, ticket_id, staff, datetime.now(UTC))
+    )
+    if closed == "unknown":
+        typer.echo(f"no ticket {ticket_id}", err=True)
+        raise typer.Exit(1)
+    if closed == "already_closed":
+        typer.echo(f"{ticket_id} is already closed")
+        return
+    typer.echo(
+        f"{ticket_id}: closed by {staff}; its transcript follows the normal "
+        "retention window (the takeover stays until a release)"
+    )
 
 
 @staff_app.command("alerts")

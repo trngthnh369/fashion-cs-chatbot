@@ -414,10 +414,13 @@ class HandoffTicket(Base):
     summary: Mapped[str] = mapped_column(Text)
     draft_id: Mapped[str | None] = mapped_column(ForeignKey("draft_orders.draft_id"))
     transcript_ref: Mapped[str] = mapped_column(String(128))
-    status: Mapped[str] = mapped_column(String(16))
+    status: Mapped[str] = mapped_column(String(16))  # open, or closed by staff
     created_at: Mapped[datetime] = mapped_column(Tz)
+    closed_at: Mapped[datetime | None] = mapped_column(Tz)
+    closed_by: Mapped[str | None] = mapped_column(String(64))
     __table_args__ = (
         CheckConstraint("priority IN ('low', 'normal', 'high')", name="priority"),
+        CheckConstraint("status IN ('open', 'closed')", name="status"),
     )
 
 

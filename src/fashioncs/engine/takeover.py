@@ -18,6 +18,10 @@ them in the page inbox.
 A staff reply in the inbox is recorded with ``staff_replied`` (Phase 6: from the
 page echo): it answers the customer for the stale-takeover sweep and takes the
 chat if the bot still had it (exception-matrix row 20).
+
+Staff close a ticket with ``close_ticket`` once they no longer need it: that
+ends the transcript hold (the retention job keeps an open ticket's transcript
+up to its maximum). Closing never releases the takeover: release stays explicit.
 """
 
 from __future__ import annotations
@@ -32,13 +36,16 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from fashioncs.db.conversations import insert_staff_reply
 from fashioncs.db.guards import GLOBAL_SCOPE, bot_disabled, page_scope, set_switch
-from fashioncs.db.models import Conversation
+from fashioncs.db.models import Conversation, HandoffTicket
 from fashioncs.db.operations import conversation_for_update, staff_takeover
 from fashioncs.engine.state import decode, encode
 
 log = structlog.get_logger(__name__)
 
 StaffResult = Literal["done", "unknown", "not_taken"]
+Closed = Literal["done", "unknown", "already_closed"]
+TICKET_CLOSED = "closed"
+TICKET_ID = re.compile(r"TK-[A-Z0-9]{1,32}")
 MAX_STAFF_ID = 64
 # Plain ids only: no spaces, newlines or escape sequences in the audit columns.
 STAFF_ID = re.compile(rf"[A-Za-z0-9._@-]{{1,{MAX_STAFF_ID}}}")
@@ -164,3 +171,24 @@ async def may_send(session: AsyncSession, conversation_id: str) -> bool:
     if row is None or row.takeover:
         return False
     return not await bot_disabled(session, row.page_id)
+
+
+async def close_ticket(
+    sessions: async_sessionmaker[AsyncSession],
+    ticket_id: str,
+    by: str,
+    now: datetime,
+) -> Closed:
+    """Staff close a handoff ticket: its conversation's transcript hold ends."""
+    staff = staff_id(by)
+    async with sessions.begin() as session:
+        row = await session.get(HandoffTicket, ticket_id, with_for_update=True)
+        if row is None:
+            return "unknown"
+        if row.status == TICKET_CLOSED:
+            return "already_closed"
+        row.status = TICKET_CLOSED
+        row.closed_at = now
+        row.closed_by = staff
+    log.info("ticket_closed", ticket_id=ticket_id, by=staff)
+    return "done"

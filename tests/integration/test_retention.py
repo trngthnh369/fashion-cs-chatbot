@@ -44,6 +44,7 @@ from fashioncs.engine.state import (
     encode,
     state_of,
 )
+from fashioncs.engine.takeover import close_ticket
 from fashioncs.llm.budget import GLOBAL_SCOPE
 from tool_support import WORLD_NOW
 
@@ -275,13 +276,16 @@ async def test_an_applied_run_must_name_who_ran_it(seeded_engine: AsyncEngine) -
         await purge_ledger(sessions, WORLD_NOW, WEEK, apply=True)
 
 
-async def _ticket(engine: AsyncEngine, conv: str, status: str = "open") -> None:
+async def _ticket(
+    engine: AsyncEngine, conv: str, status: str = "open", n: int = 0
+) -> str:
+    ticket_id = f"TK-{conv[-8:].upper()}{n}"
     async with create_session_factory(engine).begin() as session:
         session.add(
             HandoffTicket(
-                ticket_id=f"TK-{conv[-8:]}",
+                ticket_id=ticket_id,
                 conversation_id=conv,
-                idempotency_key=f"key-{conv}",
+                idempotency_key=f"key-{conv}-{n}",
                 reason="customer_request",
                 priority="normal",
                 summary="Khách cần nhân viên.",
@@ -291,6 +295,7 @@ async def _ticket(engine: AsyncEngine, conv: str, status: str = "open") -> None:
                 created_at=OLD,
             )
         )
+    return ticket_id
 
 
 async def _turn_at(engine: AsyncEngine, user: str, at: Any) -> str:
@@ -324,6 +329,66 @@ async def test_an_open_ticket_keeps_its_transcript_until_the_maximum(
         ours = select(Turn).where(Turn.conversation_id.in_([held, forced, closed]))
         texts = {t.conversation_id: t.text for t in await session.scalars(ours)}
     assert texts == {held: "Lan, 0912345678", forced: None, closed: None}
+
+
+async def _text_of(engine: AsyncEngine, conv: str) -> str | None:
+    async with create_session_factory(engine)() as session:
+        return await session.scalar(
+            select(Turn.text).where(Turn.conversation_id == conv)
+        )
+
+
+async def test_closing_a_ticket_ends_its_transcript_hold(
+    seeded_engine: AsyncEngine,
+) -> None:
+    conv = await _turn_at(seeded_engine, "closing", OLD)
+    ticket = await _ticket(seeded_engine, conv)
+    sessions = create_session_factory(seeded_engine)
+    await purge_transcripts(sessions, WORLD_NOW, WINDOWS, apply=True, by=STAFF)
+    assert await _text_of(seeded_engine, conv) is not None  # held while open
+
+    closed = await close_ticket(sessions, ticket, STAFF, WORLD_NOW)
+    done = await purge_transcripts(sessions, WORLD_NOW, WINDOWS, apply=True, by=STAFF)
+
+    assert closed == "done"
+    assert done.held_for_ticket == 0
+    assert await _text_of(seeded_engine, conv) is None
+    async with sessions() as session:
+        row = await session.get(HandoffTicket, ticket)
+    assert row is not None
+    assert (row.status, row.closed_by, row.closed_at) == ("closed", STAFF, WORLD_NOW)
+
+
+async def test_another_open_ticket_still_holds_the_transcript(
+    seeded_engine: AsyncEngine,
+) -> None:
+    conv = await _turn_at(seeded_engine, "two-tickets", OLD)
+    first = await _ticket(seeded_engine, conv, n=1)
+    await _ticket(seeded_engine, conv, n=2)
+    sessions = create_session_factory(seeded_engine)
+
+    await close_ticket(sessions, first, STAFF, WORLD_NOW)
+    done = await purge_transcripts(sessions, WORLD_NOW, WINDOWS, apply=True, by=STAFF)
+
+    assert done.held_for_ticket == 1
+    assert await _text_of(seeded_engine, conv) is not None
+
+
+async def test_closing_an_unknown_or_closed_ticket_changes_nothing(
+    seeded_engine: AsyncEngine,
+) -> None:
+    conv = await _turn_at(seeded_engine, "closed-twice", OLD)
+    ticket = await _ticket(seeded_engine, conv)
+    sessions = create_session_factory(seeded_engine)
+
+    assert await close_ticket(sessions, "TK-NOSUCH", STAFF, WORLD_NOW) == "unknown"
+    assert await close_ticket(sessions, ticket, STAFF, WORLD_NOW) == "done"
+    later = WORLD_NOW + HOUR
+    assert await close_ticket(sessions, ticket, "staff-02", later) == "already_closed"
+    async with sessions() as session:
+        row = await session.get(HandoffTicket, ticket)
+    assert row is not None
+    assert (row.closed_by, row.closed_at) == (STAFF, WORLD_NOW)  # the first close
 
 
 async def _draft(

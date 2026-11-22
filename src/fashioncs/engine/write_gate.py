@@ -12,6 +12,11 @@ staff learn, during an outage or with the bot switched off.
 
 A failed kill-switch read raises: nothing is written when the switch cannot be
 read (fail closed).
+
+Every write tool, the handoff included, first checks the job's fence (Phase 6
+slice 2): a job that lost its hold on the chat writes nothing (``LostLock``).
+The tools run in their own transactions, so this is a check right before the
+call; their idempotency keys cover the rest.
 """
 
 from __future__ import annotations
@@ -32,6 +37,12 @@ from fashioncs.tools.returns import ReturnRequestInput, ReturnRequestResult
 log = structlog.get_logger(__name__)
 
 HeldBy = Literal["kill_switch", "breaker"]
+
+
+class Fence(Protocol):
+    """The job's hold (``run_types.TurnFence``), seen from the write gate."""
+
+    async def check(self, session: AsyncSession, supersede: bool) -> None: ...
 
 
 @runtime_checkable
@@ -55,8 +66,15 @@ class GatedWrites:
     sessions: async_sessionmaker[AsyncSession]
     page_id: str
     breaker: Breaker | None
+    fence: Fence | None = None
+
+    async def _fenced(self) -> None:
+        if self.fence is not None:
+            async with self.sessions() as session:
+                await self.fence.check(session, False)
 
     async def _gate(self) -> None:
+        await self._fenced()
         if self.breaker is not None and self.breaker.is_open():
             log.warning("write_held", by="breaker")
             raise WriteHeld("breaker")
@@ -76,4 +94,5 @@ class GatedWrites:
         return await self.inner.create_return_request(inp)
 
     async def handoff_to_staff(self, inp: HandoffInput) -> ToolResult[HandoffResult]:
+        await self._fenced()  # never held, but never by a job that lost the chat
         return await self.inner.handoff_to_staff(inp)

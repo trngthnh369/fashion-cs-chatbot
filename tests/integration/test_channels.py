@@ -19,7 +19,7 @@ from typing import Any
 import httpx
 import pytest
 from pydantic import BaseModel, SecretStr
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from fashioncs.api.app import create_app
@@ -29,6 +29,7 @@ from fashioncs.db.conversations import conversation_id_for
 from fashioncs.db.engine import create_session_factory
 from fashioncs.db.guards import GLOBAL_SCOPE
 from fashioncs.db.models import (
+    BudgetTurn,
     Conversation,
     DraftOrder,
     HandoffTicket,
@@ -38,7 +39,13 @@ from fashioncs.db.models import (
 )
 from fashioncs.db.retention import TranscriptWindows, purge_transcripts
 from fashioncs.engine.gateway import RegistryWrites
-from fashioncs.engine.run_types import Inbound, RunOutcome, StateConflict
+from fashioncs.engine.run_types import (
+    Inbound,
+    LostLock,
+    RunOutcome,
+    StateConflict,
+    Superseded,
+)
 from fashioncs.engine.runner import TurnRunner
 from fashioncs.engine.state import decode
 from fashioncs.engine.takeover import set_bot, take
@@ -224,6 +231,10 @@ def world(
             "messenger_app_secret": SecretStr(SECRET),
             "messenger_verify_token": SecretStr(VERIFY),
             "messenger_page_tokens": {PAGE: SecretStr("page-token")},
+            # No debounce here: the burst tests set their own.
+            "ingress_debounce_ms": 0,
+            "ingress_debounce_greeting_ms": 0,
+            "ingress_debounce_max_ms": 0,
         }
     )
     return World(seeded_engine, configured, make_ctx)
@@ -707,7 +718,7 @@ async def test_a_non_ascii_declared_length_is_read_not_an_error(world: World) ->
     assert await world.count(InboundMessage) == 1
 
 
-async def test_a_running_row_holds_back_the_next_message_of_its_chat(
+async def test_a_burst_is_claimed_whole_and_a_later_message_waits(
     world: World,
 ) -> None:
     await world.say("m1", "chào shop")
@@ -715,27 +726,33 @@ async def test_a_running_row_holds_back_the_next_message_of_its_chat(
 
     first = await world.claim()
     assert first is not None
-    assert first.message_id == "m1"
-    assert await world.claim() is None  # m2 waits for m1
+    assert (first.message_id, [p.message_id for p in first.parts]) == ("m2", ["m1"])
+    await world.say("m3", "còn áo không")
+    assert await world.claim() is None  # m3 waits for the burst's turn
     await queue.finish(world.sessions, first, "done", world.clock())
 
     second = await world.claim()
     assert second is not None
-    assert second.message_id == "m2"
+    assert (second.message_id, second.parts) == ("m3", ())
+    rows = {r.message_id: r for r in await world.rows(InboundMessage)}
+    assert (rows["m1"].status, rows["m1"].reason) == ("done", "burst")
 
 
-async def test_a_deferred_row_lets_the_chat_go_on(world: World) -> None:
+async def test_a_deferred_replay_lets_the_chat_go_on(world: World) -> None:
     await world.say("m1", "ok shop")
     await world.say("m2", "shop ơi")
     first = await world.claim()
     assert first is not None
     later = world.clock() + timedelta(hours=1)
     await queue.defer(world.sessions, first, later, "write")
+    await world.say("m3", "còn áo không")
 
     second = await world.claim()
 
     assert second is not None
-    assert second.message_id == "m2"
+    assert second.message_id == "m3"
+    rows = {r.message_id: r for r in await world.rows(InboundMessage)}
+    assert (rows["m1"].status, rows["m2"].status) == ("done", "deferred")
 
 
 async def test_a_stale_owner_cannot_close_a_row_taken_over(world: World) -> None:
@@ -995,3 +1012,497 @@ async def test_an_echo_naming_another_customer_does_not_reconcile(
 
     (out,) = await world.rows(OutboundMessage)
     assert out.status == "unknown"
+
+
+# --- slice 2: debounce, supersede, the held lease and the fence ---------------------
+
+
+def _bursty(world: World, **extra: Any) -> None:
+    """The plan's debounce: 800 ms, 2 s while only greetings, capped at 3 s."""
+    world.settings = world.settings.model_copy(
+        update={
+            "ingress_debounce_ms": 800,
+            "ingress_debounce_greeting_ms": 2000,
+            "ingress_debounce_max_ms": 3000,
+            **extra,
+        }
+    )
+
+
+def _ms(n: int) -> timedelta:
+    return timedelta(milliseconds=n)
+
+
+def _asked(llm: FakeLLM) -> list[str]:
+    """What each model call was given, as text."""
+    return [str(request) for request, _ in llm.calls]
+
+
+async def test_a_quick_burst_is_answered_by_one_turn(world: World) -> None:
+    _bursty(world)
+    for mid, text, gap in (
+        ("m1", "shop ơi", 0),
+        ("m2", "mẫu XK41 còn size M không", 400),
+        ("m3", "hoặc mẫu XK42 cũng được", 500),
+    ):
+        world.clock.tick(_ms(gap))
+        await world.say(mid, text)
+    llm = FakeLLM(script=[_hello()])
+    worker = world.worker(world.runner(llm=llm))
+
+    world.clock.tick(_ms(799))  # 799 ms after the last message
+    assert await worker.run_once() is None
+    world.clock.tick(_ms(1))
+    assert await worker.run_once() == "done"
+
+    assert await world.count(OutboundMessage) == 1
+    (asked,) = _asked(llm)
+    assert "XK41" in asked
+    assert "XK42" in asked
+    statuses = {r.message_id: r.status for r in await world.rows(InboundMessage)}
+    assert statuses == {"m1": "done", "m2": "done", "m3": "done"}
+
+
+async def test_a_greeting_alone_waits_longer_and_a_question_ends_the_wait(
+    world: World,
+) -> None:
+    _bursty(world)
+    worker = world.worker(world.runner(_hello()))
+    await world.say("m1", "shop ơi")
+
+    world.clock.tick(_ms(1500))  # past 800 ms, but only a greeting so far
+    assert await worker.run_once() is None
+    await world.say("m2", "áo này còn không")
+    world.clock.tick(_ms(800))
+
+    assert await worker.run_once() == "done"  # the question's 800 ms, not 2 s
+
+
+async def test_a_burst_never_waits_past_the_cap(world: World) -> None:
+    _bursty(world)
+    worker = world.worker(world.runner(_hello()))
+    for n in range(5):  # a message every 700 ms keeps the burst going
+        await world.say(f"m{n}", f"câu {n}")
+        if n < 4:
+            world.clock.tick(_ms(700))
+            assert await worker.run_once() is None
+
+    world.clock.tick(_ms(200))  # 3 s after the first message
+
+    assert await worker.run_once() == "done"
+    assert await world.count(OutboundMessage) == 1
+
+
+async def test_a_message_arriving_mid_turn_restarts_it_with_both(
+    world: World,
+) -> None:
+    _bursty(world)
+
+    async def second() -> None:
+        world.clock.tick(_ms(700))  # m2 at 1.5 s, while m1's turn runs
+        await world.say("m2", "mẫu XK42 nha")
+
+    inner = FakeLLM(script=[_hello(), _hello(), _hello()])
+    runner = world.runner(llm=HookOnCall(inner, 1, second))
+    worker = world.worker(runner)
+    await world.say("m1", "áo sơ mi còn size M không")
+    world.clock.tick(_ms(800))
+
+    assert await worker.run_once() == "done"  # superseded once, then answered
+    assert await world.count(OutboundMessage) == 1
+    assert "XK42" in _asked(inner)[-1]
+    assert "XK42" not in _asked(inner)[0]
+    world.clock.tick(_ms(1500))  # m3 at 3 s: the next turn
+    await world.say("m3", "giao trong ngày được không")
+    world.clock.tick(_ms(800))
+    assert await worker.run_once() == "done"
+
+    assert await world.count(OutboundMessage) == 2
+    assert len(inner.calls) == 3  # one superseded attempt, nothing lost
+    statuses = {r.status for r in await world.rows(InboundMessage)}
+    assert statuses == {"done"}
+    assert await world.count(BudgetTurn) == 2  # the rerun was the same turn
+
+
+async def test_no_recompute_left_means_the_newer_message_is_the_next_turn(
+    world: World,
+) -> None:
+    _bursty(world, turn_recompute_max=0)
+
+    async def second() -> None:
+        await world.say("m2", "mẫu XK42 nha")
+
+    inner = FakeLLM(script=[_hello(), _hello()])
+    worker = world.worker(world.runner(llm=HookOnCall(inner, 1, second)))
+    await world.say("m1", "áo sơ mi còn size M không")
+    world.clock.tick(_ms(800))
+
+    assert await worker.run_once() == "done"
+    world.clock.tick(_ms(800))
+    assert await worker.run_once() == "done"
+
+    assert await world.count(OutboundMessage) == 2
+    assert "XK42" not in _asked(inner)[0]
+
+
+async def test_past_the_deadline_a_newer_message_waits_for_the_next_turn(
+    world: World,
+) -> None:
+    _bursty(world)
+
+    async def late() -> None:
+        world.clock.tick(timedelta(seconds=13))  # the turn ran past 12 s
+        await world.say("m2", "mẫu XK42 nha")
+
+    inner = FakeLLM(script=[_hello(), _hello()])
+    worker = world.worker(world.runner(llm=HookOnCall(inner, 1, late)))
+    await world.say("m1", "áo sơ mi còn size M không")
+    world.clock.tick(_ms(800))
+
+    assert await worker.run_once() == "done"
+    assert await world.count(OutboundMessage) == 1
+    assert "XK42" not in _asked(inner)[0]
+    world.clock.tick(_ms(800))
+    assert await worker.run_once() == "done"
+    assert await world.count(OutboundMessage) == 2
+
+
+async def _three(world: World) -> None:
+    for mid, text in (
+        ("m1", "shop ơi"),
+        ("m2", "mẫu XK41"),
+        ("m3", "còn size M không"),
+    ):
+        await world.say(mid, text)
+
+
+async def test_a_burst_crashed_after_its_turn_is_answered_once(world: World) -> None:
+    await _three(world)
+    runner = world.runner(_hello())
+    claimed = await world.claim()
+    assert claimed is not None
+    worker = world.worker(runner)
+    await runner.handle(worker._inbound(claimed, None))  # then the worker died
+    world.clock.tick(LEASE + timedelta(seconds=1))
+
+    assert await worker.run_once() == "done"
+
+    assert await world.count(OutboundMessage) == 1
+    assert {r.status for r in await world.rows(InboundMessage)} == {"done"}
+
+
+async def test_a_burst_back_from_a_conflict_is_answered_once(world: World) -> None:
+    await _three(world)
+    worker = world.worker(ConflictFirst(world.runner(_hello())))
+
+    assert await worker.run_once() == "retry"
+    world.clock.tick(timedelta(seconds=2))
+    assert await worker.run_once() == "done"
+
+    assert await world.count(OutboundMessage) == 1
+
+
+async def test_a_refused_burst_is_replayed_as_one_turn(world: World) -> None:
+    from dataclasses import replace
+
+    spent = replace(BudgetLimits.from_settings(world.settings), page_turns=1)
+    await world.say("m0", "chào shop")
+    assert await world.worker(world.runner(_hello(), budget=spent)).run_once() == "done"
+    await _three(world)
+
+    assert await world.worker(world.runner(budget=spent)).run_once() == "deferred"
+    world.clock.tick(timedelta(hours=1))  # the next window
+    llm = FakeLLM(script=[_hello()])
+    assert await world.worker(world.runner(llm=llm, budget=spent)).run_once() == "done"
+    assert await world.worker(world.runner(llm=NoModel())).run_once() is None
+
+    texts = [o.text for o in await world.rows(OutboundMessage) if o.text]
+    assert len(texts) == 3  # m0's reply, one template, one answer for the burst
+    (asked,) = _asked(llm)
+    assert "XK41" in asked
+
+
+async def test_a_correction_after_yes_restarts_the_turn_before_any_write(
+    world: World,
+) -> None:
+    size = await _in_stock_size(world.make_ctx)
+    other = "L" if size != "L" else "M"
+
+    async def correction() -> None:
+        await world.say("m4", f"à khoan, lấy size {other}")
+
+    script = [*_order(size), _said((Intent.ORDER_CAPTURE, 0.9), size=other)]
+    runner = world.runner(llm=HookOnCall(FakeLLM(script=script), 3, correction))
+    await _confirmed_order(world, runner)  # m3 is the "ok"
+
+    assert await world.worker(runner).run_once() == "done"
+
+    assert await world.count(DraftOrder) == 0  # the stale size was never written
+    (chat,) = await world.rows(Conversation)
+    state = decode(chat.state)
+    assert state.commit is None
+    assert state.order is not None
+    assert other in str(state.order)
+
+
+@dataclass
+class Slow:
+    """A turn that takes four lease-halves while other workers keep trying."""
+
+    world: World
+    seen: list[Any] = field(default_factory=list)
+
+    async def handle(self, inbound: Inbound) -> RunOutcome:
+        for _ in range(4):
+            self.world.clock.tick(timedelta(seconds=10))
+            await asyncio.sleep(0.05)
+        self.seen.append(await self.world.claim())  # another worker tries
+        return RunOutcome("silent", CONV)
+
+
+def _renewing(world: World, runner: Any) -> Any:
+    from dataclasses import replace
+
+    worker = world.worker(runner)
+    worker.limits = replace(worker.limits, renew_every=_ms(10))
+    return worker
+
+
+async def test_the_lease_is_renewed_while_a_turn_runs(world: World) -> None:
+    await world.say("m1", "chào shop")
+    runner = Slow(world)
+
+    assert await _renewing(world, runner).run_once() == "done"
+
+    assert runner.seen == [None]  # 40 s in, the 20 s lease was still ours
+
+
+@dataclass
+class Stolen:
+    """A turn during which another worker takes the chat over."""
+
+    world: World
+    finished: bool = False
+
+    async def handle(self, inbound: Inbound) -> RunOutcome:
+        async with self.world.sessions.begin() as session:
+            await session.execute(update(InboundMessage).values(claim_token="other"))
+        await asyncio.sleep(0.2)
+        self.finished = True
+        return RunOutcome("silent", CONV)
+
+
+async def test_a_lost_hold_cancels_the_turn_and_writes_nothing(world: World) -> None:
+    await world.say("m1", "chào shop")
+    runner = Stolen(world)
+
+    assert await _renewing(world, runner).run_once() == "lost"
+
+    assert not runner.finished
+    (row,) = await world.rows(InboundMessage)
+    assert (row.status, row.claim_token) == ("processing", "other")
+
+
+async def test_a_turn_that_lost_its_hold_saves_no_reply(world: World) -> None:
+    async def steal() -> None:
+        async with world.sessions.begin() as session:
+            await session.execute(update(InboundMessage).values(claim_token="other"))
+
+    await world.say("m1", "chào shop")
+    runner = world.runner(llm=HookOnCall(FakeLLM(script=[_hello()]), 1, steal))
+
+    assert await world.worker(runner).run_once() == "lost"
+
+    assert await world.count(OutboundMessage) == 0
+    (chat,) = await world.rows(Conversation)
+    assert decode(chat.state).handled_seq == 0
+
+
+@dataclass
+class ScriptedFence:
+    """A fence that fails at its n-th check only, as the real one would.
+
+    ``LostLock`` counts every check (after the model, each save, each write);
+    ``Superseded`` only the checks that may restart the turn (after the model,
+    right before a write, the plain reply's save).
+    """
+
+    at: int
+    error: Exception
+    seen: int = 0
+
+    async def check(self, session: Any, supersede: bool) -> None:
+        if isinstance(self.error, Superseded) and not supersede:
+            return
+        self.seen += 1
+        if self.seen == self.at:
+            raise self.error
+
+
+async def test_the_reply_save_itself_is_fenced(world: World) -> None:
+    runner = world.runner(_hello())
+    fence = ScriptedFence(2, LostLock(CONV))  # passes after the model, fails at save
+
+    with pytest.raises(LostLock):
+        await runner.handle(Inbound(CALLER, "m1", "chào shop", fence=fence))
+
+    assert await world.count(OutboundMessage) == 0
+    (chat,) = await world.rows(Conversation)
+    assert decode(chat.state).handled_seq == 0
+
+
+async def test_a_supersede_at_the_commit_point_writes_no_draft(world: World) -> None:
+    size = await _in_stock_size(world.make_ctx)
+    runner = world.runner(*_order(size))
+    await _confirmed_order(world, runner)  # m3 is the "ok", still queued
+    fence = ScriptedFence(2, Superseded(CONV))  # after the model, then here
+
+    with pytest.raises(Superseded):
+        await runner.handle(Inbound(CALLER, "m3", "ok shop", fence=fence))
+
+    assert await world.count(DraftOrder) == 0
+    (chat,) = await world.rows(Conversation)
+    assert decode(chat.state).commit is not None  # saved first, never lost
+
+
+# --- slice 2 review fixes -------------------------------------------------------------
+
+
+@dataclass
+class Sleeper:
+    """A turn that takes a while, and says whether it finished or was cancelled."""
+
+    seconds: float = 0.3
+    finished: bool = False
+    cancelled: bool = False
+
+    async def handle(self, inbound: Inbound) -> RunOutcome:
+        try:
+            await asyncio.sleep(self.seconds)
+        except asyncio.CancelledError:
+            self.cancelled = True
+            raise
+        self.finished = True
+        return RunOutcome("silent", CONV)
+
+
+async def test_a_renewal_that_cannot_run_cancels_the_turn(
+    world: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def broken(*args: Any) -> bool:
+        raise ConnectionError("database away")
+
+    monkeypatch.setattr(queue, "renew", broken)
+    await world.say("m1", "chào shop")
+    runner = Sleeper()
+
+    assert await _renewing(world, runner).run_once() == "lost"
+
+    assert (runner.finished, runner.cancelled) == (False, True)
+    (row,) = await world.rows(InboundMessage)
+    assert row.status == "processing"  # no defer: the lease runs out instead
+
+
+async def test_a_cancelled_worker_takes_its_turn_down_with_it(world: World) -> None:
+    await world.say("m1", "chào shop")
+    runner = Sleeper(seconds=5)
+    job = asyncio.ensure_future(world.worker(runner).run_once())
+    await asyncio.sleep(0.2)
+
+    job.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await job
+
+    assert (runner.finished, runner.cancelled) == (False, True)
+
+
+async def test_a_full_burst_is_not_restarted_for_a_newer_message(
+    world: World,
+) -> None:
+    for n in range(queue.MAX_BURST):
+        await world.say(f"m{n}", f"câu {n}")
+
+    async def newer() -> None:
+        await world.say("m-late", "mẫu XK42 nha")
+
+    inner = FakeLLM(script=[_hello(), _hello()])
+    worker = world.worker(world.runner(llm=HookOnCall(inner, 1, newer)))
+
+    assert await worker.run_once() == "done"
+    assert len(inner.calls) == 1  # nothing could join: no wasted rerun
+    assert await worker.run_once() == "done"  # the newer message's own turn
+    assert await world.count(OutboundMessage) == 2
+
+
+class AlwaysLost:
+    async def check(self, session: Any, supersede: bool) -> None:
+        raise LostLock(CONV)
+
+
+async def test_a_job_that_lost_the_chat_opens_no_ticket(world: World) -> None:
+    runner = await _held_order(world)
+
+    with pytest.raises(LostLock):
+        await runner.abandon_write(Inbound(CALLER, "m3", "ok shop", fence=AlwaysLost()))
+
+    assert await world.count(HandoffTicket) == 0
+    (chat,) = await world.rows(Conversation)
+    assert not chat.takeover
+    assert decode(chat.state).commit is not None  # still the new holder's
+
+
+async def test_a_turn_that_resumed_an_intent_is_not_restarted(world: World) -> None:
+    await _held_order(world)  # m3's write is held by the open breaker
+
+    async def newer() -> None:
+        await world.say("m5", "mẫu XK42 nha")
+
+    inner = FakeLLM(script=[_hello(), _hello()])
+    runner = world.runner(llm=HookOnCall(inner, 1, newer), breaker=None)
+    await world.say("m4", "cảm ơn shop")
+
+    assert await world.worker(runner).run_once() == "done"  # m4: resume, then talk
+
+    # The resume ran a commit step (here the newer message aborts the stale
+    # write): whatever it did is not repeated by a restart.
+    assert len(inner.calls) == 1
+    assert await world.count(OutboundMessage) >= 1
+
+
+async def test_a_job_that_lost_the_chat_raises_no_alert(world: World) -> None:
+    await world.say("m1", "chào shop")
+    claimed = await world.claim()
+    assert claimed is not None
+    async with world.sessions.begin() as session:
+        await session.execute(update(InboundMessage).values(claim_token="other"))
+
+    assert (
+        await world.worker(world.runner(llm=NoModel()))._give_up(claimed, "attempts")
+        == "failed"
+    )
+
+    assert await world.alerts("inbound_failed") == []
+
+
+async def test_a_superseded_yes_shows_the_confirmation_again(world: World) -> None:
+    size = await _in_stock_size(world.make_ctx)
+    thanks = _said((Intent.SMALLTALK, 0.9))
+    runner = world.runner(*_order(size), thanks)
+    await _confirmed_order(world, runner)  # m3 is the "ok", still queued
+    (before,) = [o.text for o in await world.rows(OutboundMessage) if o.text][-1:]
+    fence = ScriptedFence(2, Superseded(CONV))  # right before the write
+    with pytest.raises(Superseded):
+        await runner.handle(Inbound(CALLER, "m3", "ok shop", fence=fence))
+    await world.say("m4", "cảm ơn shop")  # the message that superseded it
+
+    assert await world.worker(runner).run_once() == "done"  # the burst m3 + m4
+
+    assert await world.count(DraftOrder) == 0  # the stale "ok" wrote nothing
+    reply = [o.text for o in await world.rows(OutboundMessage) if o.text][-1]
+    summary = before.split(" Bạn trả lời")[0]  # the draft as it was confirmed
+    assert reply.startswith(summary)  # shown again, unchanged
+    assert "xác nhận lần nữa" in reply  # and a fresh yes asked for
+    (chat,) = await world.rows(Conversation)
+    state = decode(chat.state)
+    assert state.commit is None
+    assert state.pending_ask is not None  # a fresh yes is asked for

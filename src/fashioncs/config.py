@@ -201,9 +201,19 @@ class Settings(BaseSettings):
     messenger_verify_token: SecretStr | None = None
     messenger_page_tokens: dict[str, SecretStr] = Field(default_factory=dict)
     webhook_max_body_bytes: int = Field(default=262_144, ge=1024, le=4_194_304)
-    # The durable queue: a claimed row is someone else's until its lease ends.
-    ingress_lease_seconds: int = Field(default=60, ge=5, le=3600)
+    # The durable queue: a claimed chat is someone else's until its lease ends;
+    # the worker renews it every third of the lease while the turn runs.
+    ingress_lease_seconds: int = Field(default=20, ge=5, le=3600)
     ingress_max_attempts: int = Field(default=5, ge=1, le=100)
+    # Debounce: a burst waits this long after its last message (longer while it
+    # is only a greeting such as "shop ơi"), never past the cap from its first.
+    ingress_debounce_ms: int = Field(default=800, ge=0, le=10_000)
+    ingress_debounce_greeting_ms: int = Field(default=2000, ge=0, le=10_000)
+    ingress_debounce_max_ms: int = Field(default=3000, ge=0, le=30_000)
+    # Supersede: a newer message restarts a turn that has had no effect yet, at
+    # most this many times and only within the turn deadline.
+    turn_deadline_seconds: int = Field(default=12, ge=1, le=120)
+    turn_recompute_max: int = Field(default=2, ge=0, le=10)
     # Replays of a message a shared budget refused, one per budget window.
     ingress_replay_max: int = Field(default=6, ge=1, le=100)
     # A held write is retried this often, and handed to staff after the bound.
@@ -288,6 +298,19 @@ class Settings(BaseSettings):
             raise ValueError(
                 "retention_transcript_max_days must not be under "
                 "retention_transcript_days"
+            )
+        return self
+
+    @model_validator(mode="after")
+    def _debounce_in_order(self) -> Self:
+        if not (
+            self.ingress_debounce_ms
+            <= self.ingress_debounce_greeting_ms
+            <= self.ingress_debounce_max_ms
+        ):
+            raise ValueError(
+                "ingress_debounce_ms <= ingress_debounce_greeting_ms <= "
+                "ingress_debounce_max_ms is needed"
             )
         return self
 

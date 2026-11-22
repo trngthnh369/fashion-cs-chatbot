@@ -7,9 +7,11 @@ functions of the memory and the saved commit intent.
 
 from __future__ import annotations
 
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta
 from typing import Literal, Protocol, assert_never
+
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from fashioncs.db.guards import Guard
 from fashioncs.engine.commit import CommitResult
@@ -45,6 +47,27 @@ class StateConflict(RuntimeError):
     """Another writer saved this conversation's state first; the job retries."""
 
 
+class Superseded(RuntimeError):
+    """A newer message of the chat arrived before this turn had any effect:
+    nothing is saved, and the job runs the turn again with every message."""
+
+
+class LostLock(RuntimeError):
+    """The job no longer holds this chat (its lease was taken over): nothing
+    may be written; the new holder runs the turn."""
+
+
+class TurnFence(Protocol):
+    """The job's hold on the chat, checked inside every state save.
+
+    ``check`` raises ``LostLock`` when the hold is gone, and ``Superseded``
+    when ``supersede`` is set and a newer message waits (the attempt has had
+    no effect yet that a rerun would repeat or lose).
+    """
+
+    async def check(self, session: AsyncSession, supersede: bool) -> None: ...
+
+
 class Contexts(Protocol):
     def __call__(self, conversation_id: str, inbound_hwm: int) -> ToolContext: ...
 
@@ -55,6 +78,16 @@ class Inbound:
     inbound_id: str
     text: str
     image_present: bool = False
+    # Earlier messages of the same burst, oldest first: each is stored as its
+    # own turn, and one turn answers them with this one.
+    parts: tuple[InboundPart, ...] = ()
+    fence: TurnFence | None = field(default=None, compare=False)
+
+
+@dataclass(frozen=True, slots=True)
+class InboundPart:
+    inbound_id: str
+    text: str
 
 
 RunKind = Literal[
@@ -92,6 +125,11 @@ class Loaded:
     disabled: bool  # the kill switch, globally or for this page
     newest_customer_at: datetime  # the 24-hour window's anchor (receive time)
     history: tuple[Message, ...]
+    # The burst this turn answers: every stored customer message after the last
+    # handled one (and after a saved intent's confirming message), joined.
+    text: str = ""
+    first_seq: int = 0  # its first message: the key of its turn count and guards
+    fence: TurnFence | None = None
 
 
 @dataclass(frozen=True, slots=True)

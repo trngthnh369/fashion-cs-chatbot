@@ -12,8 +12,9 @@ verify token matches (constant time); anything else is 403.
 3. parse; a signed body this parser cannot read is 200 with nothing stored
    (a retry would bring the same body back);
 4. drop events of pages outside the allow-list;
-5. store the rest in ``inbound_messages`` (a redelivery stores nothing) and
-   commit; only then 200. A store failure is 500, so the platform retries.
+5. store the rest in ``inbound_messages`` (a redelivery stores nothing), each
+   message held for the debounce, and commit; only then 200. A store failure
+   is 500, so the platform retries.
 
 Nothing is fetched (attachments only set ``image_present``), and nothing the
 customer wrote is logged: counts and codes only.
@@ -29,6 +30,7 @@ from fastapi import APIRouter, Request, Response
 from fastapi.responses import PlainTextResponse
 
 from fashioncs.channels.messenger import Unusable, parse, verify_signature
+from fashioncs.ingress.debounce import Debounce
 from fashioncs.ingress.queue import enqueue
 
 log = structlog.get_logger(__name__)
@@ -112,6 +114,6 @@ async def deliver(request: Request) -> Response:
     clock = request.app.state.clock
     now: datetime = clock() if clock is not None else datetime.now(UTC)
     async with request.app.state.sessions.begin() as session:
-        stored = await enqueue(session, allowed, now)
+        stored = await enqueue(session, allowed, now, Debounce.from_settings(settings))
     log.info("webhook_stored", checked=len(allowed), new=stored)
     return PlainTextResponse(OK)

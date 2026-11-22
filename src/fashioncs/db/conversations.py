@@ -55,7 +55,9 @@ async def locked_conversation(
             created_at=now,
             updated_at=now,
         )
-        .on_conflict_do_nothing(index_elements=["conversation_id"])
+        # Either unique key: the id and the sender name the same conversation,
+        # and two first loads racing must not fail on the second key.
+        .on_conflict_do_nothing()
     )
     conversation = await conversation_for_update(session, conversation_id)
     if conversation is None:  # pragma: no cover - inserted above in this transaction
@@ -179,6 +181,24 @@ async def customer_history(
         .limit(limit)
     )
     return [t for t in reversed(list(rows)) if t is not None]
+
+
+async def customer_burst(
+    session: AsyncSession, conversation_id: str, after_seq: int, upto_seq: int
+) -> list[tuple[int, str]]:
+    """The customer's messages in ``(after_seq, upto_seq]``, oldest first: the
+    burst one turn answers (a scrubbed message counts with no text)."""
+    rows = await session.execute(
+        select(Turn.seq, Turn.text)
+        .where(
+            Turn.conversation_id == conversation_id,
+            Turn.role == INBOUND_ROLE,
+            Turn.seq > after_seq,
+            Turn.seq <= upto_seq,
+        )
+        .order_by(Turn.seq)
+    )
+    return [(seq, text or "") for seq, text in rows]
 
 
 async def save_state(

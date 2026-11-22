@@ -59,6 +59,14 @@ class CommitSteps:
     breaker: Breaker | Literal["llm"] | None
     held_bound: timedelta
 
+    async def _checkpoint(self, loaded: Loaded, supersede: bool) -> None:
+        """The fence between steps: the hold is still ours, and (``supersede``) no
+        newer message waits. Writes in their own transactions get this check."""
+        if loaded.fence is None:
+            return
+        async with self.sessions() as session:
+            await loaded.fence.check(session, supersede)
+
     def _writes(self, loaded: Loaded, intent: CommitIntent) -> WriteGateway:
         # Always the confirming turn's mark: a newer message must abort the write.
         ctx = self.contexts(loaded.conversation_id, intent.inbound_hwm)
@@ -67,7 +75,9 @@ class CommitSteps:
     def _gated(self, loaded: Loaded, ctx: ToolContext) -> WriteGateway:
         """Every write passes the kill switch and the breaker (``write_gate``)."""
         breaker = self.breaker if isinstance(self.breaker, Breaker) else None
-        return GatedWrites(self.writes(ctx), self.sessions, loaded.page_id, breaker)
+        return GatedWrites(
+            self.writes(ctx), self.sessions, loaded.page_id, breaker, loaded.fence
+        )
 
     async def _resume(
         self,
@@ -79,6 +89,7 @@ class CommitSteps:
         """A saved intent first; ``tools`` given: show the draft again on an abort."""
         log.info("commit_resume", kind=intent.kind, attempts=intent.attempts)
         writes = self._writes(loaded, intent)
+        await self._checkpoint(loaded, supersede=False)  # still ours, before the write
         result = await execute(writes, loaded.conversation_id, intent)
         if result.status == "done":
             return Step(
@@ -122,6 +133,8 @@ class CommitSteps:
     ) -> Step:
         """The handoff could not be written: take the chat and alert staff (once)."""
         async with self.sessions.begin() as session:
+            if loaded.fence is not None:  # never a takeover by a job that lost it
+                await loaded.fence.check(session, False)
             await failed_handoff_takeover(
                 session,
                 loaded.conversation_id,

@@ -157,3 +157,55 @@ Not covered by a test: stamping an intent that has no `at` (a state written befo
   - both are one counting alert per page and alert window (`alert_once`, uncapped like `write_held`).
 - Still logged only: a row dropped for a page outside the allow-list (not our customer), and a queued row closed by retention (`scrubbed`, older than the transcript window).
 - Tests: the ceiling handoff (worker wiring, ticket path, no-ticket path), both alerts, the errors cap; each kill-tested.
+
+## Slice 2 (2026-11-22, offline): debounce, supersede, the held lease, close-ticket
+
+Scope, set by the coordinator on s34: debounce and supersede of rapid messages; the fenced turn lock with lease renewal during a turn (the invariant "the lease outlasts a turn" enforced, not assumed); a staff close-ticket command that ends the transcript hold. FakeGraph only.
+
+Design:
+- **Debounce** (`ingress/debounce.py`): a message row's `not_before` is its hold, set when the webhook stores it.
+  - 800 ms after the message (`ingress_debounce_ms`); 2 s while the burst so far is only greetings (`ingress_debounce_greeting_ms`, "shop ơi", "alo alo"); never past 3 s from the burst's first message (`ingress_debounce_max_ms`), clamped at enqueue.
+  - A real question ends a greeting's wait: the burst's fresh rows are pulled in to the question's hold.
+  - `not_before` stays the queue's only gate, so a retry's backoff is never shortened by the cap (only fresh rows, `attempts = 0`, are part of a burst).
+- **Bursts.** A chat's oldest message is claimable once every fresh message after it is past its hold; the claim takes them all (at most 20). Echoes and replays are claimed alone.
+  - The runner stores each message as its own turn, then answers the burst as one turn: the text is every stored customer message after the last handled one, joined. That set comes from the stored turns, not from the rows, so a deferred, crashed or conflicted burst comes back as one turn.
+  - A saved intent's confirming message belongs to the intent: a later burst never reads that "ok" again.
+  - The turn count and the guard records are keyed on the burst's first message, so a rerun is the same turn.
+  - `finish` and `defer` act on the whole burst; a replay keeps only its newest row (the others are stored turns).
+- **The held lease.** The worker renews the lease every third of it while a turn runs (lease default 20 s, was 60). A renewal that fails cancels the turn: nothing more is written, no finish, no defer (`lost`).
+- **The fence** (`TurnFence`, `QueueFence`): the claim token is checked inside every state save (same transaction, the newest row locked for share), and before a write tool runs (its own transaction: a pre-check, plus the tools' idempotency keys).
+- **Supersede.** A newer message waiting restarts the turn, with every message, only while the attempt has had no effect: after the model step, right before the write, and at the plain reply's save. The intent's save itself is never superseded (s35): a restart after the "yes" always finds the intent, so the rerun aborts the stale write and shows the confirmation again. Never after a write or a handoff committed, never on guard, reaction or budget paths. At most `turn_recompute_max` (2) times and before `turn_deadline_seconds` (12 s) from the claim; after that the turn finishes and newer messages are the next turn.
+- **Close-ticket** (`fashioncs staff close-ticket TK-... --by`, migration 0017): the ticket gets `closed_at` and `closed_by`; the retention hold reads `status = open`, so it ends. Closing never releases the takeover. The cap-ticket reuse also reads only open tickets. A handoff replayed with the same idempotency key still returns its ticket, closed or not (the same request).
+- Fixed on the way: `locked_conversation` conflicted only on the id, so two first loads of a new chat racing failed on the sender key.
+
+Not built in this slice (recorded):
+- the abort to a fact-free acknowledgement at the turn deadline (the deadline only bounds supersede);
+- `typing_on` within 1 s;
+- the sender-side supersede check (a reply already in the outbox is sent);
+- the 300 ms speculative start (Phase 7 trial);
+- supersede checks inside the model graph's nodes: one check after the graph instead;
+- an image in an earlier message of a replayed burst (only the rows' flags of the current claim are known).
+
+### Slice 2 review (one end review: code-reviewer and security-reviewer, 2026-11-22)
+
+The brief also covered the never-reviewed terminal-state code of `ded236f` (`abandon_write`, the queue alerts).
+Security: no CRITICAL or HIGH, 2 MEDIUM. Code: 1 HIGH, 4 MEDIUM. All fixed in one pass; the fix set itself was not reviewed again.
+
+Fixes:
+- **H1, an orphaned turn.** `_leased` now cancels and awaits an unfinished turn task on every exit (a result, a lost hold, a renewal that raises, the worker itself cancelled); a renewal that cannot run counts as a lost hold.
+- **M1, wasted reruns.** A full burst (20 rows) is never superseded, and a supersede whose `extend` adds nothing ends the restarts for that burst.
+- **M2, supersede after a resume.** A turn that resumed a saved intent is never restarted (the resume may have written).
+- **M3 and security M2, unfenced writes.** The fence is checked inside `GatedWrites` before every write tool, the handoff included (so every escalation and the window handoff), and inside the transaction of every `failed_handoff_takeover`.
+- **M4, alerts after a lost claim.** The terminal alerts are raised only after the fenced close succeeded.
+- **Security M1, a quadratic regex in the webhook.** The greeting check refuses texts over 48 characters before any work and strips particles by token (measured 3.5 s for 20,000 characters before).
+- LOW: the burst read is bounded (20 rows); a redelivery skips the hold; "hi hi hi" is a greeting.
+
+Recorded (LOW, not changed): the check before a write tool runs in its own transaction (the tools' idempotency keys cover a stale holder's single write); debounce is skipped for a message that arrives after its burst's cap while the previous turn is still running (by design: the cap counts from the first message); `closed_by` is the operator's self-asserted id (operator trust, as for take and release).
+Tests: 10 integration and 2 unit tests for the slice, 6 more for the review fixes; every mechanism kill-tested (each guard fails with its fix disabled).
+
+### Coordinator decisions on s35 (2026-11-22)
+
+- Committed with this slice. Confirmed: the 20 s lease, no supersede on guard, reaction or budget paths or after a resumed intent or a write, one budget turn per burst.
+- The greeting list stays in code next to the other lexicons; the 2 s wait is a bounded setting (`ingress_debounce_greeting_ms`, 0 to 10,000 ms, ordered by a validator): already so.
+- **A superseded "yes" is never dropped silently.** The intent's save is no longer a supersede point, so a supersede at the commit point always leaves the intent saved; the rerun aborts the stale write (the newer message moved the high-water mark) and the reply shows the same draft again with the reconfirm question, and the pending ask asks for a fresh yes. Test: `test_a_superseded_yes_shows_the_confirmation_again` (kill-tested).
+- Deferred: the deadline acknowledgement, the sender-side supersede check, the speculative start, in-graph checks. `typing_on` goes into the Graph slice as a sender action.

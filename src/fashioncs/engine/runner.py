@@ -45,6 +45,7 @@ from fashioncs.config import get_settings
 from fashioncs.db.budget import BudgetRefused, consume_turn, window_start
 from fashioncs.db.conversations import (
     conversation_id_for,
+    customer_burst,
     customer_history,
     insert_inbound,
     insert_reply,
@@ -183,6 +184,8 @@ class TurnRunner(CommitSteps):
     async def handle(self, inbound: Inbound) -> RunOutcome:
         inbound, original = self._cut(inbound)
         loaded = await self._load(inbound, original)
+        # One turn answers the whole burst: the guards and the model read it all.
+        inbound = replace(inbound, text=loaded.text)
         state, conv = loaded.state, loaded.conversation_id
         memory, intent = state.memory(), state.commit
         # The job's retry of a confirming message always reaches its saved write,
@@ -222,7 +225,12 @@ class TurnRunner(CommitSteps):
                 said_in = self._language_of(inbound.text, intent.language)
                 return await self._finish(loaded, loaded.version, step, said_in)
             memory, prefix = step.memory, step.segments
-        return await self._model_turn(loaded, inbound, memory, prefix, tools, guarded)
+        # A resumed intent may have written: a newer message no longer restarts
+        # this turn (it is the next one), so nothing that happened is repeated.
+        fresh = intent is None
+        return await self._model_turn(
+            loaded, inbound, memory, prefix, tools, guarded, supersede=fresh
+        )
 
     async def abandon_write(self, inbound: Inbound) -> RunOutcome:
         """The worker's held-write ceiling: the saved write goes to staff.
@@ -248,6 +256,8 @@ class TurnRunner(CommitSteps):
             return await self._finish(loaded, loaded.version, step, intent.language)
         log.warning("held_ceiling_without_ticket", kind=intent.kind)
         async with self.sessions.begin() as session:
+            if loaded.fence is not None:  # never a takeover by a job that lost it
+                await loaded.fence.check(session, False)
             await failed_handoff_takeover(
                 session, conv, loaded.seq, self.clock(), self._alert_cap(loaded)
             )
@@ -258,11 +268,17 @@ class TurnRunner(CommitSteps):
 
         The stored turn keeps the original length so staff can see it was cut.
         """
-        cap = self.limits.scan_max_chars
-        if len(inbound.text) <= cap:
+        text, length = self._cut_text(inbound.text)
+        if length is None:
             return inbound, None
-        log.info("inbound_truncated", length=len(inbound.text), kept=cap)
-        return replace(inbound, text=inbound.text[:cap]), len(inbound.text)
+        return replace(inbound, text=text), length
+
+    def _cut_text(self, text: str) -> tuple[str, int | None]:
+        cap = self.limits.scan_max_chars
+        if len(text) <= cap:
+            return text, None
+        log.info("inbound_truncated", length=len(text), kept=cap)
+        return text[:cap], len(text)
 
     async def _pre_guards(
         self,
@@ -300,12 +316,17 @@ class TurnRunner(CommitSteps):
         prefix: tuple[Segment, ...],
         tools: ToolGateway,
         flagged: bool,
+        supersede: bool = True,
     ) -> RunOutcome:
         """The turn that reaches the model: its turn budget, then the controller."""
         state, conv = loaded.state, loaded.conversation_id
         scopes = self.budget.scopes(conv, loaded.page_id)
         try:
-            await consume_turn(self.sessions, conv, loaded.seq, scopes, self.clock())
+            # Keyed on the burst's first message: a rerun of a superseded burst
+            # is the same turn, never a second one.
+            await consume_turn(
+                self.sessions, conv, loaded.first_seq, scopes, self.clock()
+            )
         except BudgetRefused as exc:  # a page or global turn budget: the flood case
             # A saved intent was resumed before this: nothing is left to keep.
             step = Step(memory, (*prefix, ShopWillReply()))
@@ -319,6 +340,9 @@ class TurnRunner(CommitSteps):
             inbound.text, inbound.image_present, loaded.history, injection_flag=flagged
         )
         outcome = await TurnGraph(controller).handle(turn, memory)
+        # Before anything this turn decided takes effect: a newer message means
+        # the turn starts again with it (the model calls so far are wasted).
+        await self._checkpoint(loaded, supersede=supersede)
         u = outcome.understanding
         # A bare "ok" does not switch the conversation's language. A message the
         # model never read switches it only where code can tell from the text.
@@ -335,7 +359,9 @@ class TurnRunner(CommitSteps):
             return reacted
         if outcome.commit is None:
             step = Step(outcome.memory, (*prefix, *outcome.segments))
-            return await self._finish(loaded, loaded.version, step, language, outcome)
+            return await self._finish(
+                loaded, loaded.version, step, language, outcome, supersede=supersede
+            )
         return await self._commit_now(
             loaded,
             outcome.memory,
@@ -345,6 +371,7 @@ class TurnRunner(CommitSteps):
             language,
             outcome.understanding,
             outcome,
+            supersede=supersede,
         )
 
     # --- steps -------------------------------------------------------------------
@@ -356,14 +383,24 @@ class TurnRunner(CommitSteps):
         now = self.clock()
         async with self.sessions.begin() as session:
             row = await locked_conversation(session, conv, sender, now)
+            for part in inbound.parts:  # the burst's earlier messages, in order
+                cut, length = self._cut_text(part.text)
+                await insert_inbound(session, conv, part.inbound_id, cut, now, length)
             stored = await insert_inbound(
                 session, conv, inbound.inbound_id, inbound.text, now, original
             )
             hwm = await inbound_high_water_mark(session, conv)
             newest = await newest_customer_at(session, conv)
             disabled = await bot_disabled(session, caller.page_id)
-            texts = await customer_history(session, conv, stored.seq, HISTORY_TURNS)
             state = decode(row.state)
+            # A saved intent's confirming message belongs to the intent: it is
+            # never read again as a fresh "ok" in a later burst.
+            confirmed = state.commit.inbound_seq if state.commit is not None else 0
+            after = max(state.handled_seq, confirmed)
+            burst = await customer_burst(session, conv, after, stored.seq)
+            first_seq = burst[0][0] if burst else stored.seq
+            text = self._burst_text([t for _, t in burst]) if burst else inbound.text
+            texts = await customer_history(session, conv, first_seq, HISTORY_TURNS)
             if expired(state, row.updated_at, now):
                 state = state.model_copy(
                     update={
@@ -386,8 +423,17 @@ class TurnRunner(CommitSteps):
                 disabled=disabled,
                 newest_customer_at=newest or now,
                 history=tuple(Message("user", t) for t in texts),
+                text=text,
+                first_seq=first_seq,
+                fence=inbound.fence,
             )
         return loaded
+
+    def _burst_text(self, texts: list[str]) -> str:
+        """The burst as one message, cut to the scan cap from the newest end."""
+        joined = "\n".join(t for t in texts if t)
+        cap = self.limits.scan_max_chars
+        return joined if len(joined) <= cap else joined[-cap:]
 
     async def _save(
         self,
@@ -396,8 +442,13 @@ class TurnRunner(CommitSteps):
         expected: int,
         reply: str | None = None,
         own_handoff: bool = False,
+        supersede: bool = False,
     ) -> Saved:
         """Save the state, and record the reply unless staff took the chat meanwhile.
+
+        The job's fence is checked first, in this same transaction: a job that
+        lost its hold writes nothing, and (``supersede``) a newer message waiting
+        restarts the turn before anything is saved.
 
         The takeover and the kill switch are read again here, with the row
         locked, right before the reply is recorded: staff who took the
@@ -408,6 +459,8 @@ class TurnRunner(CommitSteps):
         """
         killed = False
         async with self.sessions.begin() as session:
+            if loaded.fence is not None:
+                await loaded.fence.check(session, supersede)
             sent = reply is not None
             if sent:
                 row = await conversation_for_update(session, loaded.conversation_id)
@@ -451,8 +504,14 @@ class TurnRunner(CommitSteps):
         language: Language,
         u: Understanding,
         outcome: TurnOutcome | None = None,
+        supersede: bool = False,
     ) -> RunOutcome:
-        """A flow's (or the VIP guard's) write through the commit points."""
+        """A flow's (or the VIP guard's) write through the commit points.
+
+        ``supersede``: a newer message may still restart the turn up to the
+        write itself (the saved intent is then resumed and aborted by the newer
+        message, the commit point's own check); never after it.
+        """
         try:
             # The mark is this message's own seq: a newer message already stored
             # (this one is a redelivery) makes the write abort.
@@ -471,8 +530,12 @@ class TurnRunner(CommitSteps):
             refused_seq=loaded.state.refused_seq,
             language=language,
         )
-        version = (await self._save(loaded, pending_state, loaded.version)).version
+        # Never superseded here: a restart after the "yes" must find the intent
+        # saved, so the rerun aborts it and shows the confirmation again.
+        saved = await self._save(loaded, pending_state, loaded.version)
+        version = saved.version
         writes = self._writes(loaded, intent)
+        await self._checkpoint(loaded, supersede=supersede)
         result = await execute(writes, loaded.conversation_id, intent)
         if result.status == "done":
             after = without_draft(memory, intent.kind)
@@ -500,8 +563,9 @@ class TurnRunner(CommitSteps):
         step: Step,
         language: Language,
         turn: TurnOutcome | None = None,
+        supersede: bool = False,
     ) -> RunOutcome:
-        done = await self._close(loaded, version, step, language, turn)
+        done = await self._close(loaded, version, step, language, turn, supersede)
         if step.keep is not None and not step.advance:
             # A write still to finish: the job runs this message again.
             at = self.clock() + self.held_retry
@@ -515,6 +579,7 @@ class TurnRunner(CommitSteps):
         step: Step,
         language: Language,
         turn: TurnOutcome | None = None,
+        supersede: bool = False,
     ) -> RunOutcome:
         reply = (
             render(step.segments, step.memory.register, language)
@@ -545,7 +610,9 @@ class TurnRunner(CommitSteps):
             await self._save(loaded, quiet, version)
             conv = loaded.conversation_id
             return RunOutcome("guarded", conv, None, turn, step.commit, Guard.WINDOW)
-        saved = await self._save(loaded, final, version, reply, own_handoff)
+        saved = await self._save(
+            loaded, final, version, reply, own_handoff, supersede=supersede
+        )
         if reply is not None and not saved.sent:
             # A write this turn made stays made; staff see it on their side.
             log.warning(
@@ -578,7 +645,7 @@ class TurnRunner(CommitSteps):
             fired,
             loaded.conversation_id,
             loaded.page_id,
-            loaded.seq,
+            loaded.first_seq,  # one record per burst and guard, rerun or not
             self._alert_cap(loaded),
             self.clock(),
         )
@@ -643,6 +710,8 @@ class TurnRunner(CommitSteps):
         if isinstance(made, Err):  # no ticket: take the chat and alert anyway
             log.warning("window_handoff_failed", code=made.code.value)
             async with self.sessions.begin() as session:
+                if loaded.fence is not None:  # never a takeover by a job that lost it
+                    await loaded.fence.check(session, False)
                 await failed_handoff_takeover(
                     session, conv, loaded.seq, self.clock(), self._alert_cap(loaded)
                 )
