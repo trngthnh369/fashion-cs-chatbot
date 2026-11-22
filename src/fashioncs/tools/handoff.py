@@ -58,6 +58,8 @@ class HandoffReason(StrEnum):
     POLICY_EXCEPTION = "policy_exception"
     VERIFICATION_FAILED = "verification_failed"
     OUTSIDE_WINDOW = "outside_window"  # the bot may no longer answer
+    COST_CAP = "cost_cap"  # the conversation budget is spent (row 18)
+    MODEL_REFUSED = "model_refused"  # the model declined the message (row 15)
     LOW_CONFIDENCE = "low_confidence"
     OUT_OF_SCOPE = "out_of_scope"
     OTHER = "other"

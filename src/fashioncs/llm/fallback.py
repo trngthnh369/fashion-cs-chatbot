@@ -19,6 +19,7 @@ from dataclasses import dataclass
 import structlog
 from pydantic import BaseModel
 
+from fashioncs.config import Settings
 from fashioncs.llm.port import (
     LLMClient,
     LLMError,
@@ -75,9 +76,28 @@ class FallbackLLM:
         self._cooldown_s = cooldown_s
         self._clock = clock
 
+    @classmethod
+    def from_settings(
+        cls,
+        candidates: Sequence[Candidate],
+        settings: Settings,
+        clock: Clock = time.monotonic,
+    ) -> FallbackLLM:
+        """The breaker with its thresholds from config (the one source)."""
+        return cls(
+            candidates,
+            failure_threshold=settings.llm_fallback_failure_threshold,
+            cooldown_s=settings.llm_fallback_cooldown_s,
+            clock=clock,
+        )
+
     def is_cooling_down(self, name: str) -> bool:
         """Return whether candidate ``name`` is currently skipped."""
         return self._state[name].cooldown_until > self._clock()
+
+    def is_open(self) -> bool:
+        """The breaker is open: every candidate is cooling down, no call would run."""
+        return all(self.is_cooling_down(c.name) for c in self._candidates)
 
     async def structured[T: BaseModel](
         self, request: LLMRequest, schema: type[T]

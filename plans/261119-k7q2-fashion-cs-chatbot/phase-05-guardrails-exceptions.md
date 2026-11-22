@@ -272,3 +272,158 @@ Not built, recorded:
 - **Not exercised:** two workers on one conversation at once. Strike counts can race there (two warnings instead of a takeover); Phase 6 orders messages per conversation.
 - **Lost on a retry:** after a crash, a VIP handoff's retry sends the acknowledgement without the greeting.
 - **A downgrade of 0010 drops the kill switch table**, so it re-enables the bot.
+
+## Slice 3 (2026-11-22, offline): cost cap, LLM error templates, the circuit breaker, the write gate
+
+Coordinator decision (2026-11-22): slice 2 committed (`98c32b5`); its five choices confirmed.
+One addition: a stored turn cut at ingress is marked, so staff can see the text is not complete.
+This slice builds:
+- the cost cap (budget reservation; per-page and global turn budgets; the cost limit across identities deferred from slice 2);
+- the LLM error templates and the engine's reaction to the circuit breaker;
+- one gate where the kill switch and the breaker are checked right before any write tool.
+Budgets and breaker thresholds live in config.
+
+Correction to slice 2: "one text for everyone" is the cut text for the guards and the stored turn. The understanding call itself sends only the first `MAX_MESSAGE_CHARS` (1000) of it, which is a narrower cut of the same text.
+
+Design, written before the code:
+- **The ledger is in Postgres, not Redis.** This is a deviation from the plan's "atomically in Redis".
+  - Reasons: one store, transactional with every other write, already under test. The compose Redis persists (AOF), so persistence does not decide it. Redis would add a second failure domain the bot must fail closed on.
+  - It sits behind a narrow interface (`reserve`, `settle`, `consume_turn`), so the store can be swapped.
+  - No transaction is held across a model call.
+- **Scopes and windows.** Every LLM call reserves against three scopes, each in a fixed window.
+  - The conversation: `budget_conversation_usd` (0.05) per `budget_conversation_window_hours` (24). Conversation ids are permanent per sender and page, so a lifetime cap would hand a returning customer to staff forever. The window is the owner's call.
+  - The page and the global scope: a USD cap and a turn cap each, per window.
+  - Rows are `budget_windows(scope, window_start)` with `reserved`, `spent` and `turns`.
+  - A reservation is one transaction. Each row is locked in the fixed order conversation, page, global, then a conditional update runs: `spent + reserved + x <= cap`. Any refusal rolls back all three.
+- **The reservation is a true upper bound.**
+  - Prompt tokens are bounded by the UTF-8 bytes of everything sent: system, messages, tool specs, the output schema, plus a fixed overhead. A token is at least one byte.
+  - That is priced at the higher of the input and cache-write rates, plus `max_tokens` at the output rate, summed over every model that can serve the tier (long-context rates above the threshold).
+  - It is multiplied by the SDK's attempts (`1 + llm_max_retries`).
+  - An unpriced model fails loudly at construction. The request is never altered, so replay hashes stay put.
+- **Settling.**
+  - After a call, the reservation is replaced by the actual cost from `Usage`.
+  - A failed call has no usage, so it settles at the full reservation, unless it is provably unbilled (429, or unavailable before any request).
+  - A crash between reserve and settle leaves at most one call's worst case reserved until its window ends (recorded bound).
+  - Row 16's retry reserves again.
+- **The turn budget** is consumed once per message that reaches the model (after every pre-guard, so VIP and blocked messages cost none). It is idempotent per (conversation, inbound seq) through `budget_turns`, so a redelivery never counts twice.
+- **The per-turn client wrapper** (`llm/budget.py`) carries a sticky verdict for the turn, because `understand` and `general_fallback` swallow every `LLMError`. The verdict is one of: budget refused (which scope), outage (a retryable error or every candidate cooling down), model refused. The runner reads it after the controller (`engine/llm_outcome.py`).
+- **Reactions** (rows 13 to 18):
+  - **Outage** (rows 13, 14: 429, overloaded, 5xx, timeout, breaker open): the fixed "shop sẽ phản hồi sớm" template, and "queue for staff".
+    - Queue means one `llm_unavailable` alert per page and window, through `add_alert`. There is no ticket and no takeover, because a ticket always sets takeover and a short provider blip would silence every active chat until release.
+    - The customer's next message after recovery reaches the bot again. Whether to also replay the unanswered message (a Phase 6 job) is asked.
+  - **Model refusal** (row 15): a handoff through the commit protocol (reason `model_refused`), with the acknowledgement.
+  - **Invalid structured output or truncation** (row 16): one retry inside `understand`, then today's clarifying question.
+  - **The conversation budget refused** (row 18): a handoff through the commit protocol (reason `cost_cap`), the summary built from state.
+  - **The page or global budget refused** (the flood case): the template, and one `budget_exhausted` alert per scope and window. No ticket, takeover or alert per conversation.
+  - Every new alert kind is in `BUDGET_OF` or `UNCAPPED`, enforced by a test. A global alert (no page) is locked on a `global` key.
+- **The breaker.** `FallbackLLM` is already the per-provider breaker (half-open cooldown, `llm_fallback_failure_threshold` and `llm_fallback_cooldown_s` in config).
+  - It gains `is_open()`, true when every candidate is cooling down. The engine reacts to it and does not add a second breaker.
+  - No breaker state is stored in the database: a breaker guarding writes cannot depend on the database being up.
+- **The write gate** (`engine/write_gate.py`) wraps the write gateway where the runner builds it, so the resume, the commit, the escalation and the window handoff all pass through it.
+  - `create_draft_order` and `create_return_request` are held when the kill switch is on (read right then, on the page and globally) or the LLM breaker is open. This is the literal reading of "the breaker and the kill switch at the same point before any write". Its consequence: a confirmed order waits out a provider outage, its intent saved. Asked.
+  - `handoff_to_staff` is never held, by either: it sends the customer nothing, and it is how staff learn.
+  - A held write is its own outcome (`CommitResult` status `held`). The intent stays saved with its attempts unchanged and the message unanswered for the job's retry. It does not burn `MAX_COMMIT_ATTEMPTS`.
+  - A failed kill-switch read raises: fail closed, nothing written.
+- **Config.** All of these come from `Settings`, read once into frozen dataclasses:
+  - budgets, windows, the byte overhead;
+  - the understanding and fallback `max_tokens` (1024 and 512 today; they feed the reservation);
+  - the breaker thresholds.
+- **The cut turn.** `turns.original_length` (migration 0011) holds the length before the ingress cut, and is null when nothing was cut.
+- **Tests:**
+  - the bound against priced requests;
+  - reserve, settle and failed-call settling;
+  - concurrent reservations never passing a cap (kill-tested);
+  - turn idempotency;
+  - each reaction end to end with an LLM that raises each error type, and with a priced model (`fake-llm` is priced at 0);
+  - the gate holding a draft under the kill switch and an open breaker, and passing a handoff;
+  - held not burning attempts;
+  - alert kinds all budgeted;
+  - the cut-turn length.
+- **Not in this slice:** the separate eval and judge ledger.
+
+Results (2026-11-22):
+- Built as designed:
+  - migration 0011 (applied to the dev database; additive; down and up run on the test database);
+  - `db/budget.py`, `llm/budget.py`, `engine/llm_outcome.py`, `engine/write_gate.py`;
+  - `FallbackLLM.is_open()`;
+  - row 16's retry in `understand`;
+  - the token bounds in `Settings`;
+  - `turns.original_length`.
+- Matrix rows 13 to 18 are covered engine side; row 17's held writes are covered through the gate.
+- Tests: `tests/unit/test_budget.py` and `tests/integration/test_budget.py`.
+  - The reservation's cap condition was kill-tested: three tests fail without it.
+
+After the one end review (code reviewer and security reviewer: 0 CRITICAL; HIGH: failed unbilled calls settled at the full worst case, ledger failures unhandled, `runner.py` over 800 lines):
+- **Unbilled failures spend nothing.** 429, 529/5xx, a 4xx and an unreachable provider settle at 0; a timeout or an unknown error at the worst case. Before, a 529 storm handed innocent conversations to staff as `cost_cap`.
+- **A provider that rejects the request itself** (a bad key, no credit) is now an outage: the template and the `llm_unavailable` alert, never an endless "please rephrase".
+- **A failed settle is logged and never loses the answer.** The hold stays reserved until its window ends: the recorded bound of one call's worst case per failure. A failed reserve still raises (fail closed: the job retries).
+- **The bound sums every model that may serve the tier**, so a fallback chain where each candidate bills its own attempts stays bounded.
+- **The breaker is explicit.** `TurnRunner(breaker=...)`; by default the model client when it is a `FallbackLLM`, with a loud `write_gate_without_breaker` log when it is not.
+- **The outage and budget alerts count the messages they stand for** (`failures`).
+- **The budget alert's subject** is the page id or `global` (it fits the column).
+- **A message the model never read keeps the conversation's language** unless code can tell the message's own (kill-tested; see the s32 decisions below).
+- **Config:** the conversation cap must not exceed the page cap, and the page window must fit in the global one.
+- **`budget_windows` is a control table:** a reseed can never reset a spent budget. `budget_turns` stays operational: conversation ids are deterministic and seq restarts after a forced reseed, so a kept row would let a new message go uncounted (tested).
+- **The breaker's thresholds come from config:** `FallbackLLM.from_settings` reads `llm_fallback_failure_threshold` and `llm_fallback_cooldown_s` (tested).
+- **A failed kill-switch read at the gate writes nothing** (tested).
+- **`runner.py` split:** its types and pure helpers moved to `engine/run_types.py`; `handle()` delegates to `_cut`, `_pre_guards` and `_model_turn` (791 lines).
+- **New tests:** unbilled failures, the rejected request, the counting alert, a priced call settling at its usage cost, a cancelled call, a failed settle, the breaker holding a confirmed draft through the runner, the language, the bound's sum.
+
+Review findings not fixed in code (recorded):
+- **A message refused by a spent page or global budget is answered with the template and marked handled.** It is not replayed after the window; staff get one counting alert per scope and window. Replay needs the Phase 6 job.
+- **A held write waits for the job's retry.** Without a job (Phase 6), it waits for the customer's next message. A bound on the hold (age or retries, then a handoff) belongs with the job.
+- **The breaker is process-wide and shared by every page.** A provider failure one flooded page provokes holds writes everywhere. That is accepted for now.
+- **A failure inside the tool loop after a good reading raises no alert** (rows 13 and 15 there rely on the flow's own unavailable reply).
+- **Ledger retention is not built:** `budget_windows` and `budget_turns` only grow. A purge job sits next to the sweep later.
+- **Fixed windows allow up to twice a cap across a boundary.**
+- **The kill switch read and the write are not atomic**: a switch flipped right after the gate lets one write through.
+- **The settled cost is the final attempt's usage only**: an earlier billed SDK attempt is not counted after settling.
+- **Not shown to staff yet:** `original_length` (no transcript viewer exists).
+- **Unproven offline:** bytes per token on real Vietnamese text against the +500 overhead. It needs a recorded paid `Usage`.
+- **Page ids must be allow-listed before they become budget keys** (Phase 6 webhook).
+- **`handoff_to_staff` passes both the kill switch and the breaker**: it sends the customer nothing and is how staff learn (confirmed).
+- **No production wiring builds `FallbackLLM` yet**: Phase 6 must construct it with `from_settings`.
+
+### Coordinator decisions on s32 (2026-11-22)
+
+Confirmed: the Postgres ledger, the conversation cap per 24-hour window, the template plus one counting alert for a shared-budget refusal or an outage, and `handoff_to_staff` passing both checks.
+
+**The conversation cap against the TOML prices** (`llm/prices.toml`, offline arithmetic, no model call):
+- Both the understanding and the general fallback run on the fast tier, `claude-haiku-5-5`: input USD 0.10, cache write 0.125, output 0.50 per million tokens.
+- **Worst-case reservation per call**, as `worst_case` computes it, with a six-message history and `llm_max_retries` 1 (two attempts):
+  - understanding: 8,684 bytes sent plus 500 overhead at 0.125, plus 1,024 output tokens at 0.50, times 2 = **USD 0.00332**;
+  - fallback tool step: 3,541 bytes, 512 output tokens = USD 0.00152;
+  - fallback final answer with 4,000 characters of findings: 5,531 bytes = USD 0.00202.
+  - A worst-case fallback turn (understanding, three tool rounds, the final answer) is therefore about USD 0.0099.
+- **Typical turn cost**, assuming 2 to 3 bytes per token (unproven without a paid `Usage`) and 200 output tokens for the understanding and 150 per fallback call:
+  - a flow turn (understanding only): USD 0.00039 to 0.00053;
+  - a general-fallback turn (understanding, two tool rounds, the final answer): about USD 0.0010 to 0.0014.
+- **Turns under the USD 0.05 cap.** The last call must still fit its worst case, so turns ≈ (cap - worst case) / typical + 1:
+  - flow turns: (0.05 - 0.0033) / 0.00053 + 1 ≈ **88** at the dearer token assumption;
+  - general-fallback turns: (0.05 - 0.0099) / 0.0014 + 1 ≈ **29**.
+- Both cover 20 typical turns, so **the cap stays at USD 0.05.**
+  - What does exhaust it early is failures: a timeout settles at its worst case, so about 15 timed-out understandings spend the cap.
+  - The bytes-per-token assumption is the open number; a recorded paid run settles it.
+
+**Changed:**
+- **A write the breaker holds is no longer silent.** The customer gets `WriteReceived`: "received, we will confirm it later", never that it is done. Staff get one `write_held` alert per page and alert window, counting every held message (uncapped, raised once per window like the outage alert).
+  - A newer message meeting the hold is told again.
+  - The job's retry of the confirming message says nothing more, since the customer was told at the hold; the alert still counts it.
+  - The kill-switch hold stays silent, as decided.
+- **One cost-cap ticket per conversation and window.** A released chat still over its cap goes back to takeover on its open `cost_cap` ticket of the conversation window (`engine/reactions.cap_ticket_back`), with no new ticket.
+  - Staff are re-alerted with one `cost_cap_returned` alert per ticket and window. It is budgeted in the handoff class, and later returns count on it.
+  - The customer gets the handoff acknowledgement.
+  - A closed ticket, or a new window, opens a new ticket through the commit protocol.
+- **The outage, budget and held templates follow the message's language** where code can tell it (`understanding.certain_language`: accented text is Vietnamese, the syllable check's English is English). Unaccented text keeps the conversation's language, so an English first message gets English.
+- Migration 0012 adds the two alert kinds, leaving 0011, which is already on dev, untouched.
+- `runner.py` stays under 800 lines: the staff-side writes moved to `engine/reactions.py` and the guard's row to `guards/record.py`.
+- **Tests** (each kill-tested by removing the fix):
+  - the held template and the counting alert, then the newer message in English;
+  - the job's retry staying silent;
+  - the kill-switch hold raising no alert;
+  - the released chat reusing its ticket twice with one re-alert;
+  - the English first message.
+
+Still recorded:
+- A write held first by the kill switch and then by the breaker is never told: the retry is silent.
+- The held template's promise ("confirmed later") has no end until the Phase 6 job retries.

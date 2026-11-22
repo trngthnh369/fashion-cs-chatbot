@@ -7,6 +7,7 @@ any ``.env`` at all.
 
 from __future__ import annotations
 
+from decimal import Decimal
 from functools import lru_cache
 from pathlib import Path
 from typing import Literal, Self
@@ -146,6 +147,28 @@ class Settings(BaseSettings):
     takeover_stale_minutes: int = Field(default=30, ge=1, le=10080)
     takeover_escalate_minutes: int = Field(default=120, ge=1, le=10080)
 
+    # Cost cap (Phase 5). Every model call reserves its worst case against three
+    # scopes, each in a fixed window: the conversation, its page, everything. The
+    # page and global scopes also cap the turns that reach the model.
+    budget_conversation_usd: Decimal = Field(
+        default=Decimal("0.05"), gt=0, le=Decimal("10")
+    )
+    budget_conversation_window_hours: int = Field(default=24, ge=1, le=720)
+    budget_page_usd: Decimal = Field(default=Decimal("5.00"), gt=0, le=Decimal("10000"))
+    budget_page_turns: int = Field(default=2000, ge=1, le=1_000_000)
+    budget_page_window_minutes: int = Field(default=60, ge=1, le=1440)
+    budget_global_usd: Decimal = Field(
+        default=Decimal("20.00"), gt=0, le=Decimal("100000")
+    )
+    budget_global_turns: int = Field(default=5000, ge=1, le=10_000_000)
+    budget_global_window_minutes: int = Field(default=60, ge=1, le=1440)
+    # Prompt tokens are bounded by the bytes sent plus this many (message framing,
+    # tool and schema wrappers the provider adds).
+    budget_overhead_tokens: int = Field(default=500, ge=0, le=100_000)
+    # Output bounds of the two model calls; they also feed the reservation.
+    llm_understand_max_tokens: int = Field(default=1024, ge=64, le=8192)
+    llm_fallback_max_tokens: int = Field(default=512, ge=64, le=8192)
+
     @field_validator("knowledge_dir")
     @classmethod
     def _anchor_knowledge_dir(cls, value: Path) -> Path:
@@ -193,6 +216,23 @@ class Settings(BaseSettings):
             raise ValueError(
                 "order_lookup_page_failure_budget must not be below "
                 "order_lookup_max_failures"
+            )
+        return self
+
+    @model_validator(mode="after")
+    def _page_within_global(self) -> Self:
+        # One page alone must never be allowed more than everything together.
+        if self.budget_page_usd > self.budget_global_usd:
+            raise ValueError("budget_page_usd must not exceed budget_global_usd")
+        if self.budget_page_turns > self.budget_global_turns:
+            raise ValueError("budget_page_turns must not exceed budget_global_turns")
+        if self.budget_conversation_usd > self.budget_page_usd:
+            raise ValueError("budget_conversation_usd must not exceed budget_page_usd")
+        if self.budget_page_window_minutes > self.budget_global_window_minutes:
+            # The comparisons above assume the page window fits in the global one.
+            raise ValueError(
+                "budget_page_window_minutes must not exceed "
+                "budget_global_window_minutes"
             )
         return self
 

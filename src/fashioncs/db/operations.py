@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 from enum import StrEnum
 from typing import Literal
@@ -49,6 +49,10 @@ class AlertKind(StrEnum):
     TAKEOVER_STALE = "takeover_stale"
     TAKEOVER_ESCALATED = "takeover_escalated"
     ALERTS_CAPPED = "alerts_capped"
+    LLM_UNAVAILABLE = "llm_unavailable"  # the model provider is failing (rows 13, 14)
+    BUDGET_EXHAUSTED = "budget_exhausted"  # a page or the global budget is spent
+    WRITE_HELD = "write_held"  # the LLM breaker holds confirmed writes
+    COST_CAP_RETURNED = "cost_cap_returned"  # a released chat is still over its cap
 
 
 ALERT_OPEN = "open"
@@ -233,13 +237,25 @@ BUDGET_OF: dict[AlertKind, AlertBudget] = {
     AlertKind.ORDER_FAILURES: AlertBudget.HANDOFF,
     AlertKind.PAGE_FAILURES: AlertBudget.HANDOFF,
     AlertKind.HANDOFF_OPENED: AlertBudget.HANDOFF,
+    AlertKind.COST_CAP_RETURNED: AlertBudget.HANDOFF,
     AlertKind.ABUSE_FLAGGED: AlertBudget.GUARD,
     AlertKind.RATE_LIMITED: AlertBudget.GUARD,
     AlertKind.TAKEOVER_STALE: AlertBudget.STALE,
     AlertKind.TAKEOVER_ESCALATED: AlertBudget.ESCALATION,
 }
-# Never capped: a customer left without any ticket, and the cap markers.
-UNCAPPED = frozenset({AlertKind.HANDOFF_FAILED, AlertKind.ALERTS_CAPPED})
+# Never capped: a customer left without any ticket, the cap markers, and the
+# outage, budget and held-write alerts (each raised once per scope and window by
+# its caller).
+UNCAPPED = frozenset(
+    {
+        AlertKind.HANDOFF_FAILED,
+        AlertKind.ALERTS_CAPPED,
+        AlertKind.LLM_UNAVAILABLE,
+        AlertKind.BUDGET_EXHAUSTED,
+        AlertKind.WRITE_HELD,
+    }
+)
+GLOBAL_ALERT_KEY = "global"  # the lock key of an alert about no single page
 
 
 @dataclass(frozen=True, slots=True)
@@ -268,7 +284,7 @@ class NewAlert:
     kind: AlertKind
     subject: str
     conversation_id: str
-    page_id: str
+    page_id: str | None  # None: about no single page (the global budget)
     failures: int = 0
     priority: str = "normal"
     ticket_id: str | None = None
@@ -277,11 +293,11 @@ class NewAlert:
 AlertStatus = Literal["raised", "capped"]
 
 
-async def lock_page_alerts(session: AsyncSession, page_id: str) -> None:
+async def lock_page_alerts(session: AsyncSession, page_id: str | None) -> None:
     """Serialise alerts on one page; taken after the conversation row lock."""
     await session.execute(
         text("SELECT pg_advisory_xact_lock(hashtextextended(:key, 0))"),
-        {"key": f"page_alerts:{page_id}"},
+        {"key": f"page_alerts:{page_id or GLOBAL_ALERT_KEY}"},
     )
 
 
@@ -323,6 +339,8 @@ async def add_alert(
     """
     await lock_page_alerts(session, alert.page_id)
     if alert.kind not in UNCAPPED:
+        if alert.page_id is None:  # pragma: no cover - only uncapped kinds lack one
+            raise ValueError(f"{alert.kind.value} needs a page")
         budget = BUDGET_OF[alert.kind]
         since = at - cap.window
         spent = not _exempt(alert) and await budget_used_since(
@@ -547,3 +565,31 @@ async def alert_raised_since(
         query = query.where(StaffAlert.failures == failures)
     found = await session.scalar(query.limit(1))
     return found is not None
+
+
+async def alert_once(
+    session: AsyncSession, alert: NewAlert, since: datetime, at: datetime, cap: AlertCap
+) -> bool:
+    """Raise ``alert`` once per subject since ``since``; later calls count on it.
+
+    The outage and budget alerts: one per scope and window, however many
+    messages run into the same failure; ``failures`` counts those messages, so
+    staff see how many customers the one alert stands for. Locked like every
+    alert, so two workers raise it once.
+    """
+    await lock_page_alerts(session, alert.page_id)
+    seen = await session.scalar(
+        select(StaffAlert)
+        .where(
+            StaffAlert.kind == alert.kind.value,
+            StaffAlert.subject == alert.subject,
+            StaffAlert.created_at >= since,
+        )
+        .order_by(StaffAlert.alert_id)
+        .limit(1)
+    )
+    if seen is not None:
+        seen.failures = seen.failures + 1
+        return False
+    await add_alert(session, replace(alert, failures=1), at, cap)
+    return True

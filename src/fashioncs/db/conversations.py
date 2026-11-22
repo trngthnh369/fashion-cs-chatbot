@@ -90,8 +90,12 @@ async def insert_inbound(
     inbound_id: str,
     text: str,
     now: datetime,
+    original_length: int | None = None,
 ) -> Inserted:
-    """Store the customer message once per inbound id (caller holds the row lock)."""
+    """Store the customer message once per inbound id (caller holds the row lock).
+
+    ``original_length``: the length before the ingress cut, when one was made.
+    """
     existing = await session.scalar(
         select(Turn.seq).where(
             Turn.conversation_id == conversation_id, Turn.inbound_id == inbound_id
@@ -108,6 +112,7 @@ async def insert_inbound(
             role=INBOUND_ROLE,
             text=text,
             inbound_id=inbound_id,
+            original_length=original_length,
             created_at=now,
         )
     )

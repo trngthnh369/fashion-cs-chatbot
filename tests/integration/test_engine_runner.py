@@ -25,7 +25,8 @@ from fashioncs.engine.gateway import (
     ToolGateway,
     WriteGateway,
 )
-from fashioncs.engine.runner import DRAFT_TTL, Inbound, StateConflict, TurnRunner
+from fashioncs.engine.run_types import DRAFT_TTL
+from fashioncs.engine.runner import Inbound, StateConflict, TurnRunner
 from fashioncs.engine.state import decode
 from fashioncs.engine.understanding import (
     EntitiesOutput,

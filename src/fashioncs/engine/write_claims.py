@@ -133,6 +133,22 @@ class InjectionRedirect:
 
 
 @dataclass(frozen=True, slots=True)
+class ShopWillReply:
+    """The model is out of reach or a shared budget is spent (rows 13, 14).
+
+    Staff are told through one alert per page and window; no fact is stated.
+    """
+
+
+@dataclass(frozen=True, slots=True)
+class WriteReceived:
+    """A confirmed write the LLM breaker holds: received, confirmed later.
+
+    Never says the write is done: nothing was written yet (a Phase 6 job retries).
+    """
+
+
+@dataclass(frozen=True, slots=True)
 class VipGreeting:
     """A VIP's greeting; the handoff's acknowledgement follows it."""
 
@@ -155,6 +171,8 @@ WriteSegment = (
     | RateNotice
     | InjectionRedirect
     | VipGreeting
+    | ShopWillReply
+    | WriteReceived
 )
 
 # The same classes as a tuple, for ``isinstance`` dispatch in ``engine.render``.
@@ -176,6 +194,8 @@ WRITE_TYPES = (
     RateNotice,
     InjectionRedirect,
     VipGreeting,
+    ShopWillReply,
+    WriteReceived,
 )
 
 METHODS: dict[Language, dict[Method, str]] = {
@@ -394,6 +414,14 @@ def write_sentence(segment: WriteSegment, reg: Register, language: Language) -> 
             "We can help with our products, orders and store policies; "
             "what do you need?"
         )
+    if isinstance(segment, ShopWillReply):
+        if vi:
+            return f"{s} đã nhận tin nhắn của {a}, {s} sẽ phản hồi {a} sớm nhất nha"
+        return "We have your message and will get back to you as soon as we can"
+    if isinstance(segment, WriteReceived):
+        if vi:
+            return f"{s} đã nhận yêu cầu của {a}, {s} sẽ xác nhận lại với {a} sau nha"
+        return "We have your request and will confirm it with you later"
     if isinstance(segment, VipGreeting):
         if vi:
             return f"{s} chào {a} ạ, {a} cứ nhắn yêu cầu của mình cho {s} nha"

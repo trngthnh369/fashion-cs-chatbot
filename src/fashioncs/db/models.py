@@ -9,6 +9,7 @@ minimum the plan names; later phases extend them through migrations.
 from __future__ import annotations
 
 from datetime import date, datetime
+from decimal import Decimal
 from typing import Any
 
 from pgvector.sqlalchemy import Vector
@@ -24,6 +25,7 @@ from sqlalchemy import (
     Index,
     Integer,
     MetaData,
+    Numeric,
     SmallInteger,
     String,
     Text,
@@ -342,6 +344,8 @@ class Turn(Base):
     text: Mapped[str] = mapped_column(Text)
     # The channel's message id for a customer turn: a redelivery inserts nothing.
     inbound_id: Mapped[str | None] = mapped_column(String(128))
+    # The message's length before the ingress cut; null when nothing was cut.
+    original_length: Mapped[int | None] = mapped_column(Integer)
     created_at: Mapped[datetime] = mapped_column(Tz)
     __table_args__ = (
         UniqueConstraint("conversation_id", "seq"),
@@ -470,7 +474,9 @@ class StaffAlert(Base):
             "kind IN ('requester_verification_failures', "
             "'order_verification_failures', 'page_verification_failures', "
             "'handoff_opened', 'handoff_failed', 'abuse_flagged', 'rate_limited', "
-            "'takeover_stale', 'takeover_escalated', 'alerts_capped')",
+            "'takeover_stale', 'takeover_escalated', 'alerts_capped', "
+            "'llm_unavailable', 'budget_exhausted', 'write_held', "
+            "'cost_cap_returned')",
             name="kind",
         ),
         CheckConstraint("priority IN ('low', 'normal', 'high')", name="priority"),
@@ -478,6 +484,36 @@ class StaffAlert(Base):
         Index(None, "kind", "subject", "created_at"),
         Index(None, "page_id", "created_at"),
     )
+
+
+class BudgetWindow(Base):
+    """Reserved and spent USD, and turns, of one budget scope in one fixed window.
+
+    ``scope`` is ``conversation:<id>``, ``page:<id>`` or ``global``. A
+    reservation is a conditional update (``spent + reserved + x <= cap``).
+    """
+
+    __tablename__ = "budget_windows"
+    scope: Mapped[str] = mapped_column(String(80), primary_key=True)
+    window_start: Mapped[datetime] = mapped_column(Tz, primary_key=True)
+    reserved_usd: Mapped[Decimal] = mapped_column(Numeric(14, 8), server_default="0")
+    spent_usd: Mapped[Decimal] = mapped_column(Numeric(14, 8), server_default="0")
+    turns: Mapped[int] = mapped_column(Integer, server_default="0")
+    __table_args__ = (
+        CheckConstraint(
+            "reserved_usd >= 0 AND spent_usd >= 0 AND turns >= 0",
+            name="non_negative",
+        ),
+    )
+
+
+class BudgetTurn(Base):
+    """A message that reached the model: its turn was consumed exactly once."""
+
+    __tablename__ = "budget_turns"
+    conversation_id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    inbound_seq: Mapped[int] = mapped_column(Integer, primary_key=True)
+    at: Mapped[datetime] = mapped_column(Tz)
 
 
 class BotSwitch(Base):
@@ -698,10 +734,14 @@ OPERATIONAL_TABLES: tuple[str, ...] = (
     "order_lookup_attempts",
     "staff_alerts",
     "guard_events",
+    # Keyed by conversation and seq, which restart after a forced reseed: kept, an
+    # old row would let a new message's turn go uncounted.
+    "budget_turns",
 )
-# Operator controls: never written by a dataset load, not even with ``force``, so a
-# reseed can never switch a silenced bot back on.
-CONTROL_TABLES: tuple[str, ...] = ("bot_switches",)
+# Operator controls and the cost ledger: never written by a dataset load, not even
+# with ``force``, so a reseed can never switch a silenced bot back on or reset a
+# spent budget.
+CONTROL_TABLES: tuple[str, ...] = ("bot_switches", "budget_windows")
 # The retrieval index: derived from knowledge and catalog, published by
 # ``fashioncs index`` and never touched by a dataset load (a reload makes the
 # catalog hash differ, so the product port reports the index stale instead).

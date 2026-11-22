@@ -38,6 +38,7 @@ from fashioncs.engine.write_claims import (
     ReturnStaffReview,
     StaffWillHelp,
 )
+from fashioncs.engine.write_gate import WriteHeld
 from fashioncs.tools.authz import OWNER_ONLY_ISSUE
 from fashioncs.tools.base import Err, ErrorCode, Ok
 from fashioncs.tools.draft_order import DraftOrderInput, draft_idempotency_key
@@ -95,14 +96,16 @@ def build_intent(
     )
 
 
-Status = Literal["done", "aborted", "failed", "rejected"]
+Status = Literal["done", "aborted", "failed", "rejected", "held"]
 
 
 @dataclass(frozen=True, slots=True)
 class CommitResult:
     """``done``: written (and handed off); ``aborted``: nothing written, the draft
     must be confirmed again; ``failed``: unknown, the intent stays for a resume;
-    ``rejected``: the tool refused for good (the runner hands it to staff).
+    ``rejected``: the tool refused for good (the runner hands it to staff);
+    ``held``: the write gate kept the tool from running (kill switch or breaker),
+    the intent stays as it is and counts no attempt.
     ``handed_off``: a ticket was opened, so staff now own the conversation."""
 
     status: Status
@@ -245,14 +248,18 @@ async def execute(
     writes: WriteGateway, conversation_id: str, intent: CommitIntent
 ) -> CommitResult:
     """Make the saved write (idempotent), then its handoff."""
-    if intent.kind == "handoff":
-        result = await _ticket(writes, intent)
-    elif intent.kind == "draft_order":
-        result = await _draft(writes, conversation_id, intent)
-    elif intent.kind == "return_request":
-        result = await _return(writes, conversation_id, intent)
-    else:
-        assert_never(intent.kind)
+    try:
+        if intent.kind == "handoff":
+            result = await _ticket(writes, intent)
+        elif intent.kind == "draft_order":
+            result = await _draft(writes, conversation_id, intent)
+        elif intent.kind == "return_request":
+            result = await _return(writes, conversation_id, intent)
+        else:
+            assert_never(intent.kind)
+    except WriteHeld as held:
+        log.info("commit", kind=intent.kind, status="held", reason=held.by)
+        return CommitResult("held", reason=held.by)
     log.info("commit", kind=intent.kind, status=result.status, reason=result.reason)
     if result.status == "rejected":
         return await escalate(writes, conversation_id, intent, result.reason or "")

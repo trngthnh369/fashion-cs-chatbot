@@ -36,6 +36,7 @@ from typing import Literal, cast, get_args
 import structlog
 from pydantic import BaseModel, ConfigDict, TypeAdapter, ValidationError
 
+from fashioncs.config import get_settings
 from fashioncs.domain.sizing import FitPref
 from fashioncs.knowledge.normalize import (
     Teencode,
@@ -44,7 +45,15 @@ from fashioncs.knowledge.normalize import (
     tokens,
 )
 from fashioncs.knowledge.restore import normalize_query
-from fashioncs.llm.port import LLMClient, LLMError, LLMRequest, Message, Tier
+from fashioncs.llm.port import (
+    LLMClient,
+    LLMError,
+    LLMInvalidOutput,
+    LLMRequest,
+    LLMTruncated,
+    Message,
+    Tier,
+)
 from fashioncs.retrieval.search import query_mode
 from fashioncs.tools.fields import Code, OrderId, PhoneLast4, SizeCode, VnMobile
 
@@ -55,7 +64,6 @@ PROMPT_PATH = (
 )
 MAX_INTENTS = 4
 HISTORY_TURNS = 6
-MAX_TOKENS = 1024
 TIMEOUT_S = 4.0
 HEIGHT_CM = (100, 220)
 WEIGHT_KG = (25, 200)
@@ -224,13 +232,17 @@ def user_block(text: str, history: tuple[Message, ...]) -> str:
     return "\n\n".join(parts)
 
 
-def build_request(text: str, history: tuple[Message, ...]) -> LLMRequest:
+def build_request(
+    text: str, history: tuple[Message, ...], max_tokens: int | None = None
+) -> LLMRequest:
+    """``max_tokens`` defaults to ``Settings.llm_understand_max_tokens``."""
+    bound = max_tokens or get_settings().llm_understand_max_tokens
     return LLMRequest(
         system=system_prompt(),
         messages=(Message("user", user_block(text, history)),),
         tier=Tier.FAST,
         effort="low",
-        max_tokens=MAX_TOKENS,
+        max_tokens=bound,
         timeout_s=TIMEOUT_S,
     )
 
@@ -605,6 +617,19 @@ def mode_of(text: str, teencode: Teencode) -> QueryMode:
     return cast(QueryMode, mode)
 
 
+def certain_language(mode: QueryMode) -> Language | None:
+    """The language code can tell from the text alone; None: it cannot.
+
+    Accented text is Vietnamese and the syllable check's English is English;
+    unaccented text could be either, so the caller keeps what it knew.
+    """
+    if mode == "accented":
+        return "vi"
+    if mode == "english":
+        return "en"
+    return None
+
+
 def _language(mode: QueryMode, restored: str | None, proposed: str) -> Language:
     # Code decides wherever it can: accented text, or an accepted restoration, is
     # Vietnamese; the syllable check's English is English. Only the remainder
@@ -697,10 +722,19 @@ async def understand(
     history: tuple[Message, ...] = (),
     image_present: bool = False,
 ) -> Understanding:
-    """Run the understanding call and validate it; a model error never raises."""
+    """Run the understanding call and validate it; a model error never raises.
+
+    An output that failed its schema or hit ``max_tokens`` is tried once more
+    (exception-matrix row 16); a second failure gives the fallback reading, whose
+    route is the clarifying question.
+    """
     request = build_request(text, history)
     try:
-        result = await llm.structured(request, UnderstandingOutput)
+        try:
+            result = await llm.structured(request, UnderstandingOutput)
+        except (LLMInvalidOutput, LLMTruncated) as first:
+            log.warning("understand_retry", error=type(first).__name__)
+            result = await llm.structured(request, UnderstandingOutput)
     except LLMError as exc:
         log.warning("understand_failed", error=type(exc).__name__)
         return fallback(

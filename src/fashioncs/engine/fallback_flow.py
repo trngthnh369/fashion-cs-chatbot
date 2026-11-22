@@ -25,6 +25,7 @@ from typing import Any, Literal
 import structlog
 from pydantic import BaseModel, ConfigDict
 
+from fashioncs.config import get_settings
 from fashioncs.engine.gateway import FlowResult, ToolGateway
 from fashioncs.engine.memory import Focus
 from fashioncs.engine.render import PolicyClaim, Segment
@@ -52,7 +53,6 @@ PROMPT_PATH = Path(__file__).resolve().parents[1] / "llm" / "prompts" / "fallbac
 MAX_TOOL_CALLS = 3
 MAX_PRODUCTS = 3
 MAX_MESSAGE_CHARS = 1000
-MAX_TOOL_TOKENS = 512
 MAX_RESULT_CHARS = 4000
 SEARCH, PRODUCT, POLICY = "search_products", "get_product", "lookup_policy"
 TOOLS = (
@@ -141,7 +141,7 @@ def _request(u: Understanding, extra: str | None = None) -> LLMRequest:
     return LLMRequest(
         system=system_prompt(),
         messages=tuple(messages),
-        max_tokens=MAX_TOOL_TOKENS,
+        max_tokens=get_settings().llm_fallback_max_tokens,
     )
 
 

@@ -33,6 +33,26 @@ def vip_request(vip: Vip) -> CommitRequest:
     )
 
 
+def stopped_request(reason: HandoffReason, intents: tuple[str, ...]) -> CommitRequest:
+    """The bot stops calling the model (cost cap or refusal): staff take over."""
+    why = {
+        HandoffReason.COST_CAP: "Hội thoại chạm ngưỡng chi phí, bot dừng gọi mô hình.",
+        HandoffReason.MODEL_REFUSED: "Mô hình từ chối xử lý tin nhắn.",
+    }[reason]
+    read = ", ".join(intents) or "không rõ"
+    summary = f"{why} Ý định đọc được: {read}. Nội dung tin nhắn: xem transcript_ref."
+    return CommitRequest(
+        kind="handoff",
+        payload={
+            "reason_code": reason.value,
+            "priority": Priority.NORMAL.value,
+            "summary": summary,
+            "draft_id": None,
+        },
+        version=NO_DRAFT_VERSION,
+    )
+
+
 def window_ticket(conversation_id: str, inbound_hwm: int) -> HandoffInput:
     """The bot may no longer answer: staff can, with the human-agent tag."""
     return HandoffInput(
