@@ -95,6 +95,7 @@ def build_worker(
         clock,
         typing=typing,
         app_id=settings.messenger_app_id,
+        staff_app_ids=frozenset(settings.messenger_staff_app_ids),
     )
 
 

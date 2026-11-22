@@ -44,9 +44,12 @@ from sqlalchemy.orm import aliased
 from fashioncs.channels.graph import GraphApi, GraphNotSent, GraphRejected, GraphUnknown
 from fashioncs.config import Settings
 from fashioncs.db import outbox
+from fashioncs.db.budget import window_start
 from fashioncs.db.guards import bot_disabled, newest_customer_at
 from fashioncs.db.models import Conversation, OutboundMessage
+from fashioncs.db.operations import AlertCap, AlertKind, NewAlert, alert_once
 from fashioncs.guards.pre import window_open
+from fashioncs.tools.base import ToolLimits
 
 log = structlog.get_logger(__name__)
 
@@ -306,3 +309,60 @@ class Typing:
             log.info("typing_failed", error=type(exc).__name__)
             return False
         return True
+
+
+UNCONFIRMED_BATCH = 500  # rows one sweep run reports; the next run takes the rest
+
+
+@dataclass(frozen=True, slots=True)
+class UnconfirmedLimits:
+    after: timedelta  # how long an unknown result waits for its echo
+    alerts: AlertCap  # the per-page alert window the count is kept in
+
+    @classmethod
+    def from_settings(cls, settings: Settings) -> UnconfirmedLimits:
+        return cls(
+            after=timedelta(minutes=settings.outbox_unconfirmed_alert_minutes),
+            alerts=ToolLimits.from_settings(settings).alert_cap(),
+        )
+
+
+async def report_unconfirmed(
+    sessions: Sessions, now: datetime, limits: UnconfirmedLimits
+) -> int:
+    """Tell staff about replies whose result stayed unknown with no echo.
+
+    Such a reply may never have reached the customer, and nothing will send it
+    again: one counting ``reply_unconfirmed`` alert per page and alert window
+    (never capped), each row counted once. An acknowledged alert takes no more
+    counts: the next unconfirmed reply opens a new one. A late echo still
+    marks the reply sent. ``fashioncs staff unconfirmed`` lists the chats.
+    Runs on the injected clock, from the staff sweep (a scheduler).
+    """
+    since = window_start(now, limits.alerts.window)
+    async with sessions.begin() as session:
+        rows = await outbox.unconfirmed(session, now - limits.after, UNCONFIRMED_BATCH)
+        pages: dict[str, list[OutboundMessage]] = {}
+        for row in rows:
+            row.unconfirmed_alerted_at = now
+            pages.setdefault(row.page_id, []).append(row)
+        for page_id, found in sorted(pages.items()):
+            alert = NewAlert(
+                AlertKind.REPLY_UNCONFIRMED,
+                page_id,
+                found[0].conversation_id,
+                page_id,
+                priority="high",
+            )
+            await alert_once(
+                session,
+                alert,
+                since,
+                now,
+                limits.alerts,
+                count=len(found),
+                open_only=True,
+            )
+    if rows:
+        log.warning("reply_unconfirmed", rows=len(rows))
+    return len(rows)

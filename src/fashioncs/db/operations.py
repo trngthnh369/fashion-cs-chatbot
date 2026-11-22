@@ -55,6 +55,8 @@ class AlertKind(StrEnum):
     COST_CAP_RETURNED = "cost_cap_returned"  # a released chat is still over its cap
     REPLAY_EXPIRED = "replay_expired"  # a refused message ran out of replays
     INBOUND_FAILED = "inbound_failed"  # a message failed every claim (a crash loop)
+    REPLY_UNCONFIRMED = "reply_unconfirmed"  # a reply no echo confirmed in time
+    ECHO_UNATTRIBUTED = "echo_unattributed"  # a page message naming no app
 
 
 ALERT_OPEN = "open"
@@ -257,6 +259,8 @@ UNCAPPED = frozenset(
         AlertKind.WRITE_HELD,
         AlertKind.REPLAY_EXPIRED,
         AlertKind.INBOUND_FAILED,
+        AlertKind.REPLY_UNCONFIRMED,
+        AlertKind.ECHO_UNATTRIBUTED,
     }
 )
 GLOBAL_ALERT_KEY = "global"  # the lock key of an alert about no single page
@@ -572,28 +576,37 @@ async def alert_raised_since(
 
 
 async def alert_once(
-    session: AsyncSession, alert: NewAlert, since: datetime, at: datetime, cap: AlertCap
+    session: AsyncSession,
+    alert: NewAlert,
+    since: datetime,
+    at: datetime,
+    cap: AlertCap,
+    *,
+    count: int = 1,
+    open_only: bool = False,
 ) -> bool:
     """Raise ``alert`` once per subject since ``since``; later calls count on it.
 
     The outage and budget alerts: one per scope and window, however many
-    messages run into the same failure; ``failures`` counts those messages, so
-    staff see how many customers the one alert stands for. Locked like every
-    alert, so two workers raise it once.
+    messages run into the same failure; ``failures`` counts those messages
+    (``count`` at a time), so staff see how many customers the one alert
+    stands for. Locked like every alert, so two workers raise it once.
+
+    ``open_only``: count only onto an alert staff have not acknowledged yet;
+    after an ack the next one is a new alert. For an alert that stands for
+    customers who may have no answer, an ack must not swallow later ones.
     """
     await lock_page_alerts(session, alert.page_id)
-    seen = await session.scalar(
-        select(StaffAlert)
-        .where(
-            StaffAlert.kind == alert.kind.value,
-            StaffAlert.subject == alert.subject,
-            StaffAlert.created_at >= since,
-        )
-        .order_by(StaffAlert.alert_id)
-        .limit(1)
+    query = select(StaffAlert).where(
+        StaffAlert.kind == alert.kind.value,
+        StaffAlert.subject == alert.subject,
+        StaffAlert.created_at >= since,
     )
+    if open_only:
+        query = query.where(StaffAlert.status == ALERT_OPEN)
+    seen = await session.scalar(query.order_by(StaffAlert.alert_id).limit(1))
     if seen is not None:
-        seen.failures = seen.failures + 1
+        seen.failures = seen.failures + count
         return False
-    await add_alert(session, replace(alert, failures=1), at, cap)
+    await add_alert(session, replace(alert, failures=count), at, cap)
     return True

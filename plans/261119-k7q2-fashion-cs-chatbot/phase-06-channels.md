@@ -258,3 +258,50 @@ Tests: 12 more for the fixes, 28 cases with their parameters (client 4, parser a
   - the `message.text` and `message.metadata` maximum lengths;
   - the Page Inbox's app id on a staff reply's echo (263902037430900 per a search snippet).
 - Next slice: takeover detected from staff echoes (Page Inbox replies), and a counting staff alert for an unknown reply that no echo reconciles within a configured time.
+
+## Slice 4 (2026-11-22, offline): takeover from staff echoes, unconfirmed replies
+
+Exception-matrix row 20 (phase 5): "a page message echo whose message id is not in the bot's outbox (staff replied in the inbox)".
+
+- **Which echo is staff.** A self-takeover would silence the bot until someone releases the chat, so `Worker._echo` takes a chat only on positive evidence on both counts:
+  - the echo is not in our outbox (`outbox.in_outbox`, that page and customer, whatever the row's status), matched by the platform's message id; by our outbound id (`metadata`) too only without `messenger_app_id`, since any app on the page can set `metadata`;
+  - it names a staff app (`messenger_staff_app_ids`, default the Page Inbox's id, unverified); our own app's echo is never staff, even if listed there by mistake.
+  - Another app's message (an away message, a broadcast or CRM tool) takes nothing (`echo_other_app`).
+  - One naming no app cannot be told from a staff reply: nothing is taken and staff are told (`echo_unattributed`, one counting alert per page and window).
+  - Without `messenger_app_id` (never in prod) the outbox alone decides, as row 20 reads.
+- **`takeover.staff_echo`.** Records the staff reply (a staff turn, so the stale-takeover sweep sees the customer answered) and takes the chat, as `takeover_by = app-<app id>`:
+  - a chat staff open before the customer wrote is created taken;
+  - a chat someone already holds keeps its holder (the reply is still recorded); a handoff nobody held yet gains one;
+  - an old echo changes nothing: one sent at or before the latest release or the takeover now in force (a late or replayed delivery), or one of unknown age where there is a release or a takeover to be older than; release stays explicit;
+  - the reply is recorded once per echo message id (`turns.inbound_id`); a repeat never takes the chat again.
+  - A reply the bot prepared but has not sent is then suppressed by the send-time check (unchanged).
+- **Unconfirmed replies.** `outbox.finish` stamps `unknown_at`. `report_unconfirmed` (run by `fashioncs staff sweep`, the scheduler's entry point) finds `unknown` rows no echo confirmed within `outbox_unconfirmed_alert_minutes` (default 10, 1 to 1,440), counted from when the result became unknown (from `created_at` for a row older code finished), and marks each row so it is counted once.
+  - One counting `reply_unconfirmed` alert per page and alert window (high, never capped, no customer words); an acknowledged alert takes no more counts, so the next unconfirmed reply opens a new one.
+  - `fashioncs staff unconfirmed [--page]` lists the chats an alert stands for (ids and times; the reply's text is gone).
+  - A late echo still marks the reply sent. The stale-takeover sweep and this one run independently: one failing never silences the other.
+- Migrations 0019 (`outbound_messages.unknown_at` and `unconfirmed_alerted_at`, nullable, rows already unknown take their `created_at`; a partial index; alert kind `reply_unconfirmed`) and 0020 (alert kind `echo_unattributed`).
+
+### Slice 4 review (one end review: code-reviewer and security-reviewer, 2026-11-22)
+
+Security: no CRITICAL or HIGH, 3 MEDIUM, 3 LOW. Code: no CRITICAL or HIGH, 5 MEDIUM, 4 LOW. All MEDIUM fixed in one pass, plus the cheap LOWs; the fix set itself was not reviewed again.
+
+Fixes:
+- **Security M1, a forged id hid a staff reply.** `metadata` is any app's to set and our ids are derivable: with our app id configured, the outbox is matched by the platform's message id only.
+- **Security M2 and code M3, any app silenced the bot.** Only the apps in `messenger_staff_app_ids` take a chat.
+- **Security M3 and code M2, a silent miss.** An echo naming no app raises a counting alert (migration 0020).
+- **Code M1, the release guard lost after a re-take.** An echo older than the takeover now in force is old too; one of unknown age is old wherever there is something to be older than (also security L5).
+- **Code M4, an ack swallowed later counts.** `alert_once(open_only=True)` for this alert: after an ack the next one is new.
+- **Code M5, the alert named one chat.** `fashioncs staff unconfirmed` lists them.
+- LOW fixed: the holder is kept (security L4, code L2); the batch is counted per page in one call (code L3); the two sweeps run independently (code L4); a row older code left without `unknown_at` counts from `created_at` (rolling deploy).
+
+Recorded (not changed): a small clock skew between Meta's timestamp and our `released_at` can make a staff reply sent right after a release count as old (it is then logged as `stale`; the stale sweep still alerts if the customer waits); the backfill makes rows already unknown due at once (dev holds test data only); an empty conversation row created by an echo is kept like any other; a conversation-id collision would retry the echo until its claim limit (theoretical).
+Tests: 24 integration tests for the slice (27 cases with parameters); 23 mechanisms kill-tested (each guard fails with its fix disabled). Migrations 0019 and 0020 round-tripped on `fashioncs_test` with `alembic check` clean; dev at 0020.
+
+### Coordinator decisions on s37 (2026-11-22)
+
+- Committed with this slice. Confirmed: only allow-listed staff apps take a chat; an echo naming no app takes nothing and raises a counting alert; `metadata` counts as ours only without `messenger_app_id`; an old echo changes nothing, with **no clock-skew tolerance** (the stale sweep is the backstop); a held chat keeps its holder; a chat staff open first is created taken; the 10-minute default, and a new alert after an ack.
+- **More checks for the first live smoke** (with the four listed under s36):
+  - the echo's `mid` equals the Send API's `message_id`;
+  - staff replies from Business Suite and the mobile app carry the Page Inbox's app id;
+  - whether the Page's automated replies (away, instant) echo, and under which app id.
+- Next slice: a scheduler entry point running worker, sender and sweeps in one process loop, and an offline `fashioncs demo` walk-through.

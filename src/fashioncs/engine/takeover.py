@@ -15,9 +15,11 @@ no reply is recorded. A write a running turn already confirmed may still
 complete (its reply is withheld); a saved intent resumes once the bot is on.
 Messages that arrive while it is off are handled with nothing said: staff read
 them in the page inbox.
-A staff reply in the inbox is recorded with ``staff_replied`` (Phase 6: from the
-page echo): it answers the customer for the stale-takeover sweep and takes the
-chat if the bot still had it (exception-matrix row 20).
+A staff reply in the inbox is recorded with ``staff_replied`` (by hand, the CLI)
+or ``staff_echo`` (Phase 6: the page echo of a message that is not in the bot's
+outbox and came from another app): it answers the customer for the
+stale-takeover sweep and takes the chat if the bot still had it
+(exception-matrix row 20).
 
 Staff close a ticket with ``close_ticket`` once they no longer need it: that
 ends the transcript hold (the retention job keeps an open ticket's transcript
@@ -34,7 +36,7 @@ from typing import Literal
 import structlog
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from fashioncs.db.conversations import insert_staff_reply
+from fashioncs.db.conversations import insert_staff_reply, locked_conversation
 from fashioncs.db.guards import GLOBAL_SCOPE, bot_disabled, page_scope, set_switch
 from fashioncs.db.models import Conversation, HandoffTicket
 from fashioncs.db.operations import conversation_for_update, staff_takeover
@@ -134,6 +136,63 @@ async def staff_replied(
         await staff_takeover(session, conversation_id, staff, now)
     log.info("staff_replied", conversation_id=conversation_id, by=staff)
     return "done"
+
+
+EchoResult = Literal["taken", "recorded", "repeat", "stale"]
+
+
+def _stale(row: Conversation, sent_at: datetime | None) -> bool:
+    """An echo sent before the latest release or the takeover now in force.
+
+    A late or replayed delivery of an old staff reply must neither undo a
+    release nor answer customer messages that came after it. An echo whose
+    time is unknown counts as old wherever there is a release or a takeover
+    to be older than.
+    """
+    marks = [row.released_at]
+    if row.takeover:
+        marks.append(row.takeover_at)
+    known = [m for m in marks if m is not None]
+    if not known:
+        return False
+    return sent_at is None or sent_at <= max(known)
+
+
+async def staff_echo(
+    sessions: async_sessionmaker[AsyncSession],
+    conversation_id: str,
+    sender: tuple[str, str, str],
+    message_id: str,
+    by: str,
+    sent_at: datetime | None,
+    now: datetime,
+) -> EchoResult:
+    """A staff reply seen as a page echo: record it and take the chat.
+
+    ``sender`` is the chat's (channel, page, customer): a chat staff open
+    before the customer wrote is created taken, so the customer's first
+    message finds staff already there. An old echo (``_stale``) changes
+    nothing: release stays explicit. The reply is recorded once per echo
+    message id; a chat someone already holds keeps its holder (``recorded``),
+    a handoff nobody held yet gains one.
+    """
+    staff = staff_id(by)
+    async with sessions.begin() as session:
+        row = await locked_conversation(session, conversation_id, sender, now)
+        held = row.takeover and row.takeover_by is not None
+        if _stale(row, sent_at):
+            result: EchoResult = "stale"
+        else:
+            reply = await insert_staff_reply(
+                session, conversation_id, now, inbound_id=message_id
+            )
+            # A repeat took the chat the first time, in the same transaction;
+            # taking it again could undo a release made since.
+            if reply.new and not held:
+                await staff_takeover(session, conversation_id, staff, now)
+            result = "repeat" if not reply.new else "recorded" if held else "taken"
+    log.info("staff_echo", conversation_id=conversation_id, by=staff, status=result)
+    return result
 
 
 def switch_scope(page_id: str | None) -> str:

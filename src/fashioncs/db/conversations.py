@@ -141,12 +141,25 @@ async def insert_reply(
 
 
 async def insert_staff_reply(
-    session: AsyncSession, conversation_id: str, now: datetime
-) -> int:
+    session: AsyncSession,
+    conversation_id: str,
+    now: datetime,
+    inbound_id: str | None = None,
+) -> Inserted:
     """A staff reply in the inbox (caller holds the row lock); its text stays there.
 
     It answers every customer turn before it for the stale-takeover sweep.
+    ``inbound_id``: the page echo's message id, so a redelivered echo records
+    the reply once (the CLI's manual record has none).
     """
+    if inbound_id is not None:
+        existing = await session.scalar(
+            select(Turn.seq).where(
+                Turn.conversation_id == conversation_id, Turn.inbound_id == inbound_id
+            )
+        )
+        if existing is not None:
+            return Inserted(seq=int(existing), new=False)
     seq = await _next_seq(session, conversation_id)
     session.add(
         Turn(
@@ -155,11 +168,12 @@ async def insert_staff_reply(
             seq=seq,
             role=STAFF_ROLE,
             text="",
+            inbound_id=inbound_id,
             created_at=now,
         )
     )
     await session.flush()
-    return seq
+    return Inserted(seq=seq, new=True)
 
 
 async def customer_history(

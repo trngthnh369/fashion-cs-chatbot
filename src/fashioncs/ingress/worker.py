@@ -39,7 +39,9 @@ Platform facts (``docs/library-notes.md``, "Meta Messenger Platform"):
 - deliveries that failed are retried and can arrive out of order, so a burst's
   messages reach the runner in the order of their platform timestamps;
 - an echo reconciles one of our replies only when it names our app
-  (``messenger_app_id``): the Page Inbox and other apps send echoes too;
+  (``messenger_app_id``): the Page Inbox and other apps send echoes too; an
+  echo of a message not in our outbox from another app is a staff reply, which
+  takes the chat (exception-matrix row 20, ``takeover.staff_echo``);
 - ``typing_on`` is sent when a burst's turn starts, behind the send checks,
   next to the turn and never in its way (``channels.sender.Typing``).
 
@@ -72,6 +74,7 @@ from fashioncs.engine.run_types import (
     Superseded,
 )
 from fashioncs.engine.runner import TurnRunner
+from fashioncs.engine.takeover import staff_echo
 from fashioncs.ingress import queue
 from fashioncs.ingress.queue import Claim, Part
 from fashioncs.tools.base import ToolLimits, VerifiedCaller
@@ -86,6 +89,8 @@ CONFLICT_RETRY = timedelta(seconds=1)
 HELD_CEILING_FACTOR = 2
 # The lease is renewed this often while a turn runs (a third of the lease).
 RENEWALS_PER_LEASE = 3
+# Who took a chat by a page echo that names no app (the outbox alone decided).
+STAFF_ECHO = "page-echo"
 
 
 @dataclass(frozen=True, slots=True)
@@ -156,6 +161,7 @@ class Worker:
     clock: Callable[[], datetime]
     typing: Typing | None = None
     app_id: str | None = None  # our Meta app: only its echoes reconcile a reply
+    staff_app_ids: Collection[str] = ()  # apps whose echoes are staff replies
 
     async def run_once(self) -> Handled | None:
         """Process one due burst; None when the queue has nothing due."""
@@ -174,11 +180,23 @@ class Worker:
         return await self._message(c)
 
     async def _echo(self, c: Claim) -> Handled:
-        ours = self.app_id is None or c.echo_app_id == self.app_id
-        if not ours:
-            log.info("echo_other_app", conversation_id=c.conversation_id)
-        if c.echo_metadata and ours:
-            async with self.sessions.begin() as session:
+        """A page message: ours reconciles its reply, a staff one takes the chat.
+
+        A self-takeover would silence the bot until someone releases the chat,
+        so taking needs positive evidence on both counts: the message is not in
+        our outbox and it names a staff app (``staff_app_ids``, the Page
+        Inbox). Another app's message (an away message, a broadcast tool) takes
+        nothing. One naming no app cannot be told from a staff reply: nothing
+        is taken and staff are told (a counting alert). Without ``app_id``
+        configured (never in prod) the outbox alone decides.
+
+        Our outbox is matched by the platform's message id; by ``metadata``
+        too only without ``app_id``, since any app can set ``metadata`` and
+        our own echo is told by its app id.
+        """
+        our_app = self.app_id is not None and c.echo_app_id == self.app_id
+        async with self.sessions.begin() as session:
+            if c.echo_metadata and (self.app_id is None or our_app):
                 await outbox.reconcile_echo(
                     session,
                     c.echo_metadata,
@@ -187,10 +205,35 @@ class Worker:
                     c.message_id,
                     self.clock(),
                 )
-        # A page message that is not ours (staff in the inbox) is left to the
-        # takeover detection of a later slice; it never reaches the runner.
+            claimed = c.echo_metadata if self.app_id is None else None
+            known = await outbox.in_outbox(
+                session, claimed, c.message_id, c.page_id, c.user_id
+            )
+        if not (our_app or known):
+            await self._other_echo(c)
         await self._finish(c, "done", "echo")
         return "echo"
+
+    async def _other_echo(self, c: Claim) -> None:
+        if self.app_id is None or c.echo_app_id in self.staff_app_ids:
+            await self._staff_echo(c)
+        elif c.echo_app_id is None:
+            log.warning("echo_unattributed", conversation_id=c.conversation_id)
+            await self._alert(c, AlertKind.ECHO_UNATTRIBUTED, open_only=True)
+        else:
+            log.info("echo_other_app", conversation_id=c.conversation_id)
+
+    async def _staff_echo(self, c: Claim) -> None:
+        by = f"app-{c.echo_app_id}" if c.echo_app_id else STAFF_ECHO
+        await staff_echo(
+            self.sessions,
+            c.conversation_id,
+            ("messenger", c.page_id, c.user_id),
+            c.message_id,
+            by,
+            c.platform_at,  # None: its age is unknown (see ``staff_echo``)
+            self.clock(),
+        )
 
     def _inbound(self, c: Claim, until: datetime | None) -> Inbound:
         caller = VerifiedCaller("messenger", c.page_id, c.user_id)
@@ -334,12 +377,13 @@ class Worker:
             await self._alert(c, AlertKind.INBOUND_FAILED)
         return "failed"
 
-    async def _alert(self, c: Claim, kind: AlertKind) -> None:
+    async def _alert(self, c: Claim, kind: AlertKind, open_only: bool = False) -> None:
         """One counting alert per page and alert window (never capped)."""
         now, cap = self.clock(), self.limits.alerts
         alert = NewAlert(kind, c.page_id, c.conversation_id, c.page_id, priority="high")
+        since = window_start(now, cap.window)
         async with self.sessions.begin() as session:
-            await alert_once(session, alert, window_start(now, cap.window), now, cap)
+            await alert_once(session, alert, since, now, cap, open_only=open_only)
 
     async def _finish(
         self, c: Claim, status: Literal["done", "expired", "failed"], reason: str | None

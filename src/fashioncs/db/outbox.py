@@ -12,7 +12,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Protocol
 
-from sqlalchemy import select, update
+from sqlalchemy import func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from fashioncs.db.models import OutboundMessage
@@ -88,6 +88,8 @@ async def finish(
         row.platform_message_id = platform_message_id
     if status == SENT:
         row.sent_at = now
+    if status == UNKNOWN:
+        row.unknown_at = now  # the unconfirmed-reply sweep counts from here
 
 
 async def reconcile_echo(
@@ -122,6 +124,76 @@ async def reconcile_echo(
         .returning(OutboundMessage.outbound_id)
     )
     return result.scalar_one_or_none() is not None
+
+
+async def in_outbox(
+    session: AsyncSession,
+    echoed_outbound_id: str | None,
+    message_id: str,
+    page_id: str,
+    user_id: str,
+) -> bool:
+    """Whether an echo is of a reply we wrote, whatever that row's status.
+
+    By the platform's message id, which the sender stores once the send
+    answers, and by our outbound id (the echo's ``metadata``) when the caller
+    passes one; for this page and customer only. ``metadata`` is a field any
+    app on the page can set, so a caller that can tell our app by its id
+    passes None: a forged id must not hide a staff reply.
+    """
+    match = OutboundMessage.platform_message_id == message_id
+    if echoed_outbound_id is not None:
+        match = or_(match, OutboundMessage.outbound_id == echoed_outbound_id)
+    found = await session.scalar(
+        select(OutboundMessage.outbound_id)
+        .where(
+            OutboundMessage.page_id == page_id,
+            OutboundMessage.user_id == user_id,
+            match,
+        )
+        .limit(1)
+    )
+    return found is not None
+
+
+async def unconfirmed(
+    session: AsyncSession, before: datetime, limit: int
+) -> list[OutboundMessage]:
+    """``unknown`` rows no echo confirmed since ``before``, not yet reported.
+
+    Locked, skipping rows another sweep holds, so two sweeps count each once.
+    A row that became unknown without ``unknown_at`` (code from before
+    migration 0019, during a rolling deploy) counts from its ``created_at``.
+    """
+    became = func.coalesce(OutboundMessage.unknown_at, OutboundMessage.created_at)
+    rows = await session.scalars(
+        select(OutboundMessage)
+        .where(
+            OutboundMessage.status == UNKNOWN,
+            OutboundMessage.unconfirmed_alerted_at.is_(None),
+            became <= before,
+        )
+        .order_by(became)
+        .limit(limit)
+        .with_for_update(skip_locked=True)
+    )
+    return list(rows)
+
+
+async def reported_unconfirmed(
+    session: AsyncSession, page_id: str | None, limit: int
+) -> list[OutboundMessage]:
+    """Replies staff were told about that are still unconfirmed, newest first."""
+    query = select(OutboundMessage).where(
+        OutboundMessage.status == UNKNOWN,
+        OutboundMessage.unconfirmed_alerted_at.is_not(None),
+    )
+    if page_id is not None:
+        query = query.where(OutboundMessage.page_id == page_id)
+    rows = await session.scalars(
+        query.order_by(OutboundMessage.unconfirmed_alerted_at.desc()).limit(limit)
+    )
+    return list(rows)
 
 
 async def expire_sending(session: AsyncSession, now: datetime) -> int:

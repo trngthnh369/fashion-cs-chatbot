@@ -32,6 +32,7 @@ _LOOPBACK_HOSTS = frozenset({"127.0.0.1", "localhost", "::1"})
 MIN_TRACE_KEY_CHARS = 32
 # The page ids the engine writes (budget scopes, alert keys, queue rows).
 PAGE_ID = re.compile(r"[A-Za-z0-9_-]{1,64}")
+APP_ID = re.compile(r"[0-9]{1,32}")  # a Meta app id; ASCII digits only
 
 
 class Settings(BaseSettings):
@@ -223,6 +224,9 @@ class Settings(BaseSettings):
     outbox_max_attempts: int = Field(default=3, ge=1, le=20)
     outbox_retry_seconds: int = Field(default=30, ge=1, le=3600)
     outbox_lease_seconds: int = Field(default=60, ge=5, le=3600)
+    # A reply whose result stayed unknown this long with no echo confirming it
+    # is reported to staff (one counting alert per page and alert window).
+    outbox_unconfirmed_alert_minutes: int = Field(default=10, ge=1, le=1440)
     # The Send API (docs/library-notes.md, "Meta Messenger Platform"). The
     # version is pinned here, the one place it changes; a request is bounded by
     # the timeout (a total, connect to last byte), which must end before the
@@ -236,6 +240,10 @@ class Settings(BaseSettings):
     # (the Page Inbox and other apps send echoes too). Required in prod once a
     # page is connected; unset elsewhere: not checked.
     messenger_app_id: str | None = Field(default=None, pattern=r"^[0-9]{1,32}$")
+    # The apps whose page echoes are staff replies, which take the chat. Any
+    # other app (an away message, a broadcast or CRM tool) takes nothing. The
+    # default is the Page Inbox's id, unverified until the first live smoke.
+    messenger_staff_app_ids: tuple[str, ...] = ("263902037430900",)
 
     @field_validator("knowledge_dir")
     @classmethod
@@ -386,6 +394,14 @@ class Settings(BaseSettings):
         for page_id in value:
             if PAGE_ID.fullmatch(page_id) is None:
                 raise ValueError("a page id is 1 to 64 letters, digits, - or _")
+        return value
+
+    @field_validator("messenger_staff_app_ids")
+    @classmethod
+    def _staff_app_ids(cls, value: tuple[str, ...]) -> tuple[str, ...]:
+        for app_id in value:
+            if APP_ID.fullmatch(app_id) is None:
+                raise ValueError("messenger_staff_app_ids holds app ids of digits")
         return value
 
     @field_validator("trace_hash_key")

@@ -747,16 +747,74 @@ def staff_replied(conversation_id: str, by: StaffOption) -> None:
 
 @staff_app.command("sweep")
 def staff_sweep() -> None:
-    """Re-alert and escalate taken-over chats nobody answered (for a scheduler)."""
+    """Re-alert and escalate taken-over chats nobody answered, and report
+    replies no echo confirmed (for a scheduler)."""
+    from fashioncs.channels.sender import UnconfirmedLimits, report_unconfirmed
     from fashioncs.guards.pre import GuardLimits
     from fashioncs.guards.stale import sweep
 
-    limits = GuardLimits.from_settings(get_settings())
-    result = _staff_call(lambda sessions: sweep(sessions, datetime.now(UTC), limits))
-    typer.echo(
-        f"checked {result.checked} taken-over chats: {result.stale} stale, "
-        f"{result.escalated} escalated, {result.capped} capped"
-    )
+    settings = get_settings()
+    limits = GuardLimits.from_settings(settings)
+    unconfirmed = UnconfirmedLimits.from_settings(settings)
+    failed = False
+    # Each job runs even when the other fails: one must not silence the other.
+    try:
+        result = _staff_call(
+            lambda sessions: sweep(sessions, datetime.now(UTC), limits)
+        )
+        typer.echo(
+            f"checked {result.checked} taken-over chats: {result.stale} stale, "
+            f"{result.escalated} escalated, {result.capped} capped"
+        )
+    except Exception as exc:  # reported, then the exit code says it failed
+        typer.echo(f"stale-takeover sweep failed: {type(exc).__name__}", err=True)
+        failed = True
+    try:
+        reported = _staff_call(
+            lambda sessions: report_unconfirmed(
+                sessions, datetime.now(UTC), unconfirmed
+            )
+        )
+        typer.echo(f"{reported} replies with no confirming echo reported to staff")
+    except Exception as exc:
+        typer.echo(f"unconfirmed-reply sweep failed: {type(exc).__name__}", err=True)
+        failed = True
+    if failed:
+        raise typer.Exit(code=1)
+
+
+@staff_app.command("unconfirmed")
+def staff_unconfirmed(
+    page: Annotated[
+        str | None, typer.Option("--page", help="Only this page's replies.")
+    ] = None,
+    limit: Annotated[
+        int, typer.Option("--limit", min=1, max=500, help="Replies to show.")
+    ] = ALERT_LIMIT,
+) -> None:
+    """Replies staff were told no echo confirmed: the chats to follow up.
+
+    Ids and times only: the reply's text is gone once its result is known.
+    """
+    from zoneinfo import ZoneInfo
+
+    from fashioncs.db.outbox import reported_unconfirmed
+
+    async def listed(sessions: Any) -> list[Any]:
+        async with sessions() as session:
+            return await reported_unconfirmed(session, page, limit)
+
+    vn = ZoneInfo("Asia/Ho_Chi_Minh")
+    rows = _staff_call(listed)
+    if not rows:
+        typer.echo("no unconfirmed replies")
+        return
+    for r in rows:
+        at = r.created_at.astimezone(vn).strftime("%Y-%m-%d %H:%M")
+        typer.echo(
+            f"{r.outbound_id} page {r.page_id} conversation {r.conversation_id} "
+            f"written {at}"
+        )
 
 
 # --- retention (Phase 5): dry run by default, counts only ----------------------------

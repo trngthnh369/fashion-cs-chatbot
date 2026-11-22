@@ -24,7 +24,11 @@ from sqlalchemy.ext.asyncio import AsyncEngine
 
 from fashioncs.api.app import create_app
 from fashioncs.channels.graph import FakeGraph, GraphNotSent, GraphUnknown
-from fashioncs.channels.sender import Typing
+from fashioncs.channels.sender import (
+    Typing,
+    UnconfirmedLimits,
+    report_unconfirmed,
+)
 from fashioncs.config import Settings
 from fashioncs.db.conversations import conversation_id_for
 from fashioncs.db.engine import create_session_factory
@@ -37,6 +41,7 @@ from fashioncs.db.models import (
     InboundMessage,
     OutboundMessage,
     StaffAlert,
+    Turn,
 )
 from fashioncs.db.retention import TranscriptWindows, purge_transcripts
 from fashioncs.engine.gateway import RegistryWrites
@@ -49,7 +54,7 @@ from fashioncs.engine.run_types import (
 )
 from fashioncs.engine.runner import TurnRunner
 from fashioncs.engine.state import decode
-from fashioncs.engine.takeover import set_bot, take
+from fashioncs.engine.takeover import release, set_bot, staff_echo, take
 from fashioncs.engine.understanding import (
     EntitiesOutput,
     Intent,
@@ -1582,7 +1587,6 @@ async def test_only_our_apps_echo_reconciles_a_reply(world: World) -> None:
 
 
 async def test_a_burst_reaches_the_runner_in_platform_order(world: World) -> None:
-    from fashioncs.db.models import Turn
     from fashioncs.db.operations import INBOUND_ROLE
 
     later = {**_message("m2", "mẫu XK42 nha"), "timestamp": 1763802002000}
@@ -1662,3 +1666,402 @@ async def test_no_typing_bubble_while_staff_hold_the_chat(world: World) -> None:
     await worker.run_once()
 
     assert world.graph.actions == []
+
+
+# --- slice 4: takeover from staff echoes, unconfirmed replies ----------------------
+
+OUR_APP = 1234567
+INBOX_APP = 263902037430900  # the Page Inbox's app (unverified, docs/library-notes.md)
+
+
+def _staff_echo(
+    mid: str, app_id: int | None = INBOX_APP, at: datetime | None = None
+) -> dict[str, Any]:
+    echo = _echo(mid, None)  # a staff reply carries no metadata of ours
+    if app_id is not None:
+        echo["message"]["app_id"] = app_id
+    if at is not None:
+        echo["timestamp"] = int(at.timestamp() * 1000)
+    return echo
+
+
+def _our_app(world: World) -> None:
+    world.settings = world.settings.model_copy(
+        update={"messenger_app_id": str(OUR_APP)}
+    )
+
+
+async def _chat(world: World) -> Conversation:
+    (chat,) = await world.rows(Conversation, Conversation.conversation_id == CONV)
+    return chat
+
+
+async def _answered(world: World) -> None:
+    """The customer wrote and the bot's reply went out."""
+    await world.say("m1", "chào shop")
+    await world.worker(world.runner(_hello())).run_once()
+    assert await world.sender().run_once() == "sent"
+
+
+async def _echoed(world: World, event: dict[str, Any]) -> None:
+    await world.post(_payload(event))
+    assert await world.worker(world.runner(llm=NoModel())).run_once() == "echo"
+
+
+async def test_a_staff_reply_in_the_inbox_takes_the_chat(world: World) -> None:
+    _our_app(world)
+    await _answered(world)
+
+    await _echoed(world, _staff_echo("m_staff"))
+
+    chat = await _chat(world)
+    assert (chat.takeover, chat.takeover_source) == (True, "staff")
+    assert chat.takeover_by == f"app-{INBOX_APP}"
+    await world.say("m2", "còn hàng không")
+    await world.worker(world.runner(llm=NoModel())).run_once()
+    assert await world.count(OutboundMessage) == 1  # the bot stays silent
+
+
+@pytest.mark.parametrize(
+    "echo",
+    [
+        "our app, our id",  # the normal echo of a reply we sent
+        "our app, before its id was stored",  # the echo raced the send's answer
+        "staff app, our platform id",  # whoever claims it, the message is ours
+        "our app, no id",  # our app wrote it, whatever it is
+    ],
+)
+async def test_our_own_echo_never_takes_the_chat(world: World, echo: str) -> None:
+    _our_app(world)
+    await _answered(world)
+    (out,) = await world.rows(OutboundMessage)
+    event = {
+        "our app, our id": _app_echo("m_e", out.outbound_id, OUR_APP),
+        "our app, before its id was stored": _app_echo(
+            "m_unseen", out.outbound_id, OUR_APP
+        ),
+        "staff app, our platform id": _staff_echo(out.platform_message_id),
+        "our app, no id": _staff_echo("m_e", app_id=OUR_APP),
+    }[echo]
+
+    await _echoed(world, event)
+
+    assert (await _chat(world)).takeover is False
+
+
+async def test_an_echo_naming_no_app_takes_nothing_and_staff_hear_of_it(
+    world: World,
+) -> None:
+    _our_app(world)
+    await _answered(world)
+
+    await _echoed(world, _staff_echo("m_who", app_id=None))
+    await _echoed(world, _staff_echo("m_who2", app_id=None))
+
+    assert (await _chat(world)).takeover is False
+    (alert,) = await world.alerts("echo_unattributed")
+    assert (alert.page_id, alert.failures, alert.priority) == (PAGE, 2, "high")
+
+
+async def test_our_app_listed_as_staff_by_mistake_still_never_takes(
+    world: World,
+) -> None:
+    _our_app(world)
+    world.settings = world.settings.model_copy(
+        update={"messenger_staff_app_ids": (str(INBOX_APP), str(OUR_APP))}
+    )
+    await _answered(world)
+
+    await _echoed(world, _staff_echo("m_e", app_id=OUR_APP))  # not in our outbox
+
+    assert (await _chat(world)).takeover is False
+
+
+async def test_another_apps_message_takes_nothing(world: World) -> None:
+    _our_app(world)
+    await _answered(world)
+
+    await _echoed(world, _staff_echo("m_broadcast", app_id=5550001))  # a CRM tool
+
+    assert (await _chat(world)).takeover is False
+    assert await world.alerts("echo_unattributed") == []
+
+
+async def test_a_forged_id_of_ours_never_hides_a_staff_reply(world: World) -> None:
+    _our_app(world)
+    await _answered(world)
+    (out,) = await world.rows(OutboundMessage)
+
+    # Any app can set metadata: naming our reply does not make the message ours.
+    await _echoed(world, _app_echo("m_staff", out.outbound_id, INBOX_APP))
+
+    assert (await _chat(world)).takeover is True
+
+
+async def test_our_platform_id_counts_only_for_its_own_customer(world: World) -> None:
+    _our_app(world)
+    await _answered(world)
+    (out,) = await world.rows(OutboundMessage)
+    other = "psid-someone-else"
+    echo = _staff_echo(out.platform_message_id)
+    echo["recipient"]["id"] = other
+
+    await _echoed(world, echo)
+
+    taken = await world.rows(
+        Conversation,
+        Conversation.conversation_id == conversation_id_for("messenger", PAGE, other),
+    )
+    assert [c.takeover for c in taken] == [True]
+
+
+async def test_without_our_app_id_the_outbox_alone_decides(world: World) -> None:
+    await _answered(world)  # no messenger_app_id: dev and tests only
+
+    await _echoed(world, _staff_echo("m_staff", app_id=None))
+
+    chat = await _chat(world)
+    assert (chat.takeover, chat.takeover_by) == (True, "page-echo")
+
+
+async def test_a_staff_echo_withholds_a_reply_not_yet_sent(world: World) -> None:
+    _our_app(world)
+    await world.say("m1", "chào shop")
+    await world.worker(world.runner(_hello())).run_once()  # the reply is pending
+
+    await _echoed(world, _staff_echo("m_staff"))
+
+    assert await world.sender().run_once() == "suppressed"
+    assert world.graph.sent == []
+
+
+async def test_a_staff_echo_answers_a_handed_off_customer(world: World) -> None:
+    from fashioncs.guards.stale import sweep
+
+    _our_app(world)
+    await _answered(world)
+    async with world.sessions.begin() as session:  # a handoff: no staff yet
+        await session.execute(
+            update(Conversation)
+            .where(Conversation.conversation_id == CONV)
+            .values(
+                takeover=True,
+                takeover_source="handoff",
+                takeover_at=world.clock(),
+                takeover_seq=1,
+            )
+        )
+
+    later = world.clock() + timedelta(seconds=30)  # staff answer the handoff
+    await _echoed(world, _staff_echo("m_staff", at=later))
+
+    assert (await _chat(world)).takeover_by == f"app-{INBOX_APP}"
+    limits = GuardLimits.from_settings(world.settings)
+    result = await sweep(world.sessions, world.clock() + timedelta(days=1), limits)
+    assert (result.stale, result.escalated) == (0, 0)  # staff answered
+
+
+async def test_a_staff_echo_keeps_whoever_holds_the_chat(world: World) -> None:
+    _our_app(world)
+    await _answered(world)
+    await take(world.sessions, CONV, "staff-01", world.clock())
+
+    later = world.clock() + timedelta(seconds=30)
+    await _echoed(world, _staff_echo("m_staff", at=later))
+
+    chat = await _chat(world)
+    assert (chat.takeover, chat.takeover_by) == (True, "staff-01")
+    assert [t.inbound_id for t in await world.rows(Turn, Turn.role == "staff")] == [
+        "m_staff"
+    ]
+
+
+async def test_an_old_echo_after_a_new_handoff_answers_nothing(world: World) -> None:
+    _our_app(world)
+    await _answered(world)
+    old = world.clock()
+    world.clock.tick(timedelta(minutes=1))
+    await take(world.sessions, CONV, "staff-01", world.clock())
+    await release(world.sessions, CONV, "staff-01", world.clock())
+    world.clock.tick(timedelta(minutes=1))
+    await take(world.sessions, CONV, "staff-02", world.clock())  # taken again
+
+    await _echoed(world, _staff_echo("m_late", at=old))  # sent before all that
+
+    assert await world.rows(Turn, Turn.role == "staff") == []
+    assert (await _chat(world)).takeover_by == "staff-02"
+
+
+async def test_an_echo_of_unknown_age_never_undoes_a_release(world: World) -> None:
+    _our_app(world)
+    await _answered(world)
+    await take(world.sessions, CONV, "staff-01", world.clock())
+    await release(world.sessions, CONV, "staff-01", world.clock())
+
+    await _echoed(world, _staff_echo("m_when"))  # no platform timestamp
+
+    assert (await _chat(world)).takeover is False
+
+
+async def test_an_echo_older_than_the_release_never_takes_again(world: World) -> None:
+    _our_app(world)
+    await _answered(world)
+    before = world.clock()
+    world.clock.tick(timedelta(minutes=1))
+    await take(world.sessions, CONV, "staff-01", world.clock())
+    await release(world.sessions, CONV, "staff-01", world.clock())
+    released = world.clock()
+
+    await _echoed(world, _staff_echo("m_late", at=before))  # delivered late
+    assert (await _chat(world)).takeover is False
+
+    world.clock.tick(timedelta(minutes=1))
+    await _echoed(world, _staff_echo("m_new", at=released + timedelta(seconds=30)))
+    assert (await _chat(world)).takeover is True
+
+
+async def test_staff_who_write_first_find_the_chat_theirs(world: World) -> None:
+    _our_app(world)
+
+    await _echoed(world, _staff_echo("m_staff"))  # no conversation yet
+
+    assert (await _chat(world)).takeover is True
+    await world.say("m1", "dạ em chào chị")
+    await world.worker(world.runner(llm=NoModel())).run_once()
+    assert await world.count(OutboundMessage) == 0
+
+
+async def test_a_staff_echo_handled_twice_is_recorded_once(world: World) -> None:
+    await _answered(world)
+    sender = ("messenger", PAGE, FIXTURE_PSID)
+    now = world.clock()
+    ahead = now + timedelta(minutes=1)  # the platform's clock runs ahead of ours
+
+    first = await staff_echo(world.sessions, CONV, sender, "m_s", "x", ahead, now)
+    await release(world.sessions, CONV, "staff-01", now)
+    again = await staff_echo(world.sessions, CONV, sender, "m_s", "x", ahead, now)
+
+    assert (first, again) == ("taken", "repeat")
+    assert (await _chat(world)).takeover is False  # the release stands
+    staff_turns = await world.rows(Turn, Turn.role == "staff")
+    assert [t.inbound_id for t in staff_turns] == ["m_s"]
+
+
+async def _report(world: World, after: timedelta) -> int:
+    limits = UnconfirmedLimits.from_settings(world.settings)
+    return await report_unconfirmed(world.sessions, world.clock() + after, limits)
+
+
+async def test_an_unknown_reply_no_echo_confirms_is_reported_once(world: World) -> None:
+    await _unknown_reply(world)
+
+    assert await _report(world, timedelta(minutes=9)) == 0  # its echo may come
+    assert await _report(world, timedelta(minutes=11)) == 1
+    assert await _report(world, timedelta(minutes=12)) == 0  # counted once
+
+    (alert,) = await world.alerts("reply_unconfirmed")
+    assert (alert.page_id, alert.failures, alert.priority) == (PAGE, 1, "high")
+
+
+async def test_unconfirmed_replies_on_a_page_share_one_counting_alert(
+    world: World,
+) -> None:
+    await _unknown_reply(world)
+    await world.say("m2", "còn hàng không")
+    await world.worker(world.runner(_hello())).run_once()
+    world.graph.failures.append(GraphUnknown("timeout"))
+    assert await world.sender().run_once() == "unknown"
+
+    assert await _report(world, timedelta(minutes=11)) == 2
+
+    (alert,) = await world.alerts("reply_unconfirmed")
+    assert alert.failures == 2
+
+
+async def test_an_echo_still_confirms_a_reported_reply(world: World) -> None:
+    out = await _unknown_reply(world)
+    assert await _report(world, timedelta(minutes=11)) == 1
+
+    await _echoed(world, _echo("m_late", out.outbound_id))
+
+    (row,) = await world.rows(OutboundMessage)
+    assert row.status == "sent"
+
+
+async def test_a_reply_its_echo_confirmed_is_never_reported(world: World) -> None:
+    out = await _unknown_reply(world)
+    await _echoed(world, _echo("m_ok", out.outbound_id))
+
+    assert await _report(world, timedelta(hours=1)) == 0
+    assert await world.alerts("reply_unconfirmed") == []
+
+
+async def _another_unknown_reply(world: World, mid: str) -> None:
+    await world.say(mid, "còn hàng không")
+    await world.worker(world.runner(_hello())).run_once()
+    world.graph.failures.append(GraphUnknown("timeout"))
+    assert await world.sender().run_once() == "unknown"
+
+
+async def test_an_acknowledged_alert_never_swallows_a_later_reply(
+    world: World,
+) -> None:
+    from fashioncs.db.operations import acknowledge_alert
+
+    await _unknown_reply(world)
+    assert await _report(world, timedelta(minutes=11)) == 1
+    (first,) = await world.alerts("reply_unconfirmed")
+    async with world.sessions.begin() as session:
+        assert await acknowledge_alert(
+            session, first.alert_id, "staff-01", world.clock()
+        )
+
+    await _another_unknown_reply(world, "m2")
+    assert await _report(world, timedelta(minutes=11)) == 1
+
+    alerts = await world.alerts("reply_unconfirmed")
+    assert sorted((a.status, a.failures) for a in alerts) == [("acked", 1), ("open", 1)]
+
+
+async def test_the_wait_counts_from_when_the_result_became_unknown(
+    world: World,
+) -> None:
+    await world.say("m1", "chào shop")
+    await world.worker(world.runner(_hello())).run_once()
+    world.graph.failures.append(GraphNotSent("graph_2"))
+    sender = world.sender()
+    assert await sender.run_once() == "retry"
+    world.clock.tick(timedelta(minutes=20))  # retried late: written long ago
+    world.graph.failures.append(GraphUnknown("timeout"))
+    assert await sender.run_once() == "unknown"
+
+    assert await _report(world, timedelta(minutes=5)) == 0  # its echo may come
+    assert await _report(world, timedelta(minutes=11)) == 1
+
+
+async def test_a_reply_left_unknown_by_older_code_is_reported_too(world: World) -> None:
+    out = await _unknown_reply(world)
+    async with world.sessions.begin() as session:  # finished before migration 0019
+        await session.execute(
+            update(OutboundMessage)
+            .where(OutboundMessage.outbound_id == out.outbound_id)
+            .values(unknown_at=None)
+        )
+
+    assert await _report(world, timedelta(minutes=11)) == 1
+
+
+async def test_staff_can_list_the_chats_an_alert_stands_for(world: World) -> None:
+    from fashioncs.db.outbox import reported_unconfirmed
+
+    await _unknown_reply(world)
+    await _another_unknown_reply(world, "m2")
+    assert await _report(world, timedelta(minutes=11)) == 2
+
+    async with world.sessions() as session:
+        listed = await reported_unconfirmed(session, PAGE, 10)
+        other_page = await reported_unconfirmed(session, "page-2", 10)
+
+    assert {r.conversation_id for r in listed} == {CONV}
+    assert len(listed) == 2
+    assert other_page == []

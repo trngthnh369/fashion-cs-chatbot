@@ -490,7 +490,8 @@ class StaffAlert(Base):
             "'handoff_opened', 'handoff_failed', 'abuse_flagged', 'rate_limited', "
             "'takeover_stale', 'takeover_escalated', 'alerts_capped', "
             "'llm_unavailable', 'budget_exhausted', 'write_held', "
-            "'cost_cap_returned', 'replay_expired', 'inbound_failed')",
+            "'cost_cap_returned', 'replay_expired', 'inbound_failed', "
+            "'reply_unconfirmed', 'echo_unattributed')",
             name="kind",
         ),
         CheckConstraint("priority IN ('low', 'normal', 'high')", name="priority"),
@@ -602,6 +603,9 @@ class OutboundMessage(Base):
     reason: Mapped[str | None] = mapped_column(String(32))
     created_at: Mapped[datetime] = mapped_column(Tz)
     sent_at: Mapped[datetime | None] = mapped_column(Tz)
+    # When the result became unknown, and when staff were told no echo came.
+    unknown_at: Mapped[datetime | None] = mapped_column(Tz)
+    unconfirmed_alerted_at: Mapped[datetime | None] = mapped_column(Tz)
     __table_args__ = (
         CheckConstraint(
             "status IN ('pending', 'sending', 'sent', 'unknown', 'failed', "
@@ -610,6 +614,13 @@ class OutboundMessage(Base):
         ),
         Index("ix_outbound_messages_sendable", "status", "not_before"),
         Index("ix_outbound_messages_conversation", "conversation_id", "seq"),
+        Index(
+            "ix_outbound_messages_unconfirmed",
+            "unknown_at",
+            postgresql_where=sql_text(
+                "status = 'unknown' AND unconfirmed_alerted_at IS NULL"
+            ),
+        ),
     )
 
 

@@ -48,6 +48,8 @@ Read on developers.facebook.com; no call to graph.facebook.com, no page, no toke
   Failed deliveries can arrive out of order: order by the event `timestamp` (ms), which a burst now does within one claim (a message arriving after its burst was stored is read in arrival order).
 - **Echoes** ([echoes][echo]): field `message_echoes`; `is_echo`, `app_id` ("ID of the app from which the message was sent"), `metadata` (only when set), `mid`, `text`; sender is the Page, recipient the PSID.
   Only an echo whose `app_id` is ours (`FASHIONCS_MESSENGER_APP_ID`, required in prod once a page is connected) reconciles a reply; staff replies from the Page Inbox carry another app id (263902037430900 per a search snippet, unconfirmed).
+  An echo from a staff app (`FASHIONCS_MESSENGER_STAFF_APP_IDS`, default that id) that is not in our outbox takes the chat (exception-matrix row 20).
+  Assumed, not verifiable offline, to check on the first live smoke: the echo's `mid` equals the Send API's `message_id`; staff replies from Business Suite and the mobile app carry the same app id; whether the Page's automated replies (away, instant) echo, and under which app id; our own echo always carries our app id.
 - **Send API** ([send][send]): `POST /<version>/<PAGE_ID>/messages`, body `recipient.id`, `messaging_type`, `message.text` (+ `metadata`); success answers `recipient_id` and `message_id`.
   The sample puts `access_token` in the query; we send `Authorization: Bearer` instead, which the same Graph host documents ([tokens][tok]), so the token never reaches a URL log.
   Version pinned at `v27.0` (`FASHIONCS_GRAPH_API_VERSION`), the version the reference shows.
