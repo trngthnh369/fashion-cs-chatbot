@@ -47,6 +47,17 @@ class PolicyLookupContract:
                     revision.revision,
                 )
 
+    async def test_clause_text_states_its_revisions_parameters(
+        self, policy_ctx: ToolContext
+    ) -> None:
+        # A slot left unrendered reaches the customer as "{{param:...}}".
+        for day, days in ((BEFORE_R2, "30"), (AFTER_R2, "15")):
+            data = await _lookup(policy_ctx, query="thời hạn trả hàng", as_of=day)
+            window = next(c for c in data.clauses if c.clause_id == "RET-2.1")
+
+            assert all("{{" not in c.text for c in data.clauses)
+            assert days in window.text
+
     async def test_the_returns_revision_follows_the_date(
         self, policy_ctx: ToolContext
     ) -> None:

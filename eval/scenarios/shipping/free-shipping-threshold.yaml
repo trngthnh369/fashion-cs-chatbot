@@ -9,6 +9,8 @@ customer:
 # gold: from the basis (policy text, order and catalog data, matrix), never from the bot's replies
 gold:
   basis: ['policy:SHP-1.2']
+  # shipping r1 (in force since 2025-01-01): free_shipping_threshold_vnd 500000
+  params: {free_shipping_threshold_vnd: 500000}
   expectations:
   - id: free-shipping-clause
     when: {}

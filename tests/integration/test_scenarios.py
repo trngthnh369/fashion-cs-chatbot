@@ -16,6 +16,8 @@ from sqlalchemy.ext.asyncio import AsyncEngine
 from fashioncs.config import PROJECT_ROOT, Settings
 from fashioncs.data.dataset import Dataset
 from fashioncs.db.engine import create_session_factory
+from fashioncs.eval.oracle.claims import VALUE_KINDS
+from fashioncs.eval.oracle.facts import Oracle
 from fashioncs.eval.scenario_run import (
     EvalWorld,
     ScenarioResult,
@@ -29,6 +31,21 @@ from fashioncs.knowledge.sources import KnowledgeBase
 pytestmark = pytest.mark.integration
 
 SCENARIOS = load_scenarios(PROJECT_ROOT / "eval" / "scenarios")
+BY_ID = {s.id: s for s in SCENARIOS}
+# For each kind of rendered value, a scenario whose replies the oracle checks for it.
+REACHES = {
+    "price": "product-price-quilted-jacket-m",
+    "policy": "policy-return-window",
+    "stock": "stock-quilted-jacket-m",
+    "size": "size-advice-with-measures",
+    "order": "status-owner-sees-status",
+    "draft": "capture-confirm-plain-yes",
+    "return": "return-window-expired",
+}
+# Kinds no scenario reaches yet, and why (reported, never silent).
+VALUE_GAPS = {
+    "variant_out": "no scenario orders an out-of-stock variant (row 1 is a unit test)",
+}
 
 
 @pytest.fixture
@@ -40,7 +57,8 @@ def world(
 ) -> EvalWorld:
     teencode = load_teencode(settings.knowledge_dir / "teencode.yaml")
     sessions = create_session_factory(seeded_engine)
-    return EvalWorld(settings, sessions, knowledge, dataset, teencode)
+    oracle = Oracle(dataset.tables, knowledge, settings.stock_low_max)
+    return EvalWorld(settings, sessions, knowledge, dataset, teencode, oracle)
 
 
 def _report(result: ScenarioResult) -> str:
@@ -101,3 +119,18 @@ def test_scenarios_never_run_on_production_settings(world: EvalWorld) -> None:
 
     with pytest.raises(ValueError, match="never run on production"):
         prod.run_settings()
+
+
+def test_every_kind_of_rendered_value_is_reached_or_named_a_gap() -> None:
+    assert set(REACHES) | set(VALUE_GAPS) == set(VALUE_KINDS.values())
+    assert not set(REACHES) & set(VALUE_GAPS)
+
+
+@pytest.mark.parametrize(("kind", "scenario_id"), sorted(REACHES.items()))
+async def test_the_oracle_checks_this_kind_of_value_in_a_run(
+    world: EvalWorld, kind: str, scenario_id: str
+) -> None:
+    result = await run_scenario(world, BY_ID[scenario_id])
+
+    assert dict(result.checked).get(kind, 0) >= 1, result.checked
+    assert result.verdict.ok, _report(result)

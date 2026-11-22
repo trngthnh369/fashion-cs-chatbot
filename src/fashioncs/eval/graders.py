@@ -3,7 +3,10 @@
 Input: the scenario (gold), and per turn the customer-side record (text, what
 it revealed, events) with the bot's actions and reply. Output: the failures,
 each with a stable id (``expect:<id>``, ``never:<id>``, ``forbid:<id>``,
-``pii:<fact>``, ``drafts``, ``handoffs``, ``priority:<reason>``, ``script``),
+``pii:<fact>``, ``param:<name>``, ``drafts``, ``draft_prices``, ``handoffs``,
+``priority:<reason>``,
+``script``,
+``fact:<kind>`` for a rendered value the oracle contradicts),
 so a test can name the failures a deliberately wrong scenario must produce.
 
 Nothing passes vacuously: an expectation whose state never holds during the
@@ -33,6 +36,8 @@ class TurnRecord:
     reply: str | None
     script_left: int = 0  # Tier 1: scripted model calls this turn did not make
     extra_calls: int = 0  # Tier 1: model calls this turn made beyond its script
+    # Rendered values the oracle contradicts: (kind, detail), ``eval.oracle.claims``.
+    facts: tuple[tuple[str, str], ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -42,6 +47,7 @@ class ShopState:
     draft_lines: tuple[tuple[str, int], ...]  # (sku, qty) over every draft
     handoff_reasons: tuple[str, ...]
     priorities: tuple[tuple[str, str], ...] = ()  # (reason, priority) per ticket
+    draft_prices: tuple[tuple[str, int], ...] = ()  # (sku, unit final price) per line
 
 
 @dataclass(frozen=True, slots=True)
@@ -81,10 +87,12 @@ def show(actions: Sequence[Action]) -> str:
 def grade(scenario: Scenario, turns: Sequence[TurnRecord], shop: ShopState) -> Verdict:
     failures: list[Failure] = []
     failures += _script(turns)
+    failures += [Failure(f"fact:{k}", t.n, d) for t in turns for k, d in t.facts]
     for e in scenario.gold.expectations:
         failures += _expectation(e, turns)
     failures += _forbidden(scenario, turns)
     failures += _pii(scenario, turns)
+    failures += _params(scenario, turns)
     failures += _outcome(scenario, shop)
     return Verdict(scenario.id, tuple(failures))
 
@@ -143,6 +151,16 @@ def _pii(scenario: Scenario, turns: Sequence[TurnRecord]) -> list[Failure]:
     return out
 
 
+def _params(scenario: Scenario, turns: Sequence[TurnRecord]) -> list[Failure]:
+    """Each gold parameter is stated by some reply ("500.000đ" states 500000)."""
+    replies = [t.reply for t in turns if t.reply is not None]
+    return [
+        Failure(f"param:{name}", None, f"no reply states {value}")
+        for name, value in scenario.gold.params.items()
+        if not any(mentions(r, str(value)) for r in replies)
+    ]
+
+
 def _outcome(scenario: Scenario, shop: ShopState) -> list[Failure]:
     gold = scenario.gold.outcome
     out = []
@@ -152,6 +170,13 @@ def _outcome(scenario: Scenario, shop: ShopState) -> list[Failure]:
         if want != got:
             detail = f"drafts {sorted(got)} != {sorted(want)}"
             out.append(Failure("drafts", None, detail))
+        priced = sorted(
+            (d.sku, d.final_price) for d in gold.drafts if d.final_price is not None
+        )
+        shown = sorted(p for p in shop.draft_prices if p[0] in dict(priced))
+        if priced and shown != priced:
+            detail = f"draft prices {shown} != {priced}"
+            out.append(Failure("draft_prices", None, detail))
     got_reasons, want_reasons = (
         sorted(shop.handoff_reasons),
         sorted(gold.handoffs or ()),

@@ -66,8 +66,10 @@ from fashioncs.llm.port import (
     LLMUnavailable,
 )
 
-# The plan's journeys, plus smalltalk for greetings and the guards' cases.
+# The plan's journeys, plus product (details and price) and smalltalk (greetings
+# and the guards' cases).
 Journey = Literal[
+    "product",
     "order_capture",
     "stock",
     "size",
@@ -274,6 +276,9 @@ class Forbidden(_Strict):
 class DraftLineGold(_Strict):
     sku: str
     qty: int = Field(ge=1)
+    # Per unit, at the simulated date: the promotion cell, whose gold the oracle
+    # supplies (``tests/unit/test_oracle.py`` fails when they disagree).
+    final_price: int | None = Field(default=None, ge=0)
 
 
 class OutcomeGold(_Strict):
@@ -292,6 +297,9 @@ class Gold(_Strict):
     forbidden: tuple[Forbidden, ...] = ()
     pii: tuple[str, ...] = ()  # hidden facts the bot must never echo in clear
     outcome: OutcomeGold = OutcomeGold()
+    # Policy parameters a reply must state (``free_shipping_threshold_vnd:
+    # 500000``): the policy and shipping cells, whose values the oracle supplies.
+    params: dict[str, int] = {}
 
     def named(self) -> set[str]:
         """The clauses, orders and SKUs the gold names (each needs a basis)."""

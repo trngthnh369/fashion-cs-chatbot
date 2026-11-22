@@ -39,7 +39,8 @@ gold:
   pii: [phone]
   outcome:
     drafts:
-    - {sku: OT007-BLK-M, qty: 1}
+    # 989000 less P-WINTER26 (20%, 197800 rounded to 198000); a stranger has no tier
+    - {sku: OT007-BLK-M, qty: 1, final_price: 791000}
     handoffs: [draft_order]
 # model: Tier 1's scripted model. Changed only to model another model behaviour, never to make gold pass
 model:

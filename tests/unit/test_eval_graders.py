@@ -16,7 +16,7 @@ STATUS = Action("claim", "order", "LS-90003")
 NO_SHOP = ShopState(draft_lines=(), handoff_reasons=())
 
 
-GOLD_KEYS = {"basis", "expectations", "forbidden", "pii", "outcome"}
+GOLD_KEYS = {"basis", "expectations", "forbidden", "pii", "outcome", "params"}
 
 
 def _scenario(**over: Any) -> Scenario:
@@ -287,3 +287,14 @@ def test_a_model_script_for_a_turn_that_does_not_exist_does_not_load() -> None:
     assert list(_scenario(model={2: [plain]}).model) == [2]
     with pytest.raises(ValidationError, match="turns that do not exist: \\[3\\]"):
         _scenario(model={3: [plain]})
+
+
+def test_a_gold_parameter_no_reply_states_fails() -> None:
+    gold = _scenario(params={"return_window_days": 15})
+    stated = _turns((ASK_TAIL,), (STATUS,), reply="trả hàng trong vòng 15 ngày")
+    raw = _turns(
+        (ASK_TAIL,), (STATUS,), reply="trong vòng {{param:return_window_days}}"
+    )
+
+    assert grade(gold, stated, NO_SHOP).ok
+    assert grade(gold, raw, NO_SHOP).ids == {"param:return_window_days"}

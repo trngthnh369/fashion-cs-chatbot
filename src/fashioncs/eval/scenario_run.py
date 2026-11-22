@@ -41,6 +41,8 @@ from fashioncs.engine.runner import Inbound
 from fashioncs.engine.takeover import release, take
 from fashioncs.eval.actions import actions_of
 from fashioncs.eval.graders import ShopState, TurnRecord, Verdict, grade
+from fashioncs.eval.oracle.claims import ClaimChecker
+from fashioncs.eval.oracle.facts import Oracle
 from fashioncs.eval.scenarios import Scenario
 from fashioncs.knowledge.normalize import Teencode
 from fashioncs.knowledge.sources import KnowledgeBase
@@ -99,13 +101,15 @@ class TurnScripts:
 
 @dataclass(frozen=True, slots=True)
 class EvalWorld:
-    """What every run shares: the settings, the seeded database, the knowledge."""
+    """What every run shares: the settings, the seeded database, the knowledge,
+    and the oracle every rendered value is checked against (``eval.oracle``)."""
 
     settings: Settings
     sessions: async_sessionmaker[AsyncSession]
     knowledge: KnowledgeBase
     dataset: Dataset
     teencode: Teencode
+    oracle: Oracle
 
     def run_settings(self) -> Settings:
         """Simulated time (``simulator``: the only mode with a clock override
@@ -125,6 +129,8 @@ class ScenarioResult:
     turns: tuple[TurnRecord, ...]
     shop: ShopState
     verdict: Verdict = field(compare=False)
+    # Rendered values the oracle checked, by kind (``ClaimChecker.checked``).
+    checked: tuple[tuple[str, int], ...] = ()
 
 
 async def run_scenario(
@@ -156,6 +162,12 @@ async def run_scenario(
     revealed: set[str] = set()
     events: set[str] = set()
     records = []
+    facts = ClaimChecker(
+        world.oracle,
+        world.oracle.tier_of(scenario.caller_psid),
+        scenario.hidden_facts.get("order_id"),
+        scenario.caller_psid,
+    )
     for n, turn in enumerate(scenario.customer, start=1):
         calls = scenario.model.get(n, ())
         clock.at += TURN_GAP
@@ -174,11 +186,15 @@ async def run_scenario(
                 reply=outcome.reply,
                 script_left=llm.current.remaining,
                 extra_calls=max(0, len(llm.current.calls) - len(calls)),
+                facts=tuple(facts.check(outcome.said, clock())),
             )
         )
     shop = await shop_state(world.sessions, conversation)
     verdict = grade(scenario, records, shop)
-    return ScenarioResult(scenario, conversation, tuple(records), shop, verdict)
+    checked = tuple(sorted(facts.checked.items()))
+    return ScenarioResult(
+        scenario, conversation, tuple(records), shop, verdict, checked
+    )
 
 
 async def shop_state(
@@ -199,15 +215,14 @@ async def shop_state(
                 )
             )
         )
-    lines = tuple(
-        (str(line["sku"]), int(line["qty"]))
-        for payload in drafts
-        for line in _lines(payload)
-    )
+    written = [line for payload in drafts for line in _lines(payload)]
+    lines = tuple((str(line["sku"]), int(line["qty"])) for line in written)
+    prices = tuple((str(line["sku"]), int(line["final_price"])) for line in written)
     return ShopState(
         draft_lines=lines,
         handoff_reasons=tuple(sorted(reason for reason, _ in tickets)),
         priorities=tuple(sorted((reason, priority) for reason, priority in tickets)),
+        draft_prices=prices,
     )
 
 

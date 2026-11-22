@@ -4,6 +4,7 @@
 # fails on a missing row, an unknown scenario id or a test that does not exist.
 
 journeys:
+  product: [product-price-quilted-jacket-m]
   order_capture: [capture-confirm-plain-yes, capture-change-size-before-yes]
   stock: [stock-quilted-jacket-m]
   size: [size-advice-with-measures, size-unclear-then-measures]

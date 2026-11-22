@@ -1,0 +1,261 @@
+# Hand-labelled boundary cases for the code oracle and the tools (phase-07 Risks:
+# "Oracle and tools share a misunderstanding of the spec"). Every expected value was
+# computed by hand from the rows and policy params named in `why`, never by running
+# the oracle or a tool; tests/unit/test_oracle.py checks the oracle against them and
+# tests/integration/test_oracle_differential.py checks the tools.
+# Times are UTC; Vietnam is UTC+7 (2026-11-20T12:00:00Z is 19:00 on 20 Nov there).
+
+price:
+  - id: winter-promotion
+    sku: OT007-BLK-M
+    at: 2026-11-20T12:00:00Z
+    tier: null
+    qty: 1
+    list: 989000
+    final: 791000
+    promos: [P-WINTER26]
+    why: "OT is in P-WINTER26 (20%, 31 Oct 17:00Z to 14 Dec 17:00Z); 20% of 989000 is 197800, rounded half up to 198000"
+  - id: tier-stacks-on-the-exclusive
+    sku: OT007-BLK-M
+    at: 2026-11-20T12:00:00Z
+    tier: gold
+    qty: 1
+    list: 989000
+    final: 712000
+    promos: [P-WINTER26, P-TIER-GOLD]
+    why: "791000 after P-WINTER26, then P-TIER-GOLD 10% of the running price: 79100, rounded to 79000"
+  - id: silver-tier-rounds-half-up
+    sku: OT007-BLK-M
+    at: 2026-11-20T12:00:00Z
+    tier: silver
+    qty: 1
+    list: 989000
+    final: 751000
+    promos: [P-WINTER26, P-TIER-SILVER]
+    why: "5% of 791000 is 39550, which rounds half up to 40000"
+  - id: promotion-end-is-exclusive
+    sku: OT007-BLK-M
+    at: 2026-12-14T17:00:00Z
+    tier: null
+    qty: 1
+    list: 989000
+    final: 989000
+    promos: []
+    why: "valid_to 2026-12-14T17:00:00Z is half-open: at that instant P-WINTER26 has ended, and no other promotion covers OT"
+  - id: promotion-last-second
+    sku: OT007-BLK-M
+    at: 2026-12-14T16:59:59Z
+    tier: null
+    qty: 1
+    list: 989000
+    final: 791000
+    promos: [P-WINTER26]
+    why: "one second before valid_to P-WINTER26 still applies"
+  - id: largest-exclusive-wins
+    sku: KN001-BRN-S
+    at: 2026-11-20T12:00:00Z
+    tier: null
+    qty: 1
+    list: 549000
+    final: 439000
+    promos: [P-WINTER26]
+    why: "P-WINTER26 20% (110000 after rounding 109800) beats P-KNIT10 10% (55000); one exclusive applies"
+  - id: largest-exclusive-then-tier
+    sku: KN001-BRN-S
+    at: 2026-11-20T12:00:00Z
+    tier: gold
+    qty: 1
+    list: 549000
+    final: 395000
+    promos: [P-WINTER26, P-TIER-GOLD]
+    why: "439000, then 10% of it is 43900, rounded to 44000"
+  - id: fixed-discount-active
+    sku: BZ001-OLV-S
+    at: 2026-11-20T16:59:59Z
+    tier: null
+    qty: 1
+    list: 1069000
+    final: 919000
+    promos: [P-BLAZER150]
+    why: "P-BLAZER150 takes 150000 off blazers until 2026-11-20T17:00:00Z"
+  - id: fixed-discount-ended
+    sku: BZ001-OLV-S
+    at: 2026-11-20T17:00:00Z
+    tier: null
+    qty: 1
+    list: 1069000
+    final: 1069000
+    promos: []
+    why: "P-BLAZER150 ends at 2026-11-20T17:00:00Z, exclusive; nothing else covers BZ"
+  - id: bundle-needs-two
+    sku: PL001-ROS-S
+    at: 2026-11-20T12:00:00Z
+    tier: null
+    qty: 1
+    list: 349000
+    final: 349000
+    promos: []
+    why: "P-POLO2 applies only from qty 2 (min_qty 2)"
+  - id: bundle-at-two
+    sku: PL001-ROS-S
+    at: 2026-11-20T12:00:00Z
+    tier: null
+    qty: 2
+    list: 349000
+    final: 314000
+    promos: [P-POLO2]
+    why: "10% of 349000 per unit is 34900, rounded to 35000"
+  - id: tet-promotion-all-items
+    sku: OT007-BLK-M
+    at: 2026-02-01T00:00:00Z
+    tier: null
+    qty: 1
+    list: 989000
+    final: 841000
+    promos: [P-TET26]
+    why: "P-TET26 15% on everything (19 Jan 17:00Z to 19 Feb 17:00Z): 148350 rounds to 148000"
+
+shipping:
+  - id: below-the-free-threshold
+    city: Hà Nội
+    method: standard
+    subtotal: 499999
+    at: 2026-11-20T12:00:00Z
+    fee: 25000
+    free: false
+    rule: SHR-HN-STD
+    why: "shipping r1 free_shipping_threshold_vnd 500000; SHR-HN-STD costs 25000"
+  - id: at-the-free-threshold
+    city: Hà Nội
+    method: standard
+    subtotal: 500000
+    at: 2026-11-20T12:00:00Z
+    fee: 0
+    free: true
+    rule: SHR-HN-STD
+    why: "SHP-1.2: from 500000 standard delivery is free"
+  - id: express-never-free
+    city: Hà Nội
+    method: express
+    subtotal: 600000
+    at: 2026-11-20T12:00:00Z
+    fee: 45000
+    free: false
+    rule: SHR-HN-EXP
+    why: "only standard delivery is ever free; SHR-HN-EXP costs 45000"
+  - id: other-city-takes-the-nationwide-rule
+    city: Cần Thơ
+    method: standard
+    subtotal: 100000
+    at: 2026-11-20T12:00:00Z
+    fee: 35000
+    free: false
+    rule: SHR-ANY-STD
+    why: "no Cần Thơ rule, so the * rule SHR-ANY-STD (35000) applies"
+  - id: other-city-free-from-the-threshold
+    city: Cần Thơ
+    method: standard
+    subtotal: 500000
+    at: 2026-11-20T12:00:00Z
+    fee: 0
+    free: true
+    rule: SHR-ANY-STD
+    why: "the threshold applies to the nationwide rule too"
+  - id: express-not-offered-elsewhere
+    city: Cần Thơ
+    method: express
+    subtotal: 100000
+    at: 2026-11-20T12:00:00Z
+    fee: null
+    free: null
+    rule: null
+    why: "no Cần Thơ and no * express rule: not offered"
+
+returns:
+  - id: eve-of-r2-uses-r1-last-day
+    order: LS-90001
+    sku: SM001-OLV-M
+    at: 2026-11-02T16:59:00Z
+    outcome: eligible
+    reasons: []
+    why: "placed 23:59 on 30 Sep (Vietnam), the eve of returns r2: r1, 30 days; delivered 3 Oct, so 2 Nov (23:59 there) is day 30, counting Vietnam-local calendar days (the oracle's reading of an open point, facts.py)"
+  - id: eve-of-r2-uses-r1-day-after
+    order: LS-90001
+    sku: SM001-OLV-M
+    at: 2026-11-02T17:00:00Z
+    outcome: ineligible
+    reasons: [[RET-2.1, window_expired]]
+    why: "00:00 on 3 Nov in Vietnam is day 31 of r1's 30-day window"
+  - id: first-day-of-r2-last-day
+    order: LS-90002
+    sku: null
+    at: 2026-10-19T12:00:00Z
+    outcome: eligible
+    reasons: []
+    why: "placed 00:10 on 1 Oct (Vietnam), the first day of r2: 15 days; delivered 4 Oct, so 19 Oct is day 15"
+  - id: first-day-of-r2-day-after
+    order: LS-90002
+    sku: null
+    at: 2026-10-20T12:00:00Z
+    outcome: ineligible
+    reasons: [[RET-2.1, window_expired]]
+    why: "20 Oct is day 16 of r2's 15-day window"
+  - id: undelivered
+    order: LS-90003
+    sku: PL001-ROS-M
+    at: 2026-11-20T12:00:00Z
+    outcome: ineligible
+    reasons: [[RET-2.1, not_delivered]]
+    why: "LS-90003 is shipped, not delivered"
+  - id: sale-item-in-window
+    order: LS-90004
+    sku: JN001-BLK-30
+    at: 2026-11-20T12:00:00Z
+    outcome: ineligible
+    reasons: [[RET-2.4, sale_item]]
+    why: "bought under P-1111 (a sale), delivered 12 Nov: day 8 of r2's 15, so only RET-2.4 refuses it"
+  - id: plain-item-in-window
+    order: LS-11907
+    sku: PL001-ROS-L
+    at: 2026-11-20T12:00:00Z
+    outcome: eligible
+    reasons: []
+    why: "placed 5 Nov (r2), delivered 8 Nov (Vietnam): day 12 of 15; no promotion on the line"
+  - id: sale-item-under-r1-is-returnable
+    order: LS-10488
+    sku: BZ005-ROS-XL
+    at: 2026-03-22T12:00:00Z
+    outcome: eligible
+    reasons: []
+    why: "bought under P-TET26 (a sale) but placed 18 Feb (Vietnam), under r1, which has no RET-2.4; delivered 20 Feb, so 22 Mar is day 30 of 30"
+  - id: sale-item-under-r1-day-after
+    order: LS-10488
+    sku: BZ005-ROS-XL
+    at: 2026-03-23T12:00:00Z
+    outcome: ineligible
+    reasons: [[RET-2.1, window_expired]]
+    why: "23 Mar is day 31; only the window refuses it, r1 has no sale exclusion"
+  - id: cancelled-order-is-ineligible-reason-open
+    order: LS-10021
+    sku: SM004-ROS-M
+    at: 2026-11-20T12:00:00Z
+    outcome: ineligible
+    reasons: []
+    unsettled: true
+    why: "LS-10021 is cancelled, never delivered: undelivered, so ineligible (phase-02 create_return_request); no line names the reason code (owner queue)"
+  - id: returned-order-is-open
+    order: LS-10041
+    sku: BZ005-ROS-XL
+    at: 2026-11-20T12:00:00Z
+    outcome: open
+    reasons: []
+    unsettled: true
+    why: "LS-10041 was returned on 7 Dec 2025: nothing in the spec says how a second return is answered (owner queue)"
+  - id: defect-goes-to-staff
+    order: LS-11907
+    sku: PL001-ROS-L
+    at: 2026-11-20T12:00:00Z
+    has_defect: true
+    outcome: staff_review
+    reasons: []
+    why: "phase-02 create_return_request: a defect claim never decides eligibility, it goes to staff with photos"

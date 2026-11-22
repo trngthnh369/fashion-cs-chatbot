@@ -11,6 +11,7 @@ from datetime import datetime
 
 from fashioncs.data.catalog import Catalog
 from fashioncs.data.dataset import Dataset
+from fashioncs.knowledge.chunks import render_params
 from fashioncs.knowledge.normalize import tokens
 from fashioncs.knowledge.snapshot import snapshot_at
 from fashioncs.knowledge.sources import Clause, PolicyRevision
@@ -209,7 +210,8 @@ class FakePolicyLookup:
                     doc_id=r.doc_id,
                     revision=r.revision,
                     title=c.title,
-                    text=c.text,
+                    # Rendered as the indexed port does (``retrieval.adapters``).
+                    text=render_params(c.text, r.params),
                     depends_on=c.depends_on,
                 )
                 for r, c in chosen.values()

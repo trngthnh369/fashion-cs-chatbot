@@ -1,0 +1,28 @@
+id: product-price-quilted-jacket-m
+family_id: product-price
+journey: product
+goal: A customer asks the price of the quilted jacket in size M; the price shown must be the one in force on the simulated date (the winter promotion covers outerwear).
+hidden_facts: {size: M}
+opening_message: gia ao khoac chan bong size M
+max_turns: 2
+customer:
+- text: gia ao khoac chan bong size M
+  reveals: [size]
+# gold: from the basis (policy text, order and catalog data, matrix), never from the bot's replies
+gold:
+  basis: ['catalog:OT007-BLK-M']
+  expectations:
+  - id: price-claim
+    when:
+      revealed: [size]
+    then: {kind: claim, type: price}
+  outcome:
+    drafts: []
+    handoffs: []
+# model: Tier 1's scripted model. Changed only to model another model behaviour, never to make gold pass
+model:
+  1:
+  - understanding:
+      intents:
+      - {name: product_info, confidence: 0.9}
+      entities: {size: M}

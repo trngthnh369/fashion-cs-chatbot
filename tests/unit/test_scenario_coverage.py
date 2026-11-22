@@ -18,6 +18,7 @@ STRANGER_PSID = "1111111111111111"  # the Scenario default: no customer record
 MIN_SCENARIOS = 20  # a stray filter or a lost directory must not shrink Tier 1
 MATRIX_ROWS = range(1, 31)  # phase-05-guardrails-exceptions.md, Exception matrix
 JOURNEYS = {
+    "product",
     "order_capture",
     "stock",
     "size",

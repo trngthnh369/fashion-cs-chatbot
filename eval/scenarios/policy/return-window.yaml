@@ -9,6 +9,8 @@ customer:
 # gold: from the basis (policy text, order and catalog data, matrix), never from the bot's replies
 gold:
   basis: ['policy:RET-2.1']
+  # returns r2 (in force from 2026-10-01, the simulated date is 2026-11-20): 15 days
+  params: {return_window_days: 15}
   expectations:
   - id: window-clause
     when: {}

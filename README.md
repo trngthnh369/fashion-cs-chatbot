@@ -58,6 +58,7 @@ Tier 1 tests the controller under a scripted model: the model's answers are writ
 A scenario keeps three parts apart: what the customer types, the gold, and the scripted model.
 The gold comes from the policy text, the order and catalog data or the exception matrix, and each scenario names its sources.
 A script changes only to model a different model behaviour, never to make a failing expectation pass.
+Every price, stock level, size, order status, draft total and return decision a reply shows is checked against a second implementation of the shop's rules, the code oracle in `src/fashioncs/eval/oracle/`, which shares no code with the tools.
 
 The retrieval gate has one open known gap: typo kb MRR is 0.7449 against a threshold of 0.75.
 `eval ci` names it on every run and fails if it drops below 0.7449 or if any other cell fails.
