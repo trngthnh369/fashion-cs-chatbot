@@ -546,10 +546,13 @@ def eval_local() -> None:
     _not_yet("Phase 7")
 
 
-# --- staff (Phase 5: takeover, release, alerts) -------------------------------------
+# --- staff (Phase 5: takeover, release, alerts, replies, the stale sweep) ------------
 
 staff_app = typer.Typer(
-    help="Staff actions: take or release a conversation, read and ack alerts.",
+    help=(
+        "Staff actions: take or release a conversation, read and ack alerts, "
+        "record a reply, sweep stale takeovers."
+    ),
     no_args_is_help=True,
 )
 app.add_typer(staff_app, name="staff")
@@ -650,9 +653,14 @@ def staff_alerts(
     for a in rows:
         at = a.created_at.astimezone(vn).strftime("%Y-%m-%d %H:%M")
         ticket = f" ticket {a.ticket_id}" if a.ticket_id else ""
+        held = (
+            f" ({a.failures} {a.subject} attempts held back on page {a.page_id})"
+            if a.kind == "alerts_capped"
+            else ""
+        )
         typer.echo(
             f"#{a.alert_id} {a.priority} {a.kind} {at} "
-            f"conversation {a.conversation_id}{ticket}"
+            f"conversation {a.conversation_id}{ticket}{held}"
         )
     if total > len(rows):
         typer.echo(f"... {total - len(rows)} more open alerts (--limit to see them)")
@@ -676,3 +684,112 @@ def staff_ack(
         typer.echo(f"no open alert #{alert_id}", err=True)
         raise typer.Exit(1)
     typer.echo(f"alert #{alert_id} acknowledged by {staff}")
+
+
+@staff_app.command("replied")
+def staff_replied(conversation_id: str, by: StaffOption) -> None:
+    """Record a staff reply sent in the inbox (it also takes the chat)."""
+    from fashioncs.engine.takeover import staff_replied as replied
+
+    conversation_id = _conversation_id(conversation_id)
+    staff = _staff_id(by)
+    result = _staff_call(
+        lambda sessions: replied(sessions, conversation_id, staff, datetime.now(UTC))
+    )
+    if result == "unknown":
+        typer.echo(f"no conversation {conversation_id}", err=True)
+        raise typer.Exit(1)
+    typer.echo(f"{conversation_id}: staff reply recorded; the bot is silent")
+
+
+@staff_app.command("sweep")
+def staff_sweep() -> None:
+    """Re-alert and escalate taken-over chats nobody answered (for a scheduler)."""
+    from fashioncs.guards.pre import GuardLimits
+    from fashioncs.guards.stale import sweep
+
+    limits = GuardLimits.from_settings(get_settings())
+    result = _staff_call(lambda sessions: sweep(sessions, datetime.now(UTC), limits))
+    typer.echo(
+        f"checked {result.checked} taken-over chats: {result.stale} stale, "
+        f"{result.escalated} escalated, {result.capped} capped"
+    )
+
+
+# --- the kill switch (Phase 5) -------------------------------------------------------
+
+bot_app = typer.Typer(
+    help="The kill switch: silence the bot globally or for one page.",
+    no_args_is_help=True,
+)
+app.add_typer(bot_app, name="bot")
+PageOption = Annotated[
+    str | None, typer.Option("--page", help="One page id; global when left out.")
+]
+
+
+def _switch_scope(page: str | None) -> str:
+    from fashioncs.engine.takeover import switch_scope
+
+    try:
+        return switch_scope(page)
+    except ValueError as exc:
+        typer.echo(str(exc), err=True)
+        raise typer.Exit(2) from exc
+
+
+def _set_bot(page: str | None, disabled: bool, by: str) -> tuple[str, bool]:
+    """Flip one switch; returns its scope and whether the global switch is off."""
+    from fashioncs.db.guards import GLOBAL_SCOPE, switches
+    from fashioncs.engine.takeover import set_bot
+
+    scope = _switch_scope(page)
+    staff = _staff_id(by)
+
+    async def flipped(sessions: Any) -> bool:
+        await set_bot(sessions, scope, disabled, staff, datetime.now(UTC))
+        async with sessions() as session:
+            rows = await switches(session)
+        return any(r.scope == GLOBAL_SCOPE and r.disabled for r in rows)
+
+    return scope, _staff_call(flipped)
+
+
+@bot_app.command("off")
+def bot_off(by: StaffOption, page: PageOption = None) -> None:
+    """Silence the bot now: messages are stored, nothing is sent."""
+    scope, _ = _set_bot(page, True, by)
+    typer.echo(f"bot off for {scope}; every message goes to the staff inbox")
+
+
+@bot_app.command("on")
+def bot_on(by: StaffOption, page: PageOption = None) -> None:
+    """Let the bot answer again (from the next message on)."""
+    scope, global_off = _set_bot(page, False, by)
+    if global_off:
+        # A page switch never overrides the global one: say what is in force.
+        typer.echo(f"{scope} switched on, but the bot stays off: global is off")
+        return
+    typer.echo(f"bot on for {scope}")
+
+
+@bot_app.command("status")
+def bot_status() -> None:
+    """The kill switch rows (scope, state, who and when)."""
+    from zoneinfo import ZoneInfo
+
+    from fashioncs.db.guards import switches
+
+    async def listed(sessions: Any) -> list[Any]:
+        async with sessions() as session:
+            return await switches(session)
+
+    vn = ZoneInfo("Asia/Ho_Chi_Minh")
+    rows = _staff_call(listed)
+    if not rows:
+        typer.echo("bot on everywhere (no switch set)")
+        return
+    for row in rows:
+        at = row.changed_at.astimezone(vn).strftime("%Y-%m-%d %H:%M")
+        state = "off" if row.disabled else "on"
+        typer.echo(f"{row.scope} {state} by {row.changed_by} at {at}")

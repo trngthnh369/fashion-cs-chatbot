@@ -24,7 +24,7 @@ import time
 import traceback
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass, field
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from enum import StrEnum
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal, Protocol
@@ -42,6 +42,7 @@ from sqlalchemy.exc import TimeoutError as PoolTimeout
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from fashioncs.config import CLOCK_OVERRIDE_MODES, AppMode, Settings
+from fashioncs.db.operations import AlertCap
 from fashioncs.knowledge.snapshot import PolicyContext
 from fashioncs.knowledge.sources import KnowledgeBase
 
@@ -223,6 +224,20 @@ class ToolLimits:
     lookup_order_alert_failures: int
     lookup_order_failure_budget: int
     lookup_page_failure_budget: int
+    alert_page_cap: int
+    alert_guard_cap: int
+    alert_stale_cap: int
+    alert_page_window_minutes: int
+    complaint_page_limit: int
+    complaint_page_window_minutes: int
+
+    def alert_cap(self) -> AlertCap:
+        return AlertCap(
+            handoff=self.alert_page_cap,
+            guard=self.alert_guard_cap,
+            stale=self.alert_stale_cap,
+            window=timedelta(minutes=self.alert_page_window_minutes),
+        )
 
     @classmethod
     def from_settings(cls, settings: Settings) -> ToolLimits:
@@ -239,6 +254,12 @@ class ToolLimits:
             lookup_order_alert_failures=settings.order_lookup_order_alert_failures,
             lookup_order_failure_budget=settings.order_lookup_order_failure_budget,
             lookup_page_failure_budget=settings.order_lookup_page_failure_budget,
+            alert_page_cap=settings.alert_page_cap,
+            alert_guard_cap=settings.alert_guard_cap,
+            alert_stale_cap=settings.alert_stale_cap,
+            alert_page_window_minutes=settings.alert_page_window_minutes,
+            complaint_page_limit=settings.complaint_page_limit,
+            complaint_page_window_minutes=settings.complaint_page_window_minutes,
         )
 
 

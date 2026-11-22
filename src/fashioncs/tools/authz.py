@@ -36,6 +36,8 @@ from fashioncs.db.models import Conversation, Customer, Order
 from fashioncs.db.operations import (
     AlertKind,
     LookupOutcome,
+    NewAlert,
+    add_alert,
     alert_raised_since,
     caller_failures_since,
     caller_lookups_since,
@@ -45,7 +47,6 @@ from fashioncs.db.operations import (
     lock_page_lookups,
     order_failures_since,
     page_failures_since,
-    raise_alert,
     record_lookup,
 )
 from fashioncs.db.orders import get_order
@@ -239,5 +240,7 @@ async def _alert_once(
     at_count = failures if exact else None
     if await alert_raised_since(session, kind, subject, since, at_count):
         return False
-    raise_alert(session, kind, subject, ctx.conversation_id, failures, now)
+    alert = NewAlert(kind, subject, ctx.conversation_id, ctx.caller.page_id, failures)
+    # Capped counts as notified: the page's cap marker told staff.
+    await add_alert(session, alert, now, ctx.limits.alert_cap())
     return True

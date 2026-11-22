@@ -308,6 +308,9 @@ class Conversation(Base):
     takeover: Mapped[bool] = mapped_column(Boolean, server_default=false())
     takeover_at: Mapped[datetime | None] = mapped_column(Tz)
     takeover_source: Mapped[str | None] = mapped_column(String(16))
+    # The inbound high-water mark when the takeover started: customer turns from
+    # this seq on wait for staff (the stale-takeover sweep).
+    takeover_seq: Mapped[int | None] = mapped_column(Integer)
     takeover_by: Mapped[str | None] = mapped_column(String(64))
     released_at: Mapped[datetime | None] = mapped_column(Tz)
     released_by: Mapped[str | None] = mapped_column(String(64))
@@ -321,7 +324,8 @@ class Conversation(Base):
     __table_args__ = (
         UniqueConstraint("channel", "page_id", "channel_user_id"),
         CheckConstraint(
-            "takeover_source IS NULL OR takeover_source IN ('handoff', 'staff')",
+            "takeover_source IS NULL OR "
+            "takeover_source IN ('handoff', 'staff', 'guard')",
             name="takeover_source",
         ),
     )
@@ -433,9 +437,12 @@ class OrderLookupAttempt(Base):
 class StaffAlert(Base):
     """A signal for staff, raised by a tool (delivered to staff in Phase 6).
 
-    ``subject`` is the caller key, the order id or the ticket id the alert is
-    about; ``failures`` is the count that crossed the threshold (0 for a handoff).
-    No phone digits and no customer text are stored. Staff acknowledge an alert
+    ``subject`` is the caller key, the order id, the ticket id or the
+    conversation id the alert is about (for ``alerts_capped``, the budget class);
+    ``failures`` is the count that crossed the threshold (0 for a handoff), the
+    message seq for a guard or stale alert, or the held-back attempts of a cap
+    marker. ``page_id`` is the page whose alert budgets it counts against. No
+    phone digits and no customer text are stored. Staff acknowledge an alert
     (``status`` ``acked``).
     ``conversation_id`` has no foreign key on purpose: the alert is written in the
     lookup's transaction, and nothing may make that transaction (and so the
@@ -456,16 +463,68 @@ class StaffAlert(Base):
     ticket_id: Mapped[str | None] = mapped_column(String(32))
     acked_at: Mapped[datetime | None] = mapped_column(Tz)
     acked_by: Mapped[str | None] = mapped_column(String(64))
+    # The page the alert came through: alerts are capped per page and window.
+    page_id: Mapped[str | None] = mapped_column(String(64))
     __table_args__ = (
         CheckConstraint(
             "kind IN ('requester_verification_failures', "
             "'order_verification_failures', 'page_verification_failures', "
-            "'handoff_opened', 'handoff_failed')",
+            "'handoff_opened', 'handoff_failed', 'abuse_flagged', 'rate_limited', "
+            "'takeover_stale', 'takeover_escalated', 'alerts_capped')",
             name="kind",
         ),
         CheckConstraint("priority IN ('low', 'normal', 'high')", name="priority"),
         CheckConstraint("status IN ('open', 'acked')", name="status"),
         Index(None, "kind", "subject", "created_at"),
+        Index(None, "page_id", "created_at"),
+    )
+
+
+class BotSwitch(Base):
+    """The kill switch: ``global`` or ``page:<id>``; disabled means the bot is silent.
+
+    Read on every turn and again right before a reply is recorded, so flipping
+    it needs no restart and reaches every worker.
+    """
+
+    __tablename__ = "bot_switches"
+    scope: Mapped[str] = mapped_column(String(80), primary_key=True)
+    disabled: Mapped[bool] = mapped_column(Boolean)
+    changed_by: Mapped[str] = mapped_column(String(64))
+    changed_at: Mapped[datetime] = mapped_column(Tz)
+    __table_args__ = (
+        CheckConstraint("scope = 'global' OR scope LIKE 'page:%'", name="scope"),
+    )
+
+
+class GuardEvent(Base):
+    """One pre-guard firing; unique per message so a redelivery counts once.
+
+    Ids and codes only: never the message text or what matched in it.
+    """
+
+    __tablename__ = "guard_events"
+    event_id: Mapped[int] = mapped_column(
+        BigInteger, Identity(always=True), primary_key=True
+    )
+    conversation_id: Mapped[str] = mapped_column(String(64))
+    page_id: Mapped[str] = mapped_column(String(64))
+    inbound_seq: Mapped[int] = mapped_column(Integer)
+    guard: Mapped[str] = mapped_column(String(16))
+    action: Mapped[str] = mapped_column(String(16))
+    at: Mapped[datetime] = mapped_column(Tz)
+    __table_args__ = (
+        CheckConstraint(
+            "guard IN ('kill_switch', 'window', 'abuse', 'rate_limit', 'vip', "
+            "'injection')",
+            name="guard",
+        ),
+        CheckConstraint(
+            "action IN ('silence', 'template', 'handoff', 'flag', 'log')",
+            name="action",
+        ),
+        UniqueConstraint("conversation_id", "inbound_seq", "guard"),
+        Index(None, "conversation_id", "guard", "at"),
     )
 
 
@@ -638,7 +697,11 @@ OPERATIONAL_TABLES: tuple[str, ...] = (
     "handoff_tickets",
     "order_lookup_attempts",
     "staff_alerts",
+    "guard_events",
 )
+# Operator controls: never written by a dataset load, not even with ``force``, so a
+# reseed can never switch a silenced bot back on.
+CONTROL_TABLES: tuple[str, ...] = ("bot_switches",)
 # The retrieval index: derived from knowledge and catalog, published by
 # ``fashioncs index`` and never touched by a dataset load (a reload makes the
 # catalog hash differ, so the product port reports the index stale instead).

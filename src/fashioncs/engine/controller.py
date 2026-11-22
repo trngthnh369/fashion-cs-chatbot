@@ -64,6 +64,9 @@ class TurnInput:
     text: str
     image_present: bool = False
     history: tuple[Message, ...] = ()
+    # The pre-guard's injection heuristic fired (``warn``): the turn is flagged
+    # whatever the model says, so the scoped tool loop stays off.
+    injection_flag: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -102,13 +105,17 @@ class Controller:
         text = turn.text.strip()
         if not text:
             raise ValueError("a turn needs text (image-only turns are not built)")
-        return await understand(
+        u = await understand(
             self.llm,
             text,
             teencode=self.teencode,
             history=turn.history,
             image_present=turn.image_present,
         )
+        if turn.injection_flag and not u.injection_suspected:
+            # Code raised it: the model can add the flag, never clear it.
+            return replace(u, injection_suspected=True)
+        return u
 
     async def flows_step(
         self, u: Understanding, decision: RouteDecision, memory: Memory

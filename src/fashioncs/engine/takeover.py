@@ -8,7 +8,16 @@ timeout (coordinator decision 2026-11-22). Release also drops any pending
 question through the state's compare-and-set, so a customer's "ok" after the
 release cannot confirm a draft that was quoted before staff stepped in.
 
-The Phase 6 adapter calls ``may_send`` right before the platform send.
+The Phase 6 adapter calls ``may_send`` right before the platform send; it also
+reads the kill switch (``bot_switches``), which staff flip with ``set_bot``.
+"Off" means silent: from the next message on no flow and no model call runs and
+no reply is recorded. A write a running turn already confirmed may still
+complete (its reply is withheld); a saved intent resumes once the bot is on.
+Messages that arrive while it is off are handled with nothing said: staff read
+them in the page inbox.
+A staff reply in the inbox is recorded with ``staff_replied`` (Phase 6: from the
+page echo): it answers the customer for the stale-takeover sweep and takes the
+chat if the bot still had it (exception-matrix row 20).
 """
 
 from __future__ import annotations
@@ -21,6 +30,8 @@ from typing import Literal
 import structlog
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from fashioncs.db.conversations import insert_staff_reply
+from fashioncs.db.guards import GLOBAL_SCOPE, bot_disabled, page_scope, set_switch
 from fashioncs.db.models import Conversation
 from fashioncs.db.operations import conversation_for_update, staff_takeover
 from fashioncs.engine.state import decode, encode
@@ -31,6 +42,7 @@ StaffResult = Literal["done", "unknown", "not_taken"]
 MAX_STAFF_ID = 64
 # Plain ids only: no spaces, newlines or escape sequences in the audit columns.
 STAFF_ID = re.compile(rf"[A-Za-z0-9._@-]{{1,{MAX_STAFF_ID}}}")
+PAGE_ID = re.compile(r"[A-Za-z0-9._-]{1,64}")
 
 
 @dataclass(frozen=True, slots=True)
@@ -63,7 +75,7 @@ async def take(
     async with sessions.begin() as session:
         found = await staff_takeover(session, conversation_id, staff, now)
     if found:
-        log.info("takeover_taken", conversation_id=conversation_id)
+        log.info("takeover_taken", conversation_id=conversation_id, by=staff)
     return "done" if found else "unknown"
 
 
@@ -95,16 +107,60 @@ async def release(
         row.released_at = now
         row.released_by = staff
         row.updated_at = now
-    log.info("takeover_released", conversation_id=conversation_id)
+    log.info("takeover_released", conversation_id=conversation_id, by=staff)
     return Released("done", dropped, kept)
 
 
+async def staff_replied(
+    sessions: async_sessionmaker[AsyncSession],
+    conversation_id: str,
+    by: str,
+    now: datetime,
+) -> StaffResult:
+    """Staff answered in the inbox: record it, and take the chat if not taken."""
+    staff = staff_id(by)
+    async with sessions.begin() as session:
+        row = await conversation_for_update(session, conversation_id)
+        if row is None:
+            return "unknown"
+        await insert_staff_reply(session, conversation_id, now)
+        await staff_takeover(session, conversation_id, staff, now)
+    log.info("staff_replied", conversation_id=conversation_id, by=staff)
+    return "done"
+
+
+def switch_scope(page_id: str | None) -> str:
+    """``global``, or ``page:<id>`` for a page id of plain characters."""
+    if page_id is None:
+        return GLOBAL_SCOPE
+    if PAGE_ID.fullmatch(page_id) is None:
+        raise ValueError("a page id of 1 to 64 letters, digits or ._-")
+    return page_scope(page_id)
+
+
+async def set_bot(
+    sessions: async_sessionmaker[AsyncSession],
+    scope: str,
+    disabled: bool,
+    by: str,
+    now: datetime,
+) -> None:
+    """Flip the kill switch; every worker reads it on the next turn and send."""
+    staff = staff_id(by)
+    async with sessions.begin() as session:
+        await set_switch(session, scope, disabled, staff, now)
+    log.warning("kill_switch", scope=scope, disabled=disabled, by=staff)
+
+
 async def may_send(session: AsyncSession, conversation_id: str) -> bool:
-    """Whether the bot may still send to this conversation (no takeover now).
+    """Whether the bot may still send here: no takeover and no kill switch now.
 
     A read, not a lock: between this check and the platform send staff can still
     take the chat. The Phase 6 adapter should hold the row (``FOR SHARE``) across
-    the send, or accept that one message may cross a takeover.
+    the send, or accept that one message may cross a takeover. The 24-hour
+    window is the adapter's own check (``guards.pre.window_open``).
     """
     row = await session.get(Conversation, conversation_id, populate_existing=True)
-    return row is not None and not row.takeover
+    if row is None or row.takeover:
+        return False
+    return not await bot_disabled(session, row.page_id)

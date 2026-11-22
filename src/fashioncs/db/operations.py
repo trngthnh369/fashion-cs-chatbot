@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
-from datetime import datetime
+from dataclasses import dataclass
+from datetime import datetime, timedelta
 from enum import StrEnum
+from typing import Literal
 
+import structlog
 from sqlalchemy import case, func, select, text, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -18,12 +21,16 @@ from fashioncs.db.models import (
     Turn,
 )
 
+log = structlog.get_logger(__name__)
+
 # Turn role of a customer message; the inbound high-water mark is its max seq.
 # Writer contract (Phase 6): whoever inserts an inbound turn must hold the
 # conversation row lock (SELECT ... FOR UPDATE) in the same transaction. Write
 # tools take that lock before reading the mark, so no message can land between
 # their commit-point check and their commit.
 INBOUND_ROLE = "customer"
+# A staff reply in the page inbox (Phase 6: recorded from the page echo).
+STAFF_ROLE = "staff"
 
 
 class LookupOutcome(StrEnum):
@@ -37,12 +44,18 @@ class AlertKind(StrEnum):
     PAGE_FAILURES = "page_verification_failures"
     HANDOFF_OPENED = "handoff_opened"
     HANDOFF_FAILED = "handoff_failed"
+    ABUSE_FLAGGED = "abuse_flagged"
+    RATE_LIMITED = "rate_limited"
+    TAKEOVER_STALE = "takeover_stale"
+    TAKEOVER_ESCALATED = "takeover_escalated"
+    ALERTS_CAPPED = "alerts_capped"
 
 
 ALERT_OPEN = "open"
 ALERT_ACKED = "acked"
 TAKEOVER_HANDOFF = "handoff"
 TAKEOVER_STAFF = "staff"
+TAKEOVER_GUARD = "guard"  # the abuse guard silenced it
 
 
 async def conversation_for_update(
@@ -105,9 +118,17 @@ async def ticket_by_key(session: AsyncSession, key: str) -> HandoffTicket | None
 
 
 async def set_takeover(
-    session: AsyncSession, conversation_id: str, at: datetime
+    session: AsyncSession,
+    conversation_id: str,
+    at: datetime,
+    seq: int,
+    source: str = TAKEOVER_HANDOFF,
 ) -> None:
-    """The handoff tool's takeover; one already in force (staff took it) stays."""
+    """Put the chat in takeover from ``seq`` on; one already in force stays.
+
+    ``seq`` is the inbound high-water mark the takeover starts at: customer
+    turns from there on wait for staff (the stale-takeover sweep).
+    """
     await session.execute(
         update(Conversation)
         .where(
@@ -117,7 +138,8 @@ async def set_takeover(
         .values(
             takeover=True,
             takeover_at=at,
-            takeover_source=TAKEOVER_HANDOFF,
+            takeover_source=source,
+            takeover_seq=seq,
             takeover_by=None,
             released_at=None,
             released_by=None,
@@ -131,8 +153,8 @@ async def staff_takeover(
 ) -> bool:
     """Staff take the conversation; False if it does not exist.
 
-    A takeover already in force keeps its source and time and records who now
-    holds it.
+    A takeover already in force keeps its source, time and start, and records
+    who now holds it.
     """
     row = await conversation_for_update(session, conversation_id)
     if row is None:
@@ -143,6 +165,7 @@ async def staff_takeover(
         row.takeover = True
         row.takeover_at = at
         row.takeover_source = TAKEOVER_STAFF
+        row.takeover_seq = await inbound_high_water_mark(session, conversation_id)
         row.takeover_by = by
         row.released_at = None
         row.released_by = None
@@ -151,14 +174,21 @@ async def staff_takeover(
 
 
 async def failed_handoff_takeover(
-    session: AsyncSession, conversation_id: str, inbound_seq: int, at: datetime
+    session: AsyncSession,
+    conversation_id: str,
+    inbound_seq: int,
+    at: datetime,
+    cap: AlertCap,
 ) -> None:
     """No ticket could be written: take the chat anyway and tell staff, once.
 
     Raised once per failed intent (``failures`` holds its message's seq), so a
-    crash and a retry of the same intent never raise it twice.
+    crash and a retry of the same intent never raise it twice; never capped.
     """
-    await set_takeover(session, conversation_id, at)
+    row = await conversation_for_update(session, conversation_id)
+    if row is None:  # pragma: no cover - the runner stored a message in it
+        raise RuntimeError("conversation vanished")
+    await set_takeover(session, conversation_id, at, inbound_seq)
     kind = AlertKind.HANDOFF_FAILED
     seen = await session.scalar(
         select(StaffAlert.alert_id)
@@ -170,40 +200,188 @@ async def failed_handoff_takeover(
         .limit(1)
     )
     if seen is None:
-        session.add(
-            StaffAlert(
-                kind=kind.value,
-                subject=conversation_id,
-                conversation_id=conversation_id,
-                failures=inbound_seq,
-                status=ALERT_OPEN,
-                created_at=at,
-                priority="high",
-                ticket_id=None,
-            )
+        alert = NewAlert(
+            kind,
+            conversation_id,
+            conversation_id,
+            row.page_id,
+            failures=inbound_seq,
+            priority="high",
         )
+        await add_alert(session, alert, at, cap)
 
 
-def handoff_alert(
-    session: AsyncSession,
-    ticket_id: str,
-    conversation_id: str,
-    priority: str,
-    at: datetime,
-) -> None:
-    """The staff signal for a new ticket (never for a replay of one)."""
-    session.add(
-        StaffAlert(
-            kind=AlertKind.HANDOFF_OPENED.value,
-            subject=ticket_id,
-            conversation_id=conversation_id,
-            failures=0,
-            status=ALERT_OPEN,
-            created_at=at,
-            priority=priority,
-            ticket_id=ticket_id,
+# --- the one way an alert is written: under per-page budgets -----------------------
+
+
+class AlertBudget(StrEnum):
+    """Alerts are budgeted per page in classes, so one class cannot starve another.
+
+    A flood of guard alerts (fake identities being abusive or fast) can never
+    use up the budget real handoffs need, and stale-takeover alerts have their
+    own budget too.
+    """
+
+    HANDOFF = "handoff"  # tickets and phone-verification failures
+    GUARD = "guard"  # abuse and rate-limit flags
+    STALE = "stale"  # the sweep's first level
+    ESCALATION = "escalation"  # the sweep's second level: never starved by the first
+
+
+BUDGET_OF: dict[AlertKind, AlertBudget] = {
+    AlertKind.REQUESTER_FAILURES: AlertBudget.HANDOFF,
+    AlertKind.ORDER_FAILURES: AlertBudget.HANDOFF,
+    AlertKind.PAGE_FAILURES: AlertBudget.HANDOFF,
+    AlertKind.HANDOFF_OPENED: AlertBudget.HANDOFF,
+    AlertKind.ABUSE_FLAGGED: AlertBudget.GUARD,
+    AlertKind.RATE_LIMITED: AlertBudget.GUARD,
+    AlertKind.TAKEOVER_STALE: AlertBudget.STALE,
+    AlertKind.TAKEOVER_ESCALATED: AlertBudget.ESCALATION,
+}
+# Never capped: a customer left without any ticket, and the cap markers.
+UNCAPPED = frozenset({AlertKind.HANDOFF_FAILED, AlertKind.ALERTS_CAPPED})
+
+
+@dataclass(frozen=True, slots=True)
+class AlertCap:
+    """Per page and ``window``: the most alerts each budget class may raise.
+
+    Escalations get a budget of the same size as stale alerts, of their own.
+    """
+
+    handoff: int
+    guard: int
+    stale: int
+    window: timedelta
+
+    def of(self, budget: AlertBudget) -> int:
+        return {
+            AlertBudget.HANDOFF: self.handoff,
+            AlertBudget.GUARD: self.guard,
+            AlertBudget.STALE: self.stale,
+            AlertBudget.ESCALATION: self.stale,
+        }[budget]
+
+
+@dataclass(frozen=True, slots=True)
+class NewAlert:
+    kind: AlertKind
+    subject: str
+    conversation_id: str
+    page_id: str
+    failures: int = 0
+    priority: str = "normal"
+    ticket_id: str | None = None
+
+
+AlertStatus = Literal["raised", "capped"]
+
+
+async def lock_page_alerts(session: AsyncSession, page_id: str) -> None:
+    """Serialise alerts on one page; taken after the conversation row lock."""
+    await session.execute(
+        text("SELECT pg_advisory_xact_lock(hashtextextended(:key, 0))"),
+        {"key": f"page_alerts:{page_id}"},
+    )
+
+
+async def budget_used_since(
+    session: AsyncSession, page_id: str, budget: AlertBudget, since: datetime
+) -> int:
+    kinds = [k.value for k, b in BUDGET_OF.items() if b is budget]
+    value = await session.scalar(
+        select(func.count()).where(
+            StaffAlert.page_id == page_id,
+            StaffAlert.created_at >= since,
+            StaffAlert.kind.in_(kinds),
         )
     )
+    return int(value or 0)
+
+
+def _exempt(alert: NewAlert) -> bool:
+    # A high-priority ticket (a VIP, a complaint under the complaint limit) is
+    # never held back by the cap: only the complaint limit collapses it.
+    return alert.kind is AlertKind.HANDOFF_OPENED and alert.priority == "high"
+
+
+async def add_alert(
+    session: AsyncSession,
+    alert: NewAlert,
+    at: datetime,
+    cap: AlertCap,
+    *,
+    collapse: bool = False,
+) -> AlertStatus:
+    """Write ``alert`` unless its budget class is spent (``collapse``: it is anyway).
+
+    A capped alert is not written. The page's open ``alerts_capped`` marker for
+    that class counts it in ``failures`` (held-back attempts: the sweep retries a
+    held-back stale alert on every run, so there it counts runs, not chats);
+    once staff acknowledge the marker, the next overflow opens a new one, so
+    overflow is never silent. Callers treat ``capped`` as notified.
+    """
+    await lock_page_alerts(session, alert.page_id)
+    if alert.kind not in UNCAPPED:
+        budget = BUDGET_OF[alert.kind]
+        since = at - cap.window
+        spent = not _exempt(alert) and await budget_used_since(
+            session, alert.page_id, budget, since
+        ) >= cap.of(budget)
+        if collapse or spent:
+            await _cap_marker(session, alert, budget, at)
+            log.warning("alert_capped", kind=alert.kind.value, collapsed=collapse)
+            return "capped"
+    session.add(
+        StaffAlert(
+            kind=alert.kind.value,
+            subject=alert.subject,
+            conversation_id=alert.conversation_id,
+            page_id=alert.page_id,
+            failures=alert.failures,
+            status=ALERT_OPEN,
+            created_at=at,
+            priority=alert.priority,
+            ticket_id=alert.ticket_id,
+        )
+    )
+    await session.flush()
+    return "raised"
+
+
+async def _cap_marker(
+    session: AsyncSession, alert: NewAlert, budget: AlertBudget, at: datetime
+) -> None:
+    """One open marker per page and budget class, counting what it held back."""
+    kind = AlertKind.ALERTS_CAPPED
+    marker = await session.scalar(
+        select(StaffAlert)
+        .where(
+            StaffAlert.kind == kind.value,
+            StaffAlert.page_id == alert.page_id,
+            StaffAlert.subject == budget.value,
+            StaffAlert.status == ALERT_OPEN,
+        )
+        .with_for_update()
+        .limit(1)
+    )
+    if marker is not None:
+        marker.failures = marker.failures + 1
+        return
+    session.add(
+        StaffAlert(
+            kind=kind.value,
+            subject=budget.value,
+            conversation_id=alert.conversation_id,
+            page_id=alert.page_id,
+            failures=1,
+            status=ALERT_OPEN,
+            created_at=at,
+            priority="high",
+            ticket_id=None,
+        )
+    )
+    await session.flush()
 
 
 async def count_open_alerts(session: AsyncSession) -> int:
@@ -369,23 +547,3 @@ async def alert_raised_since(
         query = query.where(StaffAlert.failures == failures)
     found = await session.scalar(query.limit(1))
     return found is not None
-
-
-def raise_alert(
-    session: AsyncSession,
-    kind: AlertKind,
-    subject: str,
-    conversation_id: str,
-    failures: int,
-    at: datetime,
-) -> None:
-    session.add(
-        StaffAlert(
-            kind=kind.value,
-            subject=subject,
-            conversation_id=conversation_id,
-            failures=failures,
-            status=ALERT_OPEN,
-            created_at=at,
-        )
-    )

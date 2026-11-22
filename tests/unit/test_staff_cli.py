@@ -1,4 +1,5 @@
-"""The staff commands refuse bad staff, conversation and alert ids up front."""
+"""Staff and kill-switch commands refuse bad staff, conversation, alert and page ids
+up front."""
 
 from __future__ import annotations
 
@@ -27,6 +28,11 @@ def _no_database(*args: object) -> None:
         ["staff", "release", "x" * 65, "--by", "ann"],
         ["staff", "ack", "0", "--by", "ann"],
         ["staff", "ack", str(2**63), "--by", "ann"],
+        ["staff", "replied", "fb:p:u", "--by", "ann\nfake"],
+        ["staff", "replied", "cv-1; drop", "--by", "ann"],
+        ["bot", "off", "--by", " "],
+        ["bot", "off", "--by", "ann", "--page", "p 1"],
+        ["bot", "on", "--by", "ann", "--page", "x" * 65],
     ],
 )
 def test_a_staff_command_refuses_bad_ids_before_any_database_work(
@@ -43,5 +49,13 @@ def test_staff_commands_are_listed() -> None:
     result = runner.invoke(cli.app, ["staff", "--help"])
 
     assert result.exit_code == 0
-    for command in ("take", "release", "alerts", "ack"):
+    for command in ("take", "release", "alerts", "ack", "replied", "sweep"):
+        assert command in result.output
+
+
+def test_bot_switch_commands_are_listed() -> None:
+    result = runner.invoke(cli.app, ["bot", "--help"])
+
+    assert result.exit_code == 0
+    for command in ("off", "on", "status"):
         assert command in result.output

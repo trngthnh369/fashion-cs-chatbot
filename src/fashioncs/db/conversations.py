@@ -17,7 +17,11 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from fashioncs.db.models import Conversation, Turn
-from fashioncs.db.operations import INBOUND_ROLE, conversation_for_update
+from fashioncs.db.operations import (
+    INBOUND_ROLE,
+    STAFF_ROLE,
+    conversation_for_update,
+)
 
 REPLY_ROLE = "bot"
 CONVERSATION_PREFIX = "cv-"
@@ -125,6 +129,28 @@ async def insert_reply(
             created_at=now,
         )
     )
+
+
+async def insert_staff_reply(
+    session: AsyncSession, conversation_id: str, now: datetime
+) -> int:
+    """A staff reply in the inbox (caller holds the row lock); its text stays there.
+
+    It answers every customer turn before it for the stale-takeover sweep.
+    """
+    seq = await _next_seq(session, conversation_id)
+    session.add(
+        Turn(
+            turn_id=f"{conversation_id}-{seq}",
+            conversation_id=conversation_id,
+            seq=seq,
+            role=STAFF_ROLE,
+            text="",
+            created_at=now,
+        )
+    )
+    await session.flush()
+    return seq
 
 
 async def customer_history(

@@ -108,6 +108,44 @@ class Settings(BaseSettings):
     # direct access). With one fanpage this is a page-wide lever: owner decision.
     order_lookup_page_failure_budget: int = Field(default=50, ge=1)
 
+    # Staff alerts (Phase 5), budgeted per page and window in three classes:
+    # handoffs and verification failures (alert_page_cap; a high-priority ticket
+    # is never held back), guard flags (alert_guard_cap) and stale takeovers
+    # (alert_stale_cap, and as much again for escalations). Past a budget one open
+    # ``alerts_capped`` marker per class
+    # counts what was held back; ``handoff_failed`` is never capped. A complaint
+    # ticket on a page that had complaint_page_limit of them in its window raises
+    # no alert of its own: it collapses into the marker (complaints across
+    # identities).
+    alert_page_cap: int = Field(default=50, ge=1, le=10000)
+    alert_guard_cap: int = Field(default=20, ge=1, le=10000)
+    alert_stale_cap: int = Field(default=100, ge=1, le=10000)
+    alert_page_window_minutes: int = Field(default=60, ge=1, le=1440)
+    complaint_page_limit: int = Field(default=10, ge=1, le=10000)
+    complaint_page_window_minutes: int = Field(default=60, ge=1, le=1440)
+
+    # Pre-guards (Phase 5). The messaging window is the platform's: at most 24 h.
+    guard_window_hours: int = Field(default=24, ge=1, le=24)
+    # Per conversation: more than rate_max_messages customer messages in the window
+    # get one notice, then silence until the window frees.
+    guard_rate_max_messages: int = Field(default=20, ge=1, le=1000)
+    guard_rate_window_minutes: int = Field(default=5, ge=1, le=1440)
+    # Abuse strikes are counted in this window: the first warns, the next silences.
+    guard_abuse_window_hours: int = Field(default=24, ge=1, le=720)
+    # A VIP chat is handed off again only after this long without a VIP ticket.
+    guard_vip_cooldown_hours: int = Field(default=24, ge=1, le=720)
+    # Injection heuristic: ``log`` records it, ``warn`` also flags the turn (no tool
+    # loop), ``block`` answers with a fixed redirect and no model call.
+    guard_injection_action: Literal["log", "warn", "block"] = "warn"
+    # Longer messages are cut to this at ingress, so the lexicons, the stored turn
+    # and the model all read the same text.
+    guard_scan_max_chars: int = Field(default=2000, ge=100, le=20000)
+
+    # Stale takeover: a customer message waiting for staff this long re-alerts
+    # staff; past the second threshold it escalates. Never an automatic release.
+    takeover_stale_minutes: int = Field(default=30, ge=1, le=10080)
+    takeover_escalate_minutes: int = Field(default=120, ge=1, le=10080)
+
     @field_validator("knowledge_dir")
     @classmethod
     def _anchor_knowledge_dir(cls, value: Path) -> Path:
@@ -159,6 +197,18 @@ class Settings(BaseSettings):
         return self
 
     @model_validator(mode="after")
+    def _escalate_after_stale(self) -> Self:
+        # The escalation is the second signal: it must come after the re-alert.
+        if self.takeover_escalate_minutes <= self.takeover_stale_minutes:
+            raise ValueError(
+                "takeover_escalate_minutes must exceed takeover_stale_minutes"
+            )
+        if self.complaint_page_limit > self.alert_page_cap:
+            # The complaint limit is meant to trip before the page-wide cap.
+            raise ValueError("complaint_page_limit must not exceed alert_page_cap")
+        return self
+
+    @model_validator(mode="after")
     def _prod_is_hardened(self) -> Self:
         if self.app_mode != "prod":
             return self
@@ -168,6 +218,9 @@ class Settings(BaseSettings):
             raise ValueError(
                 f"prod requires anthropic_base_url on {ANTHROPIC_API_HOST}"
             )
+        if self.guard_injection_action == "log":
+            # ``log`` is for tuning the lexicon offline; prod at least flags.
+            raise ValueError("prod requires guard_injection_action warn or block")
         return self
 
     def database_url(self) -> URL:

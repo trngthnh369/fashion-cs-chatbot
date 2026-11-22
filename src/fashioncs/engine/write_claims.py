@@ -117,6 +117,26 @@ class ComplaintHandedOff:
     """Only after ``handoff_to_staff`` returned a ticket for a complaint."""
 
 
+@dataclass(frozen=True, slots=True)
+class AbuseWarning:
+    """The abuse guard's one warning (first strike); fixed text, no model call."""
+
+
+@dataclass(frozen=True, slots=True)
+class RateNotice:
+    """The rate limit's one notice per window; staff get a ``rate_limited`` alert."""
+
+
+@dataclass(frozen=True, slots=True)
+class InjectionRedirect:
+    """The injection guard's reply in ``block`` mode: a plain, polite redirect."""
+
+
+@dataclass(frozen=True, slots=True)
+class VipGreeting:
+    """A VIP's greeting; the handoff's acknowledgement follows it."""
+
+
 WriteSegment = (
     DraftSummary
     | DraftAck
@@ -131,6 +151,10 @@ WriteSegment = (
     | ProductsFound
     | ComplaintHeard
     | ComplaintHandedOff
+    | AbuseWarning
+    | RateNotice
+    | InjectionRedirect
+    | VipGreeting
 )
 
 # The same classes as a tuple, for ``isinstance`` dispatch in ``engine.render``.
@@ -148,6 +172,10 @@ WRITE_TYPES = (
     ProductsFound,
     ComplaintHeard,
     ComplaintHandedOff,
+    AbuseWarning,
+    RateNotice,
+    InjectionRedirect,
+    VipGreeting,
 )
 
 METHODS: dict[Language, dict[Method, str]] = {
@@ -339,6 +367,37 @@ def write_sentence(segment: WriteSegment, reg: Register, language: Language) -> 
                 f"liên hệ {a} sớm nhất"
             )
         return "We have passed this to our staff as a priority; they will contact you"
+    if isinstance(segment, AbuseWarning):
+        if vi:
+            return (
+                f"{s} luôn sẵn lòng hỗ trợ {a}, mong {a} trao đổi lịch sự để {s} "
+                f"giúp {a} tốt nhất nha"
+            )
+        return (
+            "We are always happy to help; please keep the conversation respectful "
+            "so we can assist you"
+        )
+    if isinstance(segment, RateNotice):
+        if vi:
+            return (
+                f"{s} đã nhận các tin nhắn của {a}, {a} chờ {s} một chút để {s} xem "
+                "và phản hồi nha"
+            )
+        return "We have your messages; please give us a moment to read them and reply"
+    if isinstance(segment, InjectionRedirect):
+        if vi:
+            return (
+                f"{s} hỗ trợ {a} về sản phẩm, đơn hàng và chính sách của shop ạ, "
+                f"{a} cần {s} giúp gì nha"
+            )
+        return (
+            "We can help with our products, orders and store policies; "
+            "what do you need?"
+        )
+    if isinstance(segment, VipGreeting):
+        if vi:
+            return f"{s} chào {a} ạ, {a} cứ nhắn yêu cầu của mình cho {s} nha"
+        return "Hello and welcome back; please tell us what you need"
     if isinstance(segment, StaffWillHelp):
         if vi:
             return f"{s} đã chuyển cho nhân viên, nhân viên sẽ liên hệ hỗ trợ {a} nha"

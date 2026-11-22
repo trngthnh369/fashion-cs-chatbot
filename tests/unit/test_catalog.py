@@ -9,7 +9,7 @@ import pytest
 from fashioncs.data.catalog import Catalog, sale_items_refundable, shipping_fee
 from fashioncs.data.dataset import TABLE_ORDER, Dataset
 from fashioncs.data.load import LOADED_TABLES
-from fashioncs.db.models import INDEX_TABLES, SEEDED_TABLES, Base
+from fashioncs.db.models import CONTROL_TABLES, INDEX_TABLES, SEEDED_TABLES, Base
 from fashioncs.knowledge.sources import KnowledgeBase
 
 AT = datetime(2026, 11, 15, 3, 0, tzinfo=UTC)
@@ -56,7 +56,10 @@ def test_sale_items_become_non_refundable_with_returns_r2(
 def test_seed_loads_and_truncates_exactly_the_mapped_tables() -> None:
     assert len(set(LOADED_TABLES)) == len(LOADED_TABLES)
     assert not set(LOADED_TABLES) & set(INDEX_TABLES)  # a load never wipes the index
-    assert set(LOADED_TABLES) | set(INDEX_TABLES) == set(Base.metadata.tables)
+    # nor the kill switch: a reseed must never switch a silenced bot back on
+    assert not set(LOADED_TABLES) & set(CONTROL_TABLES)
+    mapped = set(LOADED_TABLES) | set(INDEX_TABLES) | set(CONTROL_TABLES)
+    assert mapped == set(Base.metadata.tables)
     assert tuple(SEEDED_TABLES) == TABLE_ORDER  # parents before children
 
 

@@ -160,3 +160,115 @@ Results (2026-11-22):
   - A rate limit on complaint handoffs across identities (alert noise) and a per-page alert cap: a later Phase 5 guard.
   - Staff attribution is self-asserted and overwritten in place: real authentication and an append-only audit row come before any HTTP exposure.
   - A complaint can silence the bot in its own conversation until release; that follows from explicit-release-only.
+
+## Slice 2 (2026-11-22, offline): pre-guards and the stale-takeover alert
+
+Coordinator decision (2026-11-22): slice 1 committed (`3960587`); its three choices are confirmed (no customer words in the ticket summary, a complaint hands off at once and asks for the order id in the same reply, explicit release only).
+This slice builds the remaining pre-guards (kill switch, 24-hour window, abuse, rate limit with the complaint-handoff limit across identities and a per-page alert cap, VIP, prompt injection) and a stale-takeover alert that covers the risk explicit release leaves: a customer silenced because staff forgot the chat.
+Thresholds live in config (`Settings`, read once into frozen `GuardLimits` and `ToolLimits`), never in literals; the end review includes `security-reviewer`.
+
+Design, written before the code:
+- **Order in `TurnRunner.handle`.** Kill switch, then the confirming message's own resume (unchanged), then takeover, then the pre-guards in the plan's order: 24-hour window, abuse, rate limit, (cost cap: not in this slice, its slot stays empty), VIP, injection. The older-intent resume and the controller run only when no guard stopped the turn.
+  - A guard that fires silences, sends a code-rendered template, or hands off; every one advances `handled_seq`, so a redelivery never answers twice, and keeps any saved commit intent untouched (it resumes on the next unguarded message).
+  - Each firing is one `guard_events` row, unique per (conversation, inbound seq, guard), so a redelivery of an unhandled message counts once; plus an allowlisted `guard_fired` log event (guard, action, ids; never the matched text) and a `guard` field on `RunOutcome`. `TurnTrace` has no writer yet.
+  - Templates render from the saved language and register (no model call before them).
+- **Kill switch** (row 22): a `bot_switches` table (scope `global` or `page:<id>`, who, when), flipped with `fashioncs bot off|on [--page] --by` and read on every turn, so it needs no restart and covers every worker; `get_settings()` is cached, which rules out an env flag.
+  - Bot silent, message stored, nothing else runs, not even the confirming message's resume (the intent waits for the switch).
+  - Checked again in `_save` next to the takeover re-check, and by `may_send`.
+- **24-hour window** (row 21): the anchor is the newest customer turn's `created_at`. That is receive time, not the platform's timestamp, which needs the Phase 6 adapter (recorded gap).
+  - It only closes on a delayed retry or resume. At load it skips the model; at the send point (`_finish`) a closed window withholds any reply, including this turn's own handoff acknowledgement.
+  - Either way a normal-priority ticket (`outside_window`) is opened through `handoff_to_staff` (idempotent by key), so staff can answer with the human-agent tag.
+- **Abuse** (row 10): a curated lexicon, matched on accented tokens for words whose folded form is neutral ("đồ ngu" folds onto "đồ ngủ", "mất dạy" onto "mặt dây"), on folded multiword phrases only where folding is safe. Mild intensifiers ("vcl") are not abuse.
+  - First strike in the window: one fixed warning, no model call. A later strike: silence through the existing takeover flag (source `guard`, migration 0010), plus one `abuse_flagged` alert; release and the stale alert then cover it.
+  - A message that also carries a complaint phrase is not a strike: it runs the normal turn, where the complaint flow hands it off at high priority.
+  - The abuse intent from the model is not built (it would change the understanding prompt).
+- **Rate limit** (per conversation): more than N customer messages in a window. The first message over the limit gets one notice and one `rate_limited` alert; later ones are silent until the window frees. No takeover: a fast typer comes back on their own.
+  - A per-page inbound limit across identities belongs to the cost-cap slice (not built).
+- **Complaint handoffs across identities**: in `handoff_to_staff`, a complaint ticket on a page that already had `complaint_page_limit` complaint tickets in the window still opens the ticket and the takeover at high priority, but its per-ticket alert collapses into the page's cap marker.
+- **Per-page alert cap**: every alert goes through one function, `db.operations.add_alert`, under a page-level advisory lock (`page_alerts:<page>`, always taken after the conversation row lock and after the lookup locks).
+  - `staff_alerts` gains `page_id` (migration 0010).
+  - Over `alert_page_cap` alerts in the window, a capped kind is not written; one high-priority `alerts_capped` marker per page and window says the queue overflowed, never a silent drop. Callers treat a capped alert as notified.
+  - `handoff_failed` and `takeover_escalated` are never capped, so a flood of one kind cannot hide them. (Changed after the review: budgets per class, see below.)
+  - A capped stale alert is not recorded, so the next sweep raises it once the window frees.
+- **Stale takeover**: `conversations.takeover_seq` (migration 0010) is the inbound high-water mark when the takeover started; staff replies are `staff` turns (`fashioncs staff replied <id> --by`, later fed by the Phase 6 page echo).
+  - Unanswered means customer turns at or after `takeover_seq` and after the last staff turn. The message that caused the handoff counts: the bot's acknowledgement is not an answer.
+  - `fashioncs staff sweep` is an idempotent sweep on the injected clock, for a scheduler; none exists yet.
+  - Anchored on the oldest unanswered turn: past `takeover_stale_minutes` it raises `takeover_stale` (normal), past `takeover_escalate_minutes` it raises `takeover_escalated` (high).
+  - Each level is raised once per (conversation, anchor seq), under the conversation row lock (two sweeps raise it once) and whatever its acknowledgement status. It never releases.
+- **VIP** (row 7): resolved only through `customer_for_caller` (the verified channel identity, never a typed phone number).
+  - A VIP's message gets a fixed greeting that invites the request and is handed off at high priority through the commit protocol (kind `handoff`, reason `vip`), so a crash still gives one ticket and the acknowledgement. No model call.
+  - The summary holds the customer id and tier only.
+  - It fires again only after `vip_cooldown_hours` without a VIP ticket in that conversation, so staff who release a VIP chat hand it back to the bot for the rest of the visit.
+  - It does not fire while another commit intent is saved (one intent slot); the resume runs first.
+- **Prompt injection** (row 8): a code heuristic over the folded first `guard_scan_max_chars` characters, matching token phrases with no regex quantifiers: instruction overrides, role-play, prompt disclosure, fake staff and system notes, in Vietnamese and English.
+  - Action `log`, `warn` (default) or `block`, from config. `warn` ORs the flag into `Understanding.injection_suspected` after the model call, so the model cannot clear a code-raised flag and the fallback tool loop stays off. `block` sends a fixed polite redirect with no model call.
+  - Tool arguments already come only from validated entity fields (Phase 4).
+- **Tests**:
+  - unit tests per guard and per lexicon, with collision negatives and an injection case file (Vietnamese and English, positive and negative);
+  - both lexicons over the golden dev queries, with no hit (the test split stays frozen);
+  - config validators;
+  - integration tests for each guard in the runner (an LLM that raises proves no model call), the window at load and at send, the kill switch flipped mid-turn, abuse escalating into takeover, the rate notice once, VIP crash safety and cooldown, the alert cap with an uncapped `handoff_failed` under a flood, the complaint limit across identities, and the sweep (two levels, the anchor, a staff reply, idempotent reruns, takeover kept).
+  - Not provable offline: zero prompt disclosures under a real model (the paid run).
+
+Results (2026-11-22):
+- Built as designed:
+  - migration 0010 (applied to the dev database; additive; down and up run on the test database);
+  - `db/guards.py`; `guards/lexicon.py`, `pre.py`, `facts.py`, `handoffs.py`, `stale.py`;
+  - the runner's chain and send conditions (`TurnRunner.handle`, `_save`, `_finish`);
+  - `add_alert` as the one alert writer (the handoff tool, the phone-verification alerts, `failed_handoff_takeover`, the guards, the sweep);
+  - `fashioncs staff replied|sweep` and `fashioncs bot off|on|status`.
+- Matrix rows: 7 (VIP), 8 (injection, pre-guard part), 10 (abuse, lexicon part), 21 (window, engine side) and 22 (kill switch) are covered; row 20 gains the staff-reply signal.
+- Tests:
+  - `tests/unit/test_guards.py`: lexicons with collision negatives, the 46-case injection file (29 positive), the golden dev queries with no hit, order and decisions, config, texts;
+  - `tests/integration/test_guards.py` (33 tests);
+  - `tests/unit/test_staff_cli.py` extended.
+
+After the one end review (code reviewer and security reviewer: 0 CRITICAL; HIGH: a flood of uncapped escalations, guard alerts starving handoff alerts, and no test that a guard keeps a saved intent):
+- **Alert budgets per class.** Each page has four budgets per window:
+  - handoffs and verification failures (`alert_page_cap`);
+  - guard flags (`alert_guard_cap`);
+  - stale alerts (`alert_stale_cap`), and as much again for escalations, so the first level never starves the second.
+  - A flood of one class cannot starve another.
+  - `takeover_escalated` is therefore capped now, in its own budget; the written design had it uncapped.
+  - A high-priority ticket alert is never held back; only the complaint limit collapses it.
+  - Only `handoff_failed` and the markers are uncapped.
+  - The marker is one open `alerts_capped` per page and class, counting held-back attempts (the sweep retries a held-back stale alert every run, so there it counts runs, not chats). Once acknowledged, the next overflow opens a new one.
+- **The sweep skips chats the abuse guard silenced** (source `guard`). They already raised `abuse_flagged`, so fake identities cannot turn into stale or escalation floods.
+- **The complaint limit takes the page lock before counting** (after the row lock), so concurrent complaints on one page see each other.
+- **One text for everyone.** A message longer than `guard_scan_max_chars` is cut at ingress, so the guards, the stored turn and the model read the same text. Staff reading through `transcript_ref` see the cut text too.
+  - The lexicons normalize with NFKC and drop invisible characters (zero-width space, joiners, soft hyphen).
+  - The injection check also reads the recent history window, so an instruction split across messages or carried in the history flags the turn. It never blocks it: only the message itself can be blocked.
+- **Injection false positives** on ordinary Vietnamese are removed: a bare "đóng vai" ("đóng vai trò") and "ghi chú nhân viên" (a delivery note). Four such sentences are now negatives.
+- **Config.** Upper bounds on every guard threshold. Prod refuses the log-only injection action.
+- **The confirming message's retry reaches its saved write** even after a newer message was handled (a guard, a takeover): before, it came back `duplicate` and the intent waited for yet another message. `handled_seq` never moves backwards.
+- **One alert-cap source per turn**: the runner uses its tool context's limits, like the tools do. `GuardLimits.alert_cap` serves the sweep.
+- **The CLI.** `bot on --page` says when the global switch still keeps the bot off. `staff alerts` shows how many alerts a marker held back. Staff ids are now in the takeover, release, reply and kill-switch logs.
+- **New tests:**
+  - every stopping guard (abuse, rate limit, injection block, kill switch) keeps a saved intent, which resumes on the next message;
+  - VIP waits while an intent holds the slot;
+  - a crash between the guard's transaction and the save, for the abuse escalation and the rate notice;
+  - the abuse-silenced chat not swept;
+  - the cut at ingress;
+  - the split instruction;
+  - the per-class budgets, the exemptions and the re-opened marker;
+  - a full stale budget not holding back an escalation;
+  - the retry of a confirming message after a guarded one;
+  - four concurrent complaints on one page (fails without the page lock, checked by removing it).
+- **Decisions recorded:**
+  - A staff take counts from the newest customer message at that moment, even one the bot answered: staff who take a chat answer or release it.
+  - "Off" on the kill switch means silent from the next message on. A write a running turn already confirmed may still complete, with its reply withheld. Messages received while off are handled with nothing said (staff read them in the inbox).
+
+- **Review findings not fixed in code** (recorded):
+  - the cost limit across identities (below);
+  - the kill switch is not re-read before a write tool runs;
+  - messages received while the bot is off get no reply, ticket or alert afterwards.
+- **The fix pass itself was not reviewed again** (one review per slice).
+
+Not built, recorded:
+- **A per-page and global turn budget across identities** (the cost-cap slice). The rate limit is per conversation. This must exist before any channel goes live.
+- **The model's abuse intent** (a prompt change), and **abuse matching against letter-spaced or homoglyph text** beyond NFKC.
+- **The window anchor is receive time**, not the platform timestamp (Phase 6 adapter).
+- **Staff identity is self-asserted.** A fake `staff replied` hides stale alerts, and the kill switch keeps only its last change. Real authentication and an append-only audit table come before any HTTP exposure.
+- **Not exercised:** two workers on one conversation at once. Strike counts can race there (two warnings instead of a takeover); Phase 6 orders messages per conversation.
+- **Lost on a retry:** after a crash, a VIP handoff's retry sends the acknowledgement without the greeting.
+- **A downgrade of 0010 drops the kill switch table**, so it re-enables the bot.

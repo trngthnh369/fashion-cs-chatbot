@@ -3,21 +3,31 @@
 Never blocked by newer customer messages (no commit-point check): a handoff is the
 safe outcome, and later messages are attached to its ticket (Phase 6). A new
 ticket raises one ``handoff_opened`` staff alert with its priority, in the same
-transaction; a replay raises none.
+transaction and under the per-page alert cap; a replay raises none.
+
+Complaints across identities: a complaint ticket on a page that already had
+``complaint_page_limit`` of them in the window is still opened, with its
+takeover and its priority, but its alert collapses into the page's cap marker,
+so a flood of complaints cannot flood staff with alerts.
 """
 
 from __future__ import annotations
 
 import hashlib
 import json
+from datetime import timedelta
 from enum import StrEnum
 
 from pydantic import Field
 
+from fashioncs.db.guards import page_tickets_since
 from fashioncs.db.models import HandoffTicket
 from fashioncs.db.operations import (
+    AlertKind,
+    NewAlert,
+    add_alert,
     get_draft,
-    handoff_alert,
+    lock_page_alerts,
     set_takeover,
     ticket_by_key,
 )
@@ -47,6 +57,7 @@ class HandoffReason(StrEnum):
     VIP = "vip"
     POLICY_EXCEPTION = "policy_exception"
     VERIFICATION_FAILED = "verification_failed"
+    OUTSIDE_WINDOW = "outside_window"  # the bot may no longer answer
     LOW_CONFIDENCE = "low_confidence"
     OUT_OF_SCOPE = "out_of_scope"
     OTHER = "other"
@@ -92,6 +103,17 @@ async def handoff_to_staff(inp: HandoffInput, ctx: ToolContext) -> Ok[HandoffRes
             if draft is None or draft.conversation_id != ctx.conversation_id:
                 raise ToolError(ErrorCode.INVALID_INPUT, "draft_id: not in this chat")
         ticket_id = TICKET_PREFIX + key[:TICKET_ID_CHARS].upper()
+        collapse = False
+        if inp.reason_code is HandoffReason.COMPLAINT:
+            window = timedelta(minutes=ctx.limits.complaint_page_window_minutes)
+            page = ctx.caller.page_id
+            # The page lock before the count (the row lock is already held), so
+            # concurrent complaints on one page see each other's tickets.
+            await lock_page_alerts(session, page)
+            recent = await page_tickets_since(
+                session, page, HandoffReason.COMPLAINT.value, now - window
+            )
+            collapse = recent >= ctx.limits.complaint_page_limit
         session.add(
             HandoffTicket(
                 ticket_id=ticket_id,
@@ -106,6 +128,14 @@ async def handoff_to_staff(inp: HandoffInput, ctx: ToolContext) -> Ok[HandoffRes
                 created_at=now,
             )
         )
-        await set_takeover(session, ctx.conversation_id, now)
-        handoff_alert(session, ticket_id, ctx.conversation_id, inp.priority.value, now)
+        await set_takeover(session, ctx.conversation_id, now, ctx.inbound_hwm)
+        alert = NewAlert(
+            AlertKind.HANDOFF_OPENED,
+            ticket_id,
+            ctx.conversation_id,
+            ctx.caller.page_id,
+            priority=inp.priority.value,
+            ticket_id=ticket_id,
+        )
+        await add_alert(session, alert, now, ctx.limits.alert_cap(), collapse=collapse)
     return ok(HandoffResult(ticket_id=ticket_id, takeover=True), ctx, "handoff_tickets")

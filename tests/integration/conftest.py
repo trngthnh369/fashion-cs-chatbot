@@ -27,7 +27,7 @@ from fashioncs.data.dataset import Dataset, vn_date
 from fashioncs.data.generate import generate
 from fashioncs.data.load import load_dataset
 from fashioncs.db.engine import create_engine, create_session_factory, warm_up
-from fashioncs.db.models import OPERATIONAL_TABLES
+from fashioncs.db.models import CONTROL_TABLES, OPERATIONAL_TABLES
 from fashioncs.knowledge.snapshot import PolicyContext
 from fashioncs.knowledge.sources import KnowledgeBase, load_knowledge
 from fashioncs.tools.base import (
@@ -129,7 +129,9 @@ async def seeded_engine(
     The load is a no-op when the dataset hash already matches.
     """
     engine = create_engine(settings)
-    tables = ", ".join(f'"{name}"' for name in OPERATIONAL_TABLES)
+    # The kill switch too: a test that silences the bot must not silence the next.
+    cleared = (*OPERATIONAL_TABLES, *CONTROL_TABLES)
+    tables = ", ".join(f'"{name}"' for name in cleared)
     async with engine.begin() as conn:
         # Constant table names from the model module, never user input.
         await conn.execute(text(f"TRUNCATE {tables}"))
