@@ -355,3 +355,35 @@ Recorded, not changed:
 - Whether the live ONNX model is the published generation's: only its output dimension is checked at load (`encoder.py`); a check against the generation's fingerprint is for the first owner-run live smoke.
 
 Kill-tests: the 10 of the slice and 11 of the fixes, all killed, the source restored byte for byte.
+
+## Slice 6 (2026-11-22, offline): the demo's run time
+
+Coordinator decision on s38 C1: the doubling of `fashioncs demo` (14 s to 31-34 s) is a regression to explain; if the never-emptied demo database is the cause, the demo may reset it.
+
+Measured (one profile run plus timers, `profile` stages, the development machine):
+- The run itself (`run_demo`) took 10.6 s, 13.0 s and 19.1 s in three runs within about 15 minutes, same code, same database.
+- The database is not the cause: `fashioncs_demo` held 38 conversations, 95 inbound and 76 outbound messages; creating, migrating and loading took under 1 s together.
+- The 11 beats (`drain`) are most of the run: 1890 statements per run at a `SELECT 1` round-trip of p50 1.70 ms, p95 2.73 ms; cProfile shows the time waiting on I/O (`GetQueuedCompletionStatus`), not in Python.
+- Imports were the other half: `import fashioncs.demo` took 8 s to 16 s, 3.8 s of it the Anthropic SDK the demo never calls (through `runtime` -> `llm.anthropic_client`).
+- The machine was loaded the whole afternoon (43% CPU with no run of ours, other agent panes and Docker; the full suite took 347 s, 690 s, 539 s and 428 s for the same tests): that is the doubling.
+  So the database is not reset.
+
+Fixed: the real ports moved from `runtime.py` into `production.py` (`build_llm`, `candidates`, `production_ports`, `build_http_graph`); `runtime.py` keeps the builders that take their ports, and only `serve.py` imports `production`.
+- Interleaved A/B in fresh processes, six rounds: imports went from 10.05-15.65 s (median 10.9 s) to 4.24-6.25 s (median 4.5 s).
+- The whole command through the CLI, three rounds each, interleaved: 24.6, 29.0 and 35.4 s before; 21.1, 21.2 and 29.2 s after.
+- Guard: `tests/unit/test_production.py` imports the CLI, the webhook app and the demo (and through it the runtime) in one fresh interpreter, and fails if the model SDK, the encoder runtime, `production` or our Graph client is loaded; `fashioncs.serve` must load them (kill-tested twice: an SDK import added back to `runtime`, a Graph client import added to `api.app`).
+
+Not changed: the 1890 statements a run makes are the real loop's (each drain round steps the worker, the sender and both sweeps); the demo shows that loop, so it is not shortened for speed.
+
+### Slice 6 review (code-reviewer and security-reviewer, one pass)
+
+Code: 0 CRITICAL, 0 HIGH, 1 MEDIUM, 3 LOW (approve); the move is verbatim, acyclic, and no caller imports a moved name from `runtime`.
+Security: 0 CRITICAL, 0 HIGH, 2 LOW, 1 INFO; no property lost (budget check, stale-index refusal, the Graph client's `trust_env=False` and `follow_redirects=False`, the token in a header), and the demo still reaches only fakes.
+Fixed:
+- The README said imports are most of the run time (code M1): it now says the round-trips are, plus about 4 s of imports.
+- The docstrings claimed no HTTP client is imported (code L1); `langsmith` loads `httpx2` itself, so they now name our Graph client, which the guard checks.
+- The guard covered two entry points and not the Graph client (security L1): it now probes the CLI, the webhook app and the demo, and lists `fashioncs.channels.graph_http`.
+- The probe had no timeout, an inherited cwd and an opaque failure (code L2, security L2): `timeout=120`, `cwd` the project root, and the child's stderr in the assertion; the two negative probes are one interpreter start (code L3).
+Recorded: the probe keeps the environment (it reads only `sys.modules` and prints module names); `cli eval e2e` imports the SDK lazily behind its key and paid-spend gate, outside the demo path (security INFO).
+- Not explained: `test_the_walk_through_is_the_same_on_every_run` failed once in a full run during this slice; it then passed 6 of 6 alone and in an in-order run of the 339 integration tests, and in the three full runs before.
+  The run kept only the last lines of its output, so the difference is lost; the test now prints a unified diff of the two transcripts when they differ, and full runs keep their whole output.

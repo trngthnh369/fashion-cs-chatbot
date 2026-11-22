@@ -22,7 +22,7 @@ from fashioncs.config import Settings
 from fashioncs.llm.fake import FakeLLM
 from fashioncs.llm.fallback import Candidate, FallbackLLM
 from fashioncs.llm.port import Tier
-from fashioncs.runtime import build_llm
+from fashioncs.production import build_llm
 
 # Made per run: no literal that looks like a credential lives in the repo.
 SECRET = secrets.token_bytes(24)

@@ -1,34 +1,24 @@
-"""Process composition: the one model client and the channel workers (Phase 6).
-
-``build_llm`` makes the process's single ``FallbackLLM`` from ``Settings``
-(its breaker thresholds through ``from_settings``). The candidates come from the
-same settings as ``BudgetLimits.models``, so the reservation always prices the
-models that can actually serve a tier; the check fails loudly if they ever
-disagree.
+"""Process composition over the ports it is given (Phase 6).
 
 ``build_contexts`` makes the per-turn ``ToolContext`` from the loaded
 conversation's caller and the ports it is given; ``build_runner`` the
-``TurnRunner`` over it. ``production_ports`` builds the indexed retrieval
-ports and refuses to start when the live encoder or the published index is
-missing or stale (``fashioncs run``); the offline demo passes the keyword
-fakes instead (``fashioncs demo``), and the two never mix.
+``TurnRunner`` over it; ``build_worker``, ``build_sender`` and ``build_jobs``
+the loop's parts, every limit from ``Settings``.
 
-Nothing here makes a request: the Anthropic client and the Graph client open
-no connection until a call.
+The real ports (model client, Graph client, indexed retrieval) are built in
+``production`` (``fashioncs run``); the offline demo and the tests pass fakes
+(``fashioncs demo``), and the two never mix. Nothing here imports the model
+SDK, the encoder runtime or our Graph client (``tests/unit/test_production.py``).
 """
 
 from __future__ import annotations
 
-import asyncio
 from collections.abc import Callable
 from datetime import datetime, timedelta
-from pathlib import Path
 
-import httpx2
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from fashioncs.channels.graph import GraphApi
-from fashioncs.channels.graph_http import HttpGraph
 from fashioncs.channels.sender import (
     Sender,
     SendLimits,
@@ -44,50 +34,15 @@ from fashioncs.engine.runner import TurnRunner
 from fashioncs.guards.pre import GuardLimits
 from fashioncs.guards.stale import sweep
 from fashioncs.ingress.worker import Worker, WorkerLimits
-from fashioncs.knowledge.normalize import Teencode, load_teencode
+from fashioncs.knowledge.normalize import Teencode
 from fashioncs.knowledge.snapshot import PolicyContext
 from fashioncs.knowledge.sources import KnowledgeBase
-from fashioncs.llm.anthropic_client import AnthropicLLM
 from fashioncs.llm.budget import BudgetLimits
-from fashioncs.llm.fallback import Candidate, FallbackLLM
-from fashioncs.llm.port import LLMClient, Tier
+from fashioncs.llm.port import LLMClient
 from fashioncs.llm.pricing import load_prices
-from fashioncs.retrieval.adapters import IndexedPolicyLookup, IndexedProductSearch
-from fashioncs.retrieval.generations import generation_1
-from fashioncs.retrieval.indexer import load_style_facts, plan_build
-from fashioncs.retrieval.ops import make_encoder
-from fashioncs.retrieval.search import IndexNotReady, Retriever, read_pin
 from fashioncs.scheduler import Job, LoopIntervals, Scheduler
 from fashioncs.tools.base import Clock, ToolContext, ToolLimits, VerifiedCaller
 from fashioncs.tools.ports import PolicyLookup, ProductSearch
-
-ANTHROPIC = "anthropic"
-
-
-def candidates(settings: Settings) -> list[Candidate]:
-    """The model clients in fallback order (one provider today)."""
-    return [Candidate(ANTHROPIC, AnthropicLLM(settings))]
-
-
-def build_llm(
-    settings: Settings, make: Callable[[Settings], list[Candidate]] = candidates
-) -> FallbackLLM:
-    """The process's one model client; refuses a tier the budget cannot price."""
-    chain = make(settings)
-    models = BudgetLimits.from_settings(settings).models
-    for c in chain:
-        for tier in (Tier.FAST, Tier.STRONG):
-            served = _model_for(c.client, tier)
-            if served is not None and served not in models[tier]:
-                raise ValueError(
-                    f"{c.name} serves {tier.value} with an unbudgeted model"
-                )
-    return FallbackLLM.from_settings(chain, settings)
-
-
-def _model_for(client: LLMClient, tier: Tier) -> str | None:
-    pick = getattr(client, "model_for", None)
-    return pick(tier) if callable(pick) else None
 
 
 def build_contexts(
@@ -190,57 +145,6 @@ def build_jobs(
 def build_scheduler(settings: Settings, jobs: list[Job]) -> Scheduler:
     intervals = LoopIntervals.from_settings(settings)
     return Scheduler(jobs, intervals.backoff, intervals.failure_limit)
-
-
-# A probe query: the encoder must load and embed before anything is served.
-ENCODER_PROBE = "áo khoác"
-
-
-async def production_ports(
-    sessions: async_sessionmaker[AsyncSession],
-    knowledge: KnowledgeBase,
-    teencode_path: Path,
-    root: Path,
-) -> tuple[ProductSearch, PolicyLookup, str]:
-    """The indexed retrieval ports and the build they read; fails loudly.
-
-    The live encoder must load (its model is never downloaded here) and the
-    published index must be the build the current knowledge and catalog make:
-    a missing or stale index is a refusal to start, never a keyword fallback.
-    """
-    generation = generation_1()
-    generation.require_tuned()
-    encoder = make_encoder(generation, "live", root)
-    await asyncio.to_thread(encoder.encode, [ENCODER_PROBE], "query")
-    async with sessions() as session:
-        facts = await load_style_facts(session)
-        pin = await read_pin(session)
-    plan = plan_build(knowledge, facts, generation, teencode_path)
-    if pin.build_id != plan.build_id:
-        raise IndexNotReady("the published index is stale; run `fashioncs index`")
-    known_codes = frozenset(f.style_code for f in facts)  # the served catalog's
-    retriever = Retriever(
-        generation, encoder, load_teencode(teencode_path), known_codes
-    )
-    return (
-        IndexedProductSearch(retriever, plan.catalog_hash),
-        IndexedPolicyLookup(retriever, plan.knowledge_hash),
-        plan.build_id,
-    )
-
-
-def build_http_graph(settings: Settings) -> HttpGraph:
-    """The real Send API client; it opens no connection until a send.
-
-    ``trust_env=False``: no proxy or certificate setting from the environment
-    decides where the page token goes.
-    """
-    client = httpx2.AsyncClient(
-        timeout=settings.graph_timeout_seconds,
-        follow_redirects=False,
-        trust_env=False,
-    )
-    return HttpGraph(client, settings.graph_api_version, settings.graph_timeout_seconds)
 
 
 def build_worker(

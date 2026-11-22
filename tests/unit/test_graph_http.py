@@ -221,7 +221,7 @@ async def test_a_boolean_code_is_no_error_number() -> None:
 
 def test_the_real_client_ignores_the_environment_and_never_follows_redirects() -> None:
     from fashioncs.config import Settings
-    from fashioncs.runtime import build_http_graph
+    from fashioncs.production import build_http_graph
 
     graph = build_http_graph(Settings(_env_file=None, graph_timeout_seconds=7.5))
 

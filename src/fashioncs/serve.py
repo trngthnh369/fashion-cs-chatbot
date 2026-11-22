@@ -30,16 +30,14 @@ from fashioncs.config import PROJECT_ROOT, Settings
 from fashioncs.db.engine import create_engine, create_session_factory, warm_up
 from fashioncs.knowledge.normalize import load_teencode
 from fashioncs.knowledge.sources import load_knowledge
+from fashioncs.production import build_http_graph, build_llm, production_ports
 from fashioncs.runtime import (
     build_contexts,
-    build_http_graph,
     build_jobs,
-    build_llm,
     build_runner,
     build_scheduler,
     build_sender,
     build_worker,
-    production_ports,
 )
 from fashioncs.scheduler import stop_on_signals
 from fashioncs.tools.base import SystemClock

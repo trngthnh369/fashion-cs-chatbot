@@ -19,7 +19,8 @@ uv run fashioncs up      # Postgres and Redis in Docker, on 127.0.0.1
 uv run fashioncs demo
 ```
 
-The first run creates, migrates and seeds its own database, `fashioncs_demo`; later runs took 31 s and 34 s on the development machine.
+The first run creates, migrates and seeds its own database, `fashioncs_demo`; later runs took 21 s to 29 s on the development machine.
+Most of that is about 1,900 database round-trips, plus about 4 s of imports, so it moves with the machine's load.
 Each run uses a fresh page and fresh customers, so runs never meet; the demo never empties its database.
 It refuses a database name other than its own and a database host other than this machine.
 A run that leaves its script, such as a reply that never comes, stops with an error instead of printing a different transcript.

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import difflib
 import re
 
 import pytest
@@ -27,7 +28,8 @@ async def test_the_walk_through_is_the_same_on_every_run() -> None:
     first = await run_demo(database=TEST_DB)
     again = await run_demo(database=TEST_DB)  # same database, state kept
 
-    assert _masked(first.lines) == _masked(again.lines)
+    a, b = _masked(first.lines), _masked(again.lines)
+    assert a == b, "\n".join(difflib.unified_diff(a, b, "first", "again", lineterm=""))
     text = "\n".join(first.lines)
     # 1: a stranger is asked to verify, then sees the status.
     assert "4 số cuối số điện thoại" in text
