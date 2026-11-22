@@ -110,7 +110,15 @@ def _measurements(data: _SizeData, sizes: tuple[str, ...]) -> dict[str, Measurem
     }
 
 
-@tool("recommend_size", ToolKind.READ, RecommendSizeInput, SizeRecommendation)
+# Height and weight are body measurements: a hash of a few hundred values each is
+# reversible, so they stay out of the trace hash.
+@tool(
+    "recommend_size",
+    ToolKind.READ,
+    RecommendSizeInput,
+    SizeRecommendation,
+    secret_fields=frozenset({"height_cm", "weight_kg"}),
+)
 async def recommend_size(
     inp: RecommendSizeInput, ctx: ToolContext
 ) -> Ok[SizeRecommendation]:

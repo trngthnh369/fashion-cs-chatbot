@@ -28,6 +28,9 @@ PROJECT_ROOT = Path(__file__).resolve().parents[2]
 _LOOPBACK_HOSTS = frozenset({"127.0.0.1", "localhost", "::1"})
 
 
+MIN_TRACE_KEY_CHARS = 32
+
+
 class Settings(BaseSettings):
     """Process-wide configuration.
 
@@ -60,6 +63,10 @@ class Settings(BaseSettings):
     redis_url: SecretStr = SecretStr("redis://127.0.0.1:46379/0")
 
     anthropic_api_key: SecretStr | None = None
+    # The HMAC key of tool-call trace hashes (at least 32 characters). Unset:
+    # a random key per process, so hashes compare within a run and cannot be
+    # matched against guesses outside it. Prod requires one.
+    trace_hash_key: SecretStr | None = None
     # Explicit so an ambient ANTHROPIC_BASE_URL can never redirect traffic.
     anthropic_base_url: str = "https://api.anthropic.com"
     llm_fast_model: str = "claude-haiku-5-5"
@@ -169,6 +176,18 @@ class Settings(BaseSettings):
     llm_understand_max_tokens: int = Field(default=1024, ge=64, le=8192)
     llm_fallback_max_tokens: int = Field(default=512, ge=64, le=8192)
 
+    # Retention (Phase 5). Customer and bot text in `turns` is scrubbed after
+    # this many days (the row, its seq and ids stay). The cost ledger's
+    # windows and consumed turns are deleted after theirs, which must outlive
+    # every budget window: deleting a window still running resets its cap.
+    # At least a week. A conversation with an open handoff ticket keeps its text
+    # while staff need it, up to the absolute maximum, then it is scrubbed anyway.
+    retention_transcript_days: int = Field(default=30, ge=7, le=3650)
+    retention_transcript_max_days: int = Field(default=60, ge=7, le=3650)
+    # A draft order staff never converted loses its contact and note after this.
+    retention_draft_days: int = Field(default=30, ge=7, le=3650)
+    retention_ledger_days: int = Field(default=7, ge=1, le=3650)
+
     @field_validator("knowledge_dir")
     @classmethod
     def _anchor_knowledge_dir(cls, value: Path) -> Path:
@@ -237,6 +256,31 @@ class Settings(BaseSettings):
         return self
 
     @model_validator(mode="after")
+    def _ticket_maximum_after_retention(self) -> Self:
+        # The maximum only lengthens the window for open tickets, never shortens it.
+        if self.retention_transcript_max_days < self.retention_transcript_days:
+            raise ValueError(
+                "retention_transcript_max_days must not be under "
+                "retention_transcript_days"
+            )
+        return self
+
+    @model_validator(mode="after")
+    def _ledger_outlives_windows(self) -> Self:
+        # A budget row does not store its window length: the purge is safe only
+        # when every window has ended long before the retention cutoff.
+        longest_minutes = max(
+            self.budget_conversation_window_hours * 60,
+            self.budget_page_window_minutes,
+            self.budget_global_window_minutes,
+        )
+        if self.retention_ledger_days * 24 * 60 <= longest_minutes:
+            raise ValueError(
+                "retention_ledger_days must outlive the longest budget window"
+            )
+        return self
+
+    @model_validator(mode="after")
     def _escalate_after_stale(self) -> Self:
         # The escalation is the second signal: it must come after the re-alert.
         if self.takeover_escalate_minutes <= self.takeover_stale_minutes:
@@ -261,7 +305,18 @@ class Settings(BaseSettings):
         if self.guard_injection_action == "log":
             # ``log`` is for tuning the lexicon offline; prod at least flags.
             raise ValueError("prod requires guard_injection_action warn or block")
+        if self.trace_hash_key is None:
+            raise ValueError("prod requires FASHIONCS_TRACE_HASH_KEY to be set")
         return self
+
+    @field_validator("trace_hash_key")
+    @classmethod
+    def _long_trace_key(cls, value: SecretStr | None) -> SecretStr | None:
+        if value is not None and len(value.get_secret_value()) < MIN_TRACE_KEY_CHARS:
+            raise ValueError(
+                f"trace_hash_key needs at least {MIN_TRACE_KEY_CHARS} characters"
+            )
+        return value
 
     def database_url(self) -> URL:
         """Build the async SQLAlchemy URL; the password stays out of ``repr``."""

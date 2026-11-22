@@ -82,6 +82,7 @@ def _prod() -> Settings:
         _env_file=None,
         app_mode="prod",
         postgres_password=SecretStr("not-a-real-password"),
+        trace_hash_key=SecretStr("k" * 32),
     )
 
 

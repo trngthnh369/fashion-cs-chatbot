@@ -16,8 +16,14 @@ from fashioncs.config import Settings
 
 
 def create_engine(settings: Settings) -> AsyncEngine:
-    """Create the process engine; ``pool_pre_ping`` survives Postgres restarts."""
-    return create_async_engine(settings.database_url(), pool_pre_ping=True)
+    """Create the process engine; ``pool_pre_ping`` survives Postgres restarts.
+
+    ``hide_parameters``: a statement error never carries the bound values (a
+    customer's text, phone or address) into its message, a log or a traceback.
+    """
+    return create_async_engine(
+        settings.database_url(), pool_pre_ping=True, hide_parameters=True
+    )
 
 
 def create_session_factory(engine: AsyncEngine) -> async_sessionmaker[AsyncSession]:

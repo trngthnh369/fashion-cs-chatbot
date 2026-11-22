@@ -84,7 +84,10 @@ def test_prod_requires_a_postgres_password() -> None:
 
 def test_prod_accepts_overridden_password() -> None:
     loaded = Settings(
-        _env_file=None, app_mode="prod", postgres_password=SecretStr("a-real-one")
+        _env_file=None,
+        app_mode="prod",
+        postgres_password=SecretStr("a-real-one"),
+        trace_hash_key=SecretStr("k" * 32),
     )
 
     assert loaded.app_mode == "prod"

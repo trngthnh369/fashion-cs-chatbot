@@ -32,6 +32,7 @@ from sqlalchemy import (
     UniqueConstraint,
     false,
 )
+from sqlalchemy import text as sql_text
 from sqlalchemy.dialects.postgresql import ARRAY, JSONB, TSVECTOR
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
@@ -341,15 +342,25 @@ class Turn(Base):
     )
     seq: Mapped[int] = mapped_column(Integer)
     role: Mapped[str] = mapped_column(String(16))
-    text: Mapped[str] = mapped_column(Text)
+    # Null once the retention job scrubbed it (``text_purged_at`` says when).
+    text: Mapped[str | None] = mapped_column(Text)
     # The channel's message id for a customer turn: a redelivery inserts nothing.
     inbound_id: Mapped[str | None] = mapped_column(String(128))
     # The message's length before the ingress cut; null when nothing was cut.
     original_length: Mapped[int | None] = mapped_column(Integer)
     created_at: Mapped[datetime] = mapped_column(Tz)
+    text_purged_at: Mapped[datetime | None] = mapped_column(Tz)
     __table_args__ = (
         UniqueConstraint("conversation_id", "seq"),
         UniqueConstraint("conversation_id", "inbound_id"),
+        CheckConstraint(
+            "(text IS NULL) = (text_purged_at IS NOT NULL)", name="text_purged"
+        ),
+        Index(
+            "ix_turns_unpurged_created_at",
+            "created_at",
+            postgresql_where=sql_text("text_purged_at IS NULL"),
+        ),
     )
 
 

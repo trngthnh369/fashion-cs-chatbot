@@ -161,18 +161,22 @@ async def insert_staff_reply(
 async def customer_history(
     session: AsyncSession, conversation_id: str, before_seq: int, limit: int
 ) -> list[str]:
-    """The customer's earlier messages, oldest first (grounding sources only)."""
+    """The customer's earlier messages, oldest first (grounding sources only).
+
+    A message the retention job scrubbed is gone: it is not context any more.
+    """
     rows = await session.scalars(
         select(Turn.text)
         .where(
             Turn.conversation_id == conversation_id,
             Turn.role == INBOUND_ROLE,
             Turn.seq < before_seq,
+            Turn.text.is_not(None),
         )
         .order_by(Turn.seq.desc())
         .limit(limit)
     )
-    return list(reversed(list(rows)))
+    return [t for t in reversed(list(rows)) if t is not None]
 
 
 async def save_state(

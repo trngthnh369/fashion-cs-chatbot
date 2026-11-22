@@ -427,3 +427,125 @@ Confirmed: the Postgres ledger, the conversation cap per 24-hour window, the tem
 Still recorded:
 - A write held first by the kill switch and then by the breaker is never told: the retry is silent.
 - The held template's promise ("confirmed later") has no end until the Phase 6 job retries.
+
+Committed as `fe26812` (local, no push; auto-review skipped on the coordinator's word). Dev is at 0012.
+
+## Slice 4 (2026-11-22, offline): PII redaction for logs and traces, transcript and ledger retention
+
+What existed:
+- `obs/logging.py` masked phone numbers in structlog values.
+- Nothing in `src` called `configure_logging`, so no redaction ran at all: the CLI logged with structlog's defaults.
+- Tool-call traces were already ids, hashes, codes and timings (`ToolCallRecord`). `turn_traces` has no writer yet.
+
+Design and results:
+- **Logs use an allowlist** (`obs/logging.py`), as "Data boundaries" asks.
+  - Only keys in `LOG_KEYS` keep their value. It was seeded from an inventory of every log call; each key is an id, a code, a count, a timing or a flag.
+  - A value must be a short ASCII token (at most 128 characters, no spaces). Free text, a dict or an object is `[redacted]`, and a phone inside a token is masked.
+  - The event name must be a snake_case literal.
+  - A failure inside the processor emits only `log_redaction_failed`.
+- **Exceptions** become their type and up to eight frames (file, line, function), never the message: pydantic and SQLAlchemy messages embed the values they rejected. The engine is created with `hide_parameters=True`, so a statement error never carries bound values.
+- **Standard-library records** (SQLAlchemy, httpx, the SDK) go through the same chain as `stdlib_log` with their logger name and level. The message is dropped. The root level is at least WARNING.
+- **Every CLI command configures the logging** (a typer callback).
+- **Two permanent tests:**
+  - an AST scan of `src`: every `log` call has one literal event and allowlisted keys, and no `**` expansion;
+  - a suite-wide autouse check on every raw event, before redaction: nothing the allowlist would redact or mask is ever logged. Across the 1,127 tests nothing was. A probe that logged a name failed it (kill-tested).
+- **Traces:** a test pins `ToolCallRecord`'s fields, and `recommend_size` now keeps height and weight out of the unkeyed input hash. A hash over a few hundred values each is reversible, like `phone_last4` and the draft's contact, which were already excluded.
+- **Transcript retention** (`db/retention.purge_transcripts`, `fashioncs retention transcripts [--apply]`):
+  - After `retention_transcript_days` (30), a turn's text is scrubbed in place: it is set to null, with `text_purged_at` (migration 0013, additive, with a check keeping the two in step and a partial index for the job).
+  - Bot replies are scrubbed too.
+  - The row, its seq and its inbound id stay, because the next seq is the highest plus one and the duplicate check compares seqs and ids (tested).
+  - `customer_history` skips scrubbed rows: they no longer feed the prompt, the injection scan or entity grounding.
+- **Ledger retention** (`db/retention.purge_ledger`, `fashioncs retention ledger [--apply]`):
+  - It deletes `budget_windows` rows that started before the cutoff and `budget_turns` consumed before it.
+  - Settings refuses a `retention_ledger_days` (default 7) that does not outlive the longest budget window. A row does not store its window length, and deleting a running window would reset a spent cap.
+- **Both jobs:**
+  - A dry run unless `--apply` is given, and the dry run and the change share one selection.
+  - The clock is injected; a naive clock or a non-positive window is refused.
+  - Counts only on output.
+  - Apply is exercised only on `fashioncs_test`. On dev, only the dry runs ran (0 rows each).
+- **Tests:** `tests/unit/test_logging.py` (rewritten for the allowlist), `tests/unit/test_trace_boundaries.py`, `tests/unit/test_retention.py`, `tests/integration/test_retention.py`. Migration 0013 runs down and up on the test database, and dev is at 0013.
+
+Deviation (asked):
+- **The plan names a separate `transcripts` table.** This slice scrubs `turns.text` in place instead.
+  - It reaches the same end: text is gone after the window, and the rows stay.
+  - Moving the text out would mean dropping a populated column on dev, which the no-delete rule forbids without asking.
+
+Recorded, not built:
+- **Contact fields outside the transcript:**
+  - The draft in `conversations.state` and `draft_orders.payload` hold a name, a phone and an address.
+  - The state is cleared on load after the draft TTL, but a conversation that never writes again keeps it.
+  - The draft order is a business record with its own retention question.
+  - Superseded after the review: idle state is now scrubbed; see below.
+- **Staff ids may be emails** (`._@-` allowed) and are logged as `by`: staff identity in an audit line, not customer data.
+- **The purge is one statement per table.** A very large backlog needs batching before production.
+- **The first `retention transcripts --apply` on dev** waits for the owner's word.
+
+After the one end review (code reviewer: 0 CRITICAL, 0 HIGH, 4 MEDIUM; security reviewer: 0 CRITICAL, 2 HIGH, 2 MEDIUM). The fix pass was not reviewed again:
+- **The trace hash is keyed (HIGH).**
+  - `tools/base._digest` is an HMAC-SHA256 with `trace_hash_key`. A short search query, a ward and a city, or a note can no longer be matched against a dictionary of guesses.
+  - Unset, the key is random per process. Prod refuses to start without one, and a key under 32 characters is refused.
+  - The name is in `.env.example`, never a value. The `secret_fields` exclusions stay as defence in depth.
+- **Idle conversation state loses its personal data (HIGH, partly fixed).**
+  - The transcript job also scrubs conversations idle longer than the window: the order draft (name, phone, address), the return draft, the size slots and the order id (`engine/state.without_personal_data`). It bumps `state_version` so an in-flight turn cannot save over it.
+  - A conversation holding a saved write intent keeps it and is counted (`kept_writes`): it is the record of a confirmed request. Its payload keeps the contact, as `draft_orders.payload` does (asked).
+  - The scrub sets `draft_version` as `save_state` would (0 with no draft left).
+- **The process is configured fail-closed.**
+  - An uncaught error goes to a `sys.excepthook` that logs type and frames only, and typer's pretty tracebacks are off.
+  - Warnings are captured through the stdlib bridge, which drops their text.
+  - `exception_summary` never raises.
+  - Frames such as `<lambda>` survive. An email inside a token is masked.
+  - The module docstring now says the keys carry the guarantee and the value check is the backstop: one unaccented word still passes.
+- **An applied retention run needs `--by`** and logs `retention_applied` with the counts. `by` is a staff key: a staff id that is a work email stays readable in the audit line (only the email mask is skipped, the id pattern is pinned to the engine's by a test). `retention_transcript_days` is at least 7.
+- **The CLI callback falls back to INFO** when Settings do not load, so `down` and `lint` still run.
+- **The suite-wide raw-log check also runs inside every chain `configure_logging` builds** (the CLI tests), after the turn context is merged. `test_logging` opts out on purpose. A module logger named anything but `log` fails a test.
+- **New tests:**
+  - the CHECK constraint;
+  - the strict cutoff;
+  - a staff turn scrubbed;
+  - each budget window against the ledger retention, at equality;
+  - the idle state scrub and the kept write (kill-tested);
+  - the keyed hash;
+  - the prod trace key;
+  - the excepthook and the warning;
+  - `--apply` without `--by`.
+
+Recorded, not built:
+- **A decision is needed:** `draft_orders.payload` (contact and note) is a business record with its own retention, and `conversations.channel_user_id` (the PSID) is the conversation key.
+- **An open handoff ticket's transcript is scrubbed like any other** after the window: staff have at least 7 days.
+- **Phase 6 entry points** (the webhook, a worker) must call `configure_logging` and run uvicorn with `log_config=None`; `turn_context` is not yet bound anywhere.
+- **The ledger job's settings must match the bot's:** a job run with shorter budget windows than the bot uses could delete a window still running.
+- **The purge runs one statement per table**, and a far-future clock is not detected.
+- **A redelivery older than the ledger retention** counts one turn again.
+- **A flake the keyed hash exposed, fixed.**
+  - With a random key per process, an `input_hash` sometimes held ten digits that read as a Vietnamese phone. The mask then turned the hash into `[phone]`, and the suite-wide check failed at random (14 teardown errors in one run, none in the next).
+  - Inside a log token, a phone is now masked only when it stands on its own, not when its digits run into letters or other digits. A regression test covers hashes and ids with phone-like digits.
+  - Free-text masking (`mask_phones`, used by the claims) is unchanged.
+  - One call-phase failure (`test_a_retry_after_the_stock_drop_still_returns_the_draft`, in a 13-minute run on a loaded Docker VM) is not explained by this. It did not recur in four later runs, nor when run alone, and is recorded as not reproduced.
+- **Every CLI error now prints its type and frames only** (checked in a real process: a bad setting exits 1 with `ValidationError` and no message). The operator no longer sees which setting failed.
+
+### Coordinator decisions on s33 (2026-11-22)
+
+Confirmed:
+- the scrub in place;
+- a saved write intent kept (the Phase 6 held-write bound ends it);
+- a random trace key per process outside prod;
+- confirmed orders and the PSID kept as business records.
+
+Changed and built:
+- **An open ticket holds its conversation's transcript and state.**
+  - While a handoff ticket is open, the job skips that conversation's turns and idle state.
+  - Past `retention_transcript_max_days` (default 60, never under `retention_transcript_days`), they are scrubbed anyway.
+  - The dry run and the apply count both: `held_for_ticket` and `forced`.
+  - No staff command closes a ticket yet, so today every ticket conversation waits for the maximum (recorded).
+- **An unconverted draft loses its contact.**
+  - A `draft_orders` row still `pending_staff_confirm` after `retention_draft_days` (default 30, at least 7) has `customer` and `note` set to null and `contact_purged_at` stamped, through the same transcript job.
+  - Its lines, prices and result stay, so a replay of the same confirm still returns it.
+  - Any other status is left alone.
+- **A validation error names its fields.**
+  - The exception summary adds each failed field's pydantic `loc` and error type. It reads them with `include_input=False`, so no value is ever read.
+  - Nothing else is added.
+  - A bad setting now says which setting it was.
+- **The stock-drop retry failure** (`test_tools_writes`, seen once in a 13-minute run on a loaded VM) was investigated as a possible flake.
+  - A first 20-run loop was invalid: the pane ran other tests on the same `fashioncs_test` database meanwhile, and the shared truncation broke 3 of 20 runs (a lesson: the integration tests are not safe to run concurrently against one database).
+  - A clean 20-run loop with nothing else running passed 20 of 20.
+  - Recorded cause: a write-tool timeout under a heavily loaded Docker VM (the test calls `create_draft_order` twice through the timed wrapper). This is not reproduced, and no code changed.

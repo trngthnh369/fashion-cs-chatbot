@@ -18,8 +18,11 @@ adapter builds after signature verification; nothing in a tool input can widen i
 from __future__ import annotations
 
 import asyncio
+import functools
 import hashlib
+import hmac
 import json
+import secrets
 import time
 import traceback
 from collections.abc import Awaitable, Callable, Mapping, Sequence
@@ -41,7 +44,7 @@ from sqlalchemy.exc import (
 from sqlalchemy.exc import TimeoutError as PoolTimeout
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from fashioncs.config import CLOCK_OVERRIDE_MODES, AppMode, Settings
+from fashioncs.config import CLOCK_OVERRIDE_MODES, AppMode, Settings, get_settings
 from fashioncs.db.operations import AlertCap
 from fashioncs.knowledge.snapshot import PolicyContext
 from fashioncs.knowledge.sources import KnowledgeBase
@@ -340,9 +343,23 @@ type Impl[I: Schema, O: BaseModel] = Callable[[I, ToolContext], Awaitable[Ok[O]]
 REGISTRY: dict[str, Tool[Any, Any]] = {}
 
 
+@functools.cache
+def trace_key() -> bytes:
+    """The trace hash key: the configured one, else random for this process.
+
+    Keyed, a hash of a short query, a ward or a note cannot be matched against a
+    dictionary of guesses by whoever reads the traces.
+    """
+    key = get_settings().trace_hash_key
+    if key is None:
+        return secrets.token_bytes(32)
+    return key.get_secret_value().encode("utf-8")
+
+
 def _digest(payload: Mapping[str, Any]) -> str:
     raw = json.dumps(payload, sort_keys=True, default=str, ensure_ascii=False)
-    return hashlib.sha256(raw.encode("utf-8")).hexdigest()[:HASH_CHARS]
+    mac = hmac.new(trace_key(), raw.encode("utf-8"), hashlib.sha256)
+    return mac.hexdigest()[:HASH_CHARS]
 
 
 @dataclass(frozen=True, slots=True)

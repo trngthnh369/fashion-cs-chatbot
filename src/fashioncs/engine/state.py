@@ -139,6 +139,28 @@ def decode(raw: dict[str, Any] | None) -> ConversationState:
     return ConversationState.model_validate(raw)
 
 
+def without_personal_data(state: ConversationState) -> ConversationState:
+    """An idle conversation's state with its drafts and personal slots dropped.
+
+    The order draft holds a name, a phone and an address, and the slots a height,
+    a weight and an order id. A saved write intent is kept: it is the record of
+    a confirmed request (the retention job counts it instead).
+    """
+    return state.model_copy(
+        update={
+            "order": None,
+            "ret": None,
+            "pending_flows": (),
+            "pending_ask": None,
+            "order_id": None,
+            "height_cm": None,
+            "weight_kg": None,
+            "usual_size": None,
+            "fit_pref": None,
+        }
+    )
+
+
 def encode(state: ConversationState) -> dict[str, Any]:
     return state.model_dump(mode="json")
 

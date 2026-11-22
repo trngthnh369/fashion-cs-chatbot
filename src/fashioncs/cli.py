@@ -34,6 +34,9 @@ app = typer.Typer(
     help="Fashion CS chatbot developer commands.",
     no_args_is_help=True,
     add_completion=False,
+    # The pretty traceback prints exception messages and can print locals; an
+    # error goes to the logging excepthook instead (type and frames only).
+    pretty_exceptions_enable=False,
 )
 eval_app = typer.Typer(
     help="Evaluation runs (retrieval: Phase 3; end to end: Phase 7).",
@@ -42,6 +45,22 @@ eval_app = typer.Typer(
 embed_cache_app = typer.Typer(help="Embedding cache (Phase 3).", no_args_is_help=True)
 app.add_typer(eval_app, name="eval")
 app.add_typer(embed_cache_app, name="embed-cache")
+
+
+@app.callback()
+def _configure() -> None:
+    # Every command logs under the allowlist: ids and codes, never customer text.
+    # Settings that do not load must not stop commands that never read them
+    # (`down`, `lint`): logging then runs at INFO and the command decides.
+    from pydantic import ValidationError
+
+    from fashioncs.obs.logging import configure_logging
+
+    try:
+        level = get_settings().log_level
+    except ValidationError:
+        level = "INFO"
+    configure_logging(level)
 
 
 def _run(argv: list[str]) -> None:
@@ -713,6 +732,81 @@ def staff_sweep() -> None:
     typer.echo(
         f"checked {result.checked} taken-over chats: {result.stale} stale, "
         f"{result.escalated} escalated, {result.capped} capped"
+    )
+
+
+# --- retention (Phase 5): dry run by default, counts only ----------------------------
+
+retention_app = typer.Typer(
+    help=(
+        "Retention jobs for a scheduler: scrub old transcript text, delete old "
+        "ledger rows. A dry run unless --apply is given."
+    ),
+    no_args_is_help=True,
+)
+app.add_typer(retention_app, name="retention")
+ApplyOption = Annotated[
+    bool, typer.Option("--apply", help="Change the rows (default: count them only).")
+]
+RunByOption = Annotated[
+    str | None, typer.Option("--by", help="Staff id, logged with an applied run.")
+]
+
+
+def _what(applied: bool) -> str:
+    return "done" if applied else "dry run, nothing changed; --apply to change"
+
+
+def _run_by(apply: bool, by: str | None) -> str | None:
+    """An applied run must say who ran it (exit 2 before any database work)."""
+    if not apply:
+        return None
+    if by is None:
+        typer.echo("--apply needs --by <staff id>", err=True)
+        raise typer.Exit(2)
+    return _staff_id(by)
+
+
+@retention_app.command("transcripts")
+def retention_transcripts(apply: ApplyOption = False, by: RunByOption = None) -> None:
+    """Scrub old turn text, idle conversation state and unconverted draft contacts."""
+    from fashioncs.db import retention
+
+    staff = _run_by(apply, by)
+    windows = retention.TranscriptWindows.from_settings(get_settings())
+    result = _staff_call(
+        lambda sessions: retention.purge_transcripts(
+            sessions, datetime.now(UTC), windows, apply, staff
+        )
+    )
+    typer.echo(
+        f"turns not yet scrubbed: {result.turns.rows}; idle conversation states "
+        f"with personal data: {result.states.rows}; unconverted drafts with a "
+        f"contact: {result.drafts.rows}; past the open-ticket maximum, scrubbed "
+        f"anyway: {result.forced}; held for an open ticket: "
+        f"{result.held_for_ticket}; kept for a saved write: {result.kept_writes} "
+        f"({_what(result.turns.applied)})"
+    )
+
+
+@retention_app.command("ledger")
+def retention_ledger(apply: ApplyOption = False, by: RunByOption = None) -> None:
+    """Delete budget windows and consumed turns older than retention_ledger_days."""
+    from datetime import timedelta
+
+    from fashioncs.db import retention
+
+    staff = _run_by(apply, by)
+    days = get_settings().retention_ledger_days
+    keep = timedelta(days=days)
+    result = _staff_call(
+        lambda sessions: retention.purge_ledger(
+            sessions, datetime.now(UTC), keep, apply, staff
+        )
+    )
+    typer.echo(
+        f"ledger rows older than {days} days: {result.windows.rows} budget windows, "
+        f"{result.turns.rows} consumed turns ({_what(result.windows.applied)})"
     )
 
 
