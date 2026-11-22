@@ -8,8 +8,8 @@ disagree.
 
 The production tool wiring (retrieval adapters and encoders behind
 ``ToolContext``) does not exist in ``src`` yet, so ``build_worker`` takes the
-runner it drives; no command starts a worker in this slice. Nothing here makes
-a request: the Anthropic client opens no connection until a call.
+runner it drives; no command starts a worker yet. Nothing here makes a request:
+the Anthropic client and the Graph client open no connection until a call.
 """
 
 from __future__ import annotations
@@ -17,10 +17,12 @@ from __future__ import annotations
 from collections.abc import Callable
 from datetime import datetime
 
+import httpx2
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from fashioncs.channels.graph import GraphApi
-from fashioncs.channels.sender import Sender, SendLimits
+from fashioncs.channels.graph_http import HttpGraph
+from fashioncs.channels.sender import Sender, SendLimits, Typing
 from fashioncs.config import Settings
 from fashioncs.engine.runner import TurnRunner
 from fashioncs.ingress.worker import Worker, WorkerLimits
@@ -58,14 +60,42 @@ def _model_for(client: LLMClient, tier: Tier) -> str | None:
     return pick(tier) if callable(pick) else None
 
 
+def build_http_graph(settings: Settings) -> HttpGraph:
+    """The real Send API client; it opens no connection until a send.
+
+    ``trust_env=False``: no proxy or certificate setting from the environment
+    decides where the page token goes.
+    """
+    client = httpx2.AsyncClient(
+        timeout=settings.graph_timeout_seconds,
+        follow_redirects=False,
+        trust_env=False,
+    )
+    return HttpGraph(client, settings.graph_api_version, settings.graph_timeout_seconds)
+
+
 def build_worker(
     settings: Settings,
     sessions: async_sessionmaker[AsyncSession],
     runner: TurnRunner,
     clock: Callable[[], datetime],
+    graph: GraphApi | None = None,
 ) -> Worker:
-    pages = frozenset(settings.messenger_page_tokens)
-    return Worker(sessions, runner, pages, WorkerLimits.from_settings(settings), clock)
+    """The ingress worker; with ``graph`` it also shows ``typing_on``."""
+    tokens = dict(settings.messenger_page_tokens)
+    typing = None
+    if graph is not None:
+        window = SendLimits.from_settings(settings).window
+        typing = Typing(sessions, graph, tokens, window, clock)
+    return Worker(
+        sessions,
+        runner,
+        frozenset(tokens),
+        WorkerLimits.from_settings(settings),
+        clock,
+        typing=typing,
+        app_id=settings.messenger_app_id,
+    )
 
 
 def build_sender(

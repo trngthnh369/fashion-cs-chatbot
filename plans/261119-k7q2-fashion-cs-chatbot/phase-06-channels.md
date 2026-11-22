@@ -209,3 +209,52 @@ Tests: 10 integration and 2 unit tests for the slice, 6 more for the review fixe
 - The greeting list stays in code next to the other lexicons; the 2 s wait is a bounded setting (`ingress_debounce_greeting_ms`, 0 to 10,000 ms, ordered by a validator): already so.
 - **A superseded "yes" is never dropped silently.** The intent's save is no longer a supersede point, so a supersede at the commit point always leaves the intent saved; the rerun aborts the stale write (the newer message moved the high-water mark) and the reply shows the same draft again with the reconfirm question, and the pending ask asks for a fresh yes. Test: `test_a_superseded_yes_shows_the_confirmation_again` (kill-tested).
 - Deferred: the deadline acknowledgement, the sender-side supersede check, the speculative start, in-graph checks. `typing_on` goes into the Graph slice as a sender action.
+
+## Slice 3 (2026-11-22, offline): the Graph client from Meta's docs, typing_on, platform facts
+
+Every platform fact the code depends on was read on developers.facebook.com and recorded with its URL in `docs/library-notes.md` ("Meta Messenger Platform"); no call to graph.facebook.com, no page, no token, no new package (`httpx2` was already a dependency).
+
+- **`HttpGraph`** (`channels/graph_http.py`): `POST /{version}/{page}/messages` with `recipient.id`, `messaging_type: RESPONSE`, `message.text` and our outbound id as `message.metadata`; the token in an `Authorization: Bearer` header, never the URL; `follow_redirects=False`.
+  Outcomes: a connect failure and the "retry later" codes (2, 4, 32, 613, 80006) are `GraphNotSent`, a rate limit carrying the platform's `estimated_time_to_regain_access`; every other platform error is `GraphRejected`; a timeout after sending, a broken response, a server error without a platform error body, or a success without a message id is `GraphUnknown`.
+  The platform's error message is never kept or logged.
+- **Sender actions**: `send_action` on the `GraphApi` protocol (and `FakeGraph`), a request of its own with only the recipient and `sender_action`; `typing_on` is the only one used.
+  `Typing` shows it when a turn starts, behind the same checks as a reply (`why_not`: allow-list, kill switch, takeover, window anchored at the newest customer message or the queued one); best effort, its failure never stops the turn (contained in `Typing` and again in the worker).
+- **Fixed where the code disagreed with the docs**:
+  - the signature is computed by Meta over an escaped-unicode form of the payload: the raw body is checked, then its `\uXXXX` form;
+  - an echo's `metadata` from another app may be any length: it no longer refuses the whole delivery, it is dropped unless it can be one of our ids;
+  - failed deliveries arrive out of order: a burst is ordered by the event `timestamp` (`inbound_messages.platform_at`, migration 0018), arrival order when one has none;
+  - only our app's echo reconciles a reply (`echo_app_id` against `FASHIONCS_MESSENGER_APP_ID`; unset means not checked);
+  - a rate-limited reply waits as long as the platform says (`not_before`).
+- **Settings**: `graph_api_version` (`v27.0`, pattern-checked), `graph_timeout_seconds` (bounded, below `outbox_lease_seconds` so a request ends inside its lease), `messenger_app_id` (digits).
+- Recorded, not built: takeover detection from staff echoes (another app's echo), error 190 raising a staff alert, the text max length (not in the pages read).
+
+Tests before the review: 22 unit tests for the client (request shape, header, each documented error, transport failures, the platform's wait), 3 for the parser, 7 integration tests; 11 mechanisms kill-tested.
+Migration 0018 round-tripped on `fashioncs_test`; dev upgraded to 0018.
+
+### Slice 3 review (one end review: code-reviewer and security-reviewer, 2026-11-22)
+
+Security: no CRITICAL or HIGH, 2 MEDIUM, 4 LOW. Code: 1 HIGH, 5 MEDIUM, 4 LOW. CRITICAL to MEDIUM fixed in one pass, plus the cheap LOWs; the fix set itself was not reviewed again.
+
+Fixes:
+- **H1, a send past its lease.** The client's timeout is per phase (a trickling response resets it); `HttpGraph` now bounds the whole request with `asyncio.timeout(graph_timeout_seconds)`, its expiry `GraphUnknown("timeout")`.
+- **Security M1, pre-auth CPU.** The escaped-form check had a Python step per character (measured 104 ms at 256 KiB, 1.7 s at the 4 MiB maximum, before the signature is trusted). It is now `json.dumps` plus `str.replace` undoing the ASCII escapes, all in C (about 0.1 s for 4 MB of escaped characters), proven equal to the plain rule on 20,000 fuzzed strings and in tests against a one-character-at-a-time oracle; a header that is no 64-hex digest is refused before any work.
+- **Security M2 and code L3, any app's echo.** Prod refuses to start with a page connected and no `messenger_app_id`.
+- **M2 and M3, a refused delivery.** An `app_id` that does not fit its column, and a `timestamp` that is not a number, are dropped instead of making the whole signed body unusable.
+- **M5, a silent typing failure.** `Typing.start` contains a failing check (the database) as well as a failing request, and logs it.
+- LOW: the usage header is read only as a mapping of finite waits up to a day, and the sender caps the platform's wait (`graph_rate_limit_wait_max_seconds`, 60 s to 1 day, default 1 hour); a boolean is no error code; the client ignores proxy settings from the environment (`trust_env=False`); the two id patterns take ASCII digits only (pydantic's `\d` took Arabic-Indic and full-width digits, checked).
+
+Kept, with the reason (for the coordinator):
+- **Code M1, code 2 retried.** The reviewer recalls code 2 after a delivered message; the error-codes page says "retry later". Moving it to `unknown` would trade a possible duplicate for a possibly lost reply that alerts nobody (an `unknown` row without an echo is silent today), so the code follows the page.
+
+Recorded (not changed): **M4**, platform order holds within one claim, a message arriving after its burst was stored is read in arrival order; the typing bubble can show for a turn a guard or a budget later silences (it ends after 20 s); a proxy or protocol error before the request is written counts as `unknown`; no cap on the size of a Graph response; `echo_other_app` stays at info (with the app id required, it is a staff reply from the inbox).
+Tests: 12 more for the fixes, 28 cases with their parameters (client 4, parser and signature 4 plus two more refused headers, config 2, integration 2); all 24 mechanisms of the slice kill-tested (each guard fails with its fix disabled).
+
+### Coordinator decisions on s36 (2026-11-22)
+
+- Committed with this slice. Confirmed: `v27.0` pinned in config; the retried codes, code 2 included, as the error-codes page says (a duplicate reply is the lesser harm, and the next slice alerts on unknown rows); a 5xx without a platform error body is unknown; `messenger_app_id` required in prod once a page is connected; the typing window anchor; the 1 h cap on a platform wait (in Settings).
+- **Checks for the first live smoke** (owner-run, on a real page; until then these stay unverified):
+  - the `Authorization: Bearer` header is accepted by the Send API (the docs sample puts `access_token` in the query);
+  - whether the webhook body on the wire is already the escaped-unicode form Meta signs (if so, the second signature check never matches anything);
+  - the `message.text` and `message.metadata` maximum lengths;
+  - the Page Inbox's app id on a staff reply's echo (263902037430900 per a search snippet).
+- Next slice: takeover detected from staff echoes (Page Inbox replies), and a counting staff alert for an unknown reply that no echo reconciles within a configured time.

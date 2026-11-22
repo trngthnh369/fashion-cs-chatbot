@@ -93,6 +93,33 @@ def test_prod_accepts_overridden_password() -> None:
     assert loaded.app_mode == "prod"
 
 
+def test_prod_with_a_page_requires_our_app_id() -> None:
+    hardened = {
+        "app_mode": "prod",
+        "postgres_password": SecretStr("a-real-one"),
+        "trace_hash_key": SecretStr("k" * 32),
+        "messenger_page_tokens": {"page-1": SecretStr("t")},
+    }
+    with pytest.raises(ValidationError, match="MESSENGER_APP_ID"):
+        Settings(_env_file=None, **hardened)  # type: ignore[arg-type]
+
+    loaded = Settings(_env_file=None, messenger_app_id="1234", **hardened)  # type: ignore[arg-type]
+    assert loaded.messenger_app_id == "1234"
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("messenger_app_id", chr(0x661) + chr(0x662)),  # Arabic-Indic digits
+        ("messenger_app_id", chr(0xFF11)),  # a full-width one
+        ("graph_api_version", "v" + chr(0x662) + "7.0"),
+    ],
+)
+def test_platform_ids_take_ascii_digits_only(field: str, value: str) -> None:
+    with pytest.raises(ValidationError, match=field):
+        Settings(_env_file=None, **{field: value})  # type: ignore[arg-type]
+
+
 def test_prod_rejects_non_anthropic_base_url() -> None:
     with pytest.raises(ValidationError, match="anthropic_base_url"):
         Settings(

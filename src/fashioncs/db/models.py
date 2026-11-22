@@ -551,6 +551,8 @@ class InboundMessage(Base):
     text: Mapped[str | None] = mapped_column(Text)
     image_present: Mapped[bool] = mapped_column(Boolean, server_default=false())
     echo_metadata: Mapped[str | None] = mapped_column(String(128))
+    echo_app_id: Mapped[str | None] = mapped_column(String(32))  # who sent an echo
+    platform_at: Mapped[datetime | None] = mapped_column(Tz)  # the event's timestamp
     status: Mapped[str] = mapped_column(String(12))
     # Claims since the row's last outcome: a crash, an error or a conflict
     # adds one, an outcome (a deferral for a replay) starts it again.

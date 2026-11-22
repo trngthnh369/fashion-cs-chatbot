@@ -62,6 +62,7 @@ class Part:
     message_id: str
     text: str | None
     image_present: bool
+    platform_at: datetime | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -82,6 +83,8 @@ class Claim:
     replays: int  # shared-budget refusals so far
     received_at: datetime
     parts: tuple[Part, ...] = ()
+    platform_at: datetime | None = None
+    echo_app_id: str | None = None
 
     @property
     def batch(self) -> tuple[int, ...]:
@@ -161,6 +164,8 @@ async def enqueue(
                 text=m.text,
                 image_present=m.image_present,
                 echo_metadata=m.echo_metadata,
+                echo_app_id=m.echo_app_id,
+                platform_at=m.sent_at,
                 status="pending",
                 attempts=0,
                 not_before=await _hold(session, m, conv, now, debounce),
@@ -267,8 +272,11 @@ def _claim_of(rows: list[InboundMessage], token: str, attempts: int) -> Claim:
         replays=row.replays,
         received_at=row.received_at,
         parts=tuple(
-            Part(r.queue_id, r.message_id, r.text, r.image_present) for r in earlier
+            Part(r.queue_id, r.message_id, r.text, r.image_present, r.platform_at)
+            for r in earlier
         ),
+        platform_at=row.platform_at,
+        echo_app_id=row.echo_app_id,
     )
 
 

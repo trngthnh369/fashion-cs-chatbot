@@ -24,6 +24,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine
 
 from fashioncs.api.app import create_app
 from fashioncs.channels.graph import FakeGraph, GraphNotSent, GraphUnknown
+from fashioncs.channels.sender import Typing
 from fashioncs.config import Settings
 from fashioncs.db.conversations import conversation_id_for
 from fashioncs.db.engine import create_session_factory
@@ -1506,3 +1507,158 @@ async def test_a_superseded_yes_shows_the_confirmation_again(world: World) -> No
     state = decode(chat.state)
     assert state.commit is None
     assert state.pending_ask is not None  # a fresh yes is asked for
+
+
+# --- slice 3: platform facts from the docs (docs/library-notes.md) --------------------
+
+
+async def test_typing_on_is_shown_when_a_turn_starts(world: World) -> None:
+    await world.say("m1", "chào shop")
+    worker = build_worker(
+        world.settings, world.sessions, world.runner(_hello()), world.clock, world.graph
+    )
+
+    assert await worker.run_once() == "done"
+
+    (action,) = world.graph.actions
+    assert (action.recipient_id, action.action) == (FIXTURE_PSID, "typing_on")
+
+
+async def test_no_typing_bubble_where_the_bot_may_not_answer(world: World) -> None:
+    await world.say("m1", "chào shop")
+    await set_bot(world.sessions, GLOBAL_SCOPE, True, "staff-01", world.clock())
+    worker = build_worker(
+        world.settings, world.sessions, world.runner(), world.clock, world.graph
+    )
+
+    await worker.run_once()
+
+    assert world.graph.actions == []
+
+
+async def test_a_failed_typing_bubble_never_stops_the_turn(world: World) -> None:
+    await world.say("m1", "chào shop")
+    world.settings = world.settings.model_copy(
+        update={"messenger_page_tokens": {PAGE: SecretStr("")}}  # the fake refuses
+    )
+    worker = build_worker(
+        world.settings, world.sessions, world.runner(_hello()), world.clock, world.graph
+    )
+
+    assert await worker.run_once() == "done"
+    assert world.graph.actions == []
+    assert await world.count(OutboundMessage) == 1
+
+
+async def _unknown_reply(world: World) -> OutboundMessage:
+    await world.say("m1", "chào shop")
+    await world.worker(world.runner(_hello())).run_once()
+    world.graph.failures.append(GraphUnknown("timeout"))
+    assert await world.sender().run_once() == "unknown"
+    (out,) = await world.rows(OutboundMessage)
+    return out
+
+
+def _app_echo(mid: str, metadata: str, app_id: int) -> dict[str, Any]:
+    echo = _echo(mid, metadata)
+    echo["message"]["app_id"] = app_id
+    return echo
+
+
+async def test_only_our_apps_echo_reconciles_a_reply(world: World) -> None:
+    world.settings = world.settings.model_copy(update={"messenger_app_id": "1234567"})
+    out = await _unknown_reply(world)
+    inbox = 263902037430900  # the Page Inbox's app (docs/library-notes.md)
+
+    await world.post(_payload(_app_echo("m_inbox", out.outbound_id, inbox)))
+    assert await world.worker(world.runner(llm=NoModel())).run_once() == "echo"
+    (row,) = await world.rows(OutboundMessage)
+    assert row.status == "unknown"  # someone else's echo settles nothing
+
+    await world.post(_payload(_app_echo("m_ours", out.outbound_id, 1234567)))
+    assert await world.worker(world.runner(llm=NoModel())).run_once() == "echo"
+    (row,) = await world.rows(OutboundMessage)
+    assert (row.status, row.platform_message_id) == ("sent", "m_ours")
+
+
+async def test_a_burst_reaches_the_runner_in_platform_order(world: World) -> None:
+    from fashioncs.db.models import Turn
+    from fashioncs.db.operations import INBOUND_ROLE
+
+    later = {**_message("m2", "mẫu XK42 nha"), "timestamp": 1763802002000}
+    first = {**_message("m1", "mẫu XK41 còn không"), "timestamp": 1763802001000}
+    await world.post(_payload(later, first))  # a retried delivery, out of order
+    llm = FakeLLM(script=[_hello()])
+
+    assert await world.worker(world.runner(llm=llm)).run_once() == "done"
+
+    turns = await world.rows(Turn, Turn.role == INBOUND_ROLE)
+    texts = [t.text for t in sorted(turns, key=lambda t: t.seq)]
+    assert texts == ["mẫu XK41 còn không", "mẫu XK42 nha"]
+    (asked,) = _asked(llm)
+    assert asked.index("XK41") < asked.index("XK42")
+
+
+async def test_a_rate_limited_send_waits_as_long_as_the_platform_says(
+    world: World,
+) -> None:
+    await world.say("m1", "chào shop")
+    await world.worker(world.runner(_hello())).run_once()
+    world.graph.failures.append(
+        GraphNotSent("graph_613_2534040", retry_after=timedelta(minutes=5))
+    )
+    sender = world.sender()
+
+    assert await sender.run_once() == "retry"
+    world.clock.tick(timedelta(minutes=4))  # past our own 30 s, inside theirs
+    assert await sender.run_once() is None
+    world.clock.tick(timedelta(minutes=1, seconds=1))
+    assert await sender.run_once() == "sent"
+
+
+async def test_a_platform_wait_is_honoured_only_up_to_our_bound(world: World) -> None:
+    await world.say("m1", "chào shop")
+    await world.worker(world.runner(_hello())).run_once()
+    world.settings = world.settings.model_copy(
+        update={"graph_rate_limit_wait_max_seconds": 120}
+    )
+    world.graph.failures.append(
+        GraphNotSent("graph_613_2534040", retry_after=timedelta(hours=20))
+    )
+    sender = world.sender()
+
+    assert await sender.run_once() == "retry"
+    world.clock.tick(timedelta(minutes=2, seconds=1))  # our bound, not their 20 h
+    assert await sender.run_once() == "sent"
+
+
+async def test_a_typing_check_that_fails_is_logged_not_raised(world: World) -> None:
+    def broken() -> Any:
+        raise ConnectionError("database gone")
+
+    typing = Typing(
+        broken,  # type: ignore[arg-type]
+        world.graph,
+        world.settings.messenger_page_tokens,
+        timedelta(hours=24),
+        world.clock,
+    )
+
+    shown = await typing.start(PAGE, CONV, FIXTURE_PSID, world.clock())
+
+    assert shown is False  # and nothing raised into the turn
+    assert world.graph.actions == []
+
+
+async def test_no_typing_bubble_while_staff_hold_the_chat(world: World) -> None:
+    await world.say("m1", "chào shop")
+    await world.worker(world.runner(_hello())).run_once()
+    await take(world.sessions, CONV, "staff-01", world.clock())
+    await world.say("m2", "shop ơi")
+    worker = build_worker(
+        world.settings, world.sessions, world.runner(), world.clock, world.graph
+    )
+
+    await worker.run_once()
+
+    assert world.graph.actions == []

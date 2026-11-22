@@ -34,6 +34,15 @@ No end is silent (the customer was promised an answer or a confirmation):
   every claim (a crash loop, or ``ingress_max_attempts`` errors) raises
   ``inbound_failed``: one counting alert per page and alert window each.
 
+Platform facts (``docs/library-notes.md``, "Meta Messenger Platform"):
+
+- deliveries that failed are retried and can arrive out of order, so a burst's
+  messages reach the runner in the order of their platform timestamps;
+- an echo reconciles one of our replies only when it names our app
+  (``messenger_app_id``): the Page Inbox and other apps send echoes too;
+- ``typing_on`` is sent when a burst's turn starts, behind the send checks,
+  next to the turn and never in its way (``channels.sender.Typing``).
+
 Every ``finish`` or ``defer`` the token refused is logged as ``claim_lost``.
 Logs carry the conversation id and codes, never the customer's id or text.
 """
@@ -49,6 +58,7 @@ from typing import Literal, TypeVar
 import structlog
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from fashioncs.channels.sender import Typing
 from fashioncs.config import Settings
 from fashioncs.db import outbox
 from fashioncs.db.budget import window_start
@@ -63,7 +73,7 @@ from fashioncs.engine.run_types import (
 )
 from fashioncs.engine.runner import TurnRunner
 from fashioncs.ingress import queue
-from fashioncs.ingress.queue import Claim
+from fashioncs.ingress.queue import Claim, Part
 from fashioncs.tools.base import ToolLimits, VerifiedCaller
 
 log = structlog.get_logger(__name__)
@@ -128,6 +138,15 @@ class QueueFence:
             raise Superseded(self.claim.conversation_id)
 
 
+def _in_order(c: Claim) -> list[Part]:
+    """The burst's messages in platform order (arrival order when one has none)."""
+    newest = Part(c.queue_id, c.message_id, c.text, c.image_present, c.platform_at)
+    messages = [*c.parts, newest]
+    if any(m.platform_at is None for m in messages):
+        return messages
+    return sorted(messages, key=lambda m: (m.platform_at, m.queue_id))
+
+
 @dataclass
 class Worker:
     sessions: Sessions
@@ -135,6 +154,8 @@ class Worker:
     pages: Collection[str]  # the allow-list: the keys of messenger_page_tokens
     limits: WorkerLimits
     clock: Callable[[], datetime]
+    typing: Typing | None = None
+    app_id: str | None = None  # our Meta app: only its echoes reconcile a reply
 
     async def run_once(self) -> Handled | None:
         """Process one due burst; None when the queue has nothing due."""
@@ -153,7 +174,10 @@ class Worker:
         return await self._message(c)
 
     async def _echo(self, c: Claim) -> Handled:
-        if c.echo_metadata:
+        ours = self.app_id is None or c.echo_app_id == self.app_id
+        if not ours:
+            log.info("echo_other_app", conversation_id=c.conversation_id)
+        if c.echo_metadata and ours:
             async with self.sessions.begin() as session:
                 await outbox.reconcile_echo(
                     session,
@@ -170,16 +194,33 @@ class Worker:
 
     def _inbound(self, c: Claim, until: datetime | None) -> Inbound:
         caller = VerifiedCaller("messenger", c.page_id, c.user_id)
+        *earlier, last = _in_order(c)
         return Inbound(
             caller,
-            c.message_id,
-            c.text or "",
+            last.message_id,
+            last.text or "",
             image_present=c.image_present or any(p.image_present for p in c.parts),
-            parts=tuple(InboundPart(p.message_id, p.text or "") for p in c.parts),
+            parts=tuple(InboundPart(p.message_id, p.text or "") for p in earlier),
             fence=QueueFence(c, until, self.clock),
         )
 
+    async def _typing(self, c: Claim) -> None:
+        if self.typing is not None:
+            await self.typing.start(
+                c.page_id, c.conversation_id, c.user_id, c.received_at
+            )
+
     async def _message(self, c: Claim) -> Handled:
+        bubble = asyncio.ensure_future(self._typing(c))
+        try:
+            return await self._attempts(c)
+        finally:
+            # Done with the turn either way; its outcome never waits on it.
+            if not bubble.done():
+                bubble.cancel()
+            await asyncio.gather(bubble, return_exceptions=True)
+
+    async def _attempts(self, c: Claim) -> Handled:
         deadline, recomputes = self.clock() + self.limits.deadline, 0
         while True:
             until = deadline if recomputes < self.limits.recompute_max else None

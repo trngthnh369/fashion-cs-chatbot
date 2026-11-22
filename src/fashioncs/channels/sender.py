@@ -10,6 +10,10 @@ sender re-checks what may have changed since the reply was written:
 - the 24-hour window (anchored at the newest customer message);
 - the page allow-list (a page with no token is never sent to).
 
+The same checks gate ``typing_on`` (``Typing``): the customer sees the typing
+bubble only where the bot may answer. It is a request of its own, best effort:
+a failure is logged and never stops the turn.
+
 A failed check suppresses the row for good. A passed one marks it ``sending``
 under a lease and commits before the request goes out; a sender that dies
 mid-request leaves a ``sending`` row that turns ``unknown``, never re-sent.
@@ -56,6 +60,7 @@ class SendLimits:
     max_attempts: int
     retry: timedelta
     lease: timedelta
+    max_wait: timedelta  # the longest platform-given wait a retry honours
 
     @classmethod
     def from_settings(cls, settings: Settings) -> SendLimits:
@@ -64,6 +69,7 @@ class SendLimits:
             max_attempts=settings.outbox_max_attempts,
             retry=timedelta(seconds=settings.outbox_retry_seconds),
             lease=timedelta(seconds=settings.outbox_lease_seconds),
+            max_wait=timedelta(seconds=settings.graph_rate_limit_wait_max_seconds),
         )
 
 
@@ -76,6 +82,44 @@ class _Ready:
     attempts: int
 
 
+async def why_not(
+    session: AsyncSession,
+    page_id: str,
+    conversation_id: str,
+    tokens: Mapping[str, SecretStr],
+    now: datetime,
+    window: timedelta,
+    exempt_takeover: bool = False,
+    arrived: datetime | None = None,
+) -> str | None:
+    """Why nothing may go to this chat now; None: it may.
+
+    ``arrived``: a customer message still in the queue (a turn starting), which
+    opens the window itself and may be the chat's first: no row yet means no
+    takeover yet.
+    """
+    if page_id not in tokens:
+        return "page_not_allowed"
+    chat = await session.scalar(
+        select(Conversation)
+        .where(Conversation.conversation_id == conversation_id)
+        .with_for_update(read=True)
+    )
+    if chat is None and arrived is None:
+        return "no_conversation"
+    if await bot_disabled(session, page_id):
+        return "kill_switch"
+    if chat is not None:
+        own_ack = exempt_takeover and chat.takeover_by is None
+        if chat.takeover and not own_ack:
+            return "takeover"
+    newest = await newest_customer_at(session, conversation_id)
+    anchors = [t for t in (newest, arrived) if t is not None]
+    if not anchors or not window_open(max(anchors), now, window):
+        return "window"
+    return None
+
+
 async def _blocked(
     session: AsyncSession,
     row: OutboundMessage,
@@ -84,24 +128,15 @@ async def _blocked(
     window: timedelta,
 ) -> str | None:
     """Why this row must not go out now; None: it may."""
-    if row.page_id not in tokens:
-        return "page_not_allowed"
-    chat = await session.scalar(
-        select(Conversation)
-        .where(Conversation.conversation_id == row.conversation_id)
-        .with_for_update(read=True)
+    return await why_not(
+        session,
+        row.page_id,
+        row.conversation_id,
+        tokens,
+        now,
+        window,
+        row.exempt_takeover,
     )
-    if chat is None:
-        return "no_conversation"
-    if await bot_disabled(session, row.page_id):
-        return "kill_switch"
-    own_ack = row.exempt_takeover and chat.takeover_by is None
-    if chat.takeover and not own_ack:
-        return "takeover"
-    newest = await newest_customer_at(session, row.conversation_id)
-    if newest is None or not window_open(newest, now, window):
-        return "window"
-    return None
 
 
 def _in_turn() -> object:
@@ -166,7 +201,7 @@ class Sender:
                 ready.outbound_id,
             )
         except GraphNotSent as exc:
-            return await self._never_left(ready, exc.code)
+            return await self._never_left(ready, exc.code, exc.retry_after)
         except GraphRejected as exc:
             return await self._close(ready, outbox.FAILED, exc.code)
         except GraphUnknown as exc:
@@ -208,7 +243,9 @@ class Sender:
         log.info("reply_send", status=status, reason=reason, attempts=ready.attempts)
         return "sent" if status == outbox.SENT else status  # type: ignore[return-value]
 
-    async def _never_left(self, ready: _Ready, code: str) -> Sent:
+    async def _never_left(
+        self, ready: _Ready, code: str, wait: timedelta | None = None
+    ) -> Sent:
         """The request never left: try again later, up to the attempt limit."""
         if ready.attempts >= self.limits.max_attempts:
             return await self._close(ready, outbox.FAILED, code)
@@ -223,6 +260,49 @@ class Sender:
                 row.status = outbox.PENDING
                 row.reason = code
                 row.lease_until = None
-                row.not_before = now + self.limits.retry
+                # The platform's own wait (a rate limit) when it gave one, within
+                # our bound; a wait past the 24-hour window ends as suppressed.
+                platform = min(wait or timedelta(0), self.limits.max_wait)
+                row.not_before = now + max(self.limits.retry, platform)
         log.info("reply_send", status="retry", reason=code, attempts=ready.attempts)
         return "retry"
+
+
+@dataclass
+class Typing:
+    """``typing_on`` for a chat whose turn starts, behind the send checks."""
+
+    sessions: Sessions
+    graph: GraphApi
+    tokens: Mapping[str, SecretStr]
+    window: timedelta
+    clock: Callable[[], datetime]
+
+    async def start(
+        self, page_id: str, conversation_id: str, user_id: str, arrived: datetime
+    ) -> bool:
+        """Show the typing bubble; False when the checks or the platform say no.
+
+        Best effort end to end: a failed check (the database) or a failed
+        request is logged and returns False, never raises into the turn.
+        """
+        try:
+            async with self.sessions() as session:
+                why = await why_not(
+                    session,
+                    page_id,
+                    conversation_id,
+                    self.tokens,
+                    self.clock(),
+                    self.window,
+                    arrived=arrived,
+                )
+            if why is not None:
+                return False
+            await self.graph.send_action(
+                page_id, self.tokens[page_id], user_id, "typing_on"
+            )
+        except Exception as exc:  # the reply matters, not the bubble
+            log.info("typing_failed", error=type(exc).__name__)
+            return False
+        return True

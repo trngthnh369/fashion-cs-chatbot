@@ -223,6 +223,19 @@ class Settings(BaseSettings):
     outbox_max_attempts: int = Field(default=3, ge=1, le=20)
     outbox_retry_seconds: int = Field(default=30, ge=1, le=3600)
     outbox_lease_seconds: int = Field(default=60, ge=5, le=3600)
+    # The Send API (docs/library-notes.md, "Meta Messenger Platform"). The
+    # version is pinned here, the one place it changes; a request is bounded by
+    # the timeout (a total, connect to last byte), which must end before the
+    # outbox lease does. ``[0-9]``, not ``\d``: the pattern engine's ``\d``
+    # matches any Unicode digit.
+    graph_api_version: str = Field(default="v27.0", pattern=r"^v[0-9]{1,3}\.[0-9]$")
+    graph_timeout_seconds: float = Field(default=10.0, gt=0, le=60)
+    # A rate-limited reply waits as long as the platform says, up to this.
+    graph_rate_limit_wait_max_seconds: int = Field(default=3600, ge=60, le=86_400)
+    # Our Meta app's id: an echo is our own reply only when it names this app
+    # (the Page Inbox and other apps send echoes too). Required in prod once a
+    # page is connected; unset elsewhere: not checked.
+    messenger_app_id: str | None = Field(default=None, pattern=r"^[0-9]{1,32}$")
 
     @field_validator("knowledge_dir")
     @classmethod
@@ -302,6 +315,12 @@ class Settings(BaseSettings):
         return self
 
     @model_validator(mode="after")
+    def _send_ends_inside_its_lease(self) -> Self:
+        if self.graph_timeout_seconds >= self.outbox_lease_seconds:
+            raise ValueError("graph_timeout_seconds must be under outbox_lease_seconds")
+        return self
+
+    @model_validator(mode="after")
     def _debounce_in_order(self) -> Self:
         if not (
             self.ingress_debounce_ms
@@ -356,6 +375,9 @@ class Settings(BaseSettings):
             raise ValueError("prod requires guard_injection_action warn or block")
         if self.trace_hash_key is None:
             raise ValueError("prod requires FASHIONCS_TRACE_HASH_KEY to be set")
+        if self.messenger_page_tokens and self.messenger_app_id is None:
+            # Unset, any app's echo carrying one of our ids would mark it sent.
+            raise ValueError("prod requires FASHIONCS_MESSENGER_APP_ID with a page")
         return self
 
     @field_validator("messenger_page_tokens")
