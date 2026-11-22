@@ -487,7 +487,7 @@ class StaffAlert(Base):
             "'handoff_opened', 'handoff_failed', 'abuse_flagged', 'rate_limited', "
             "'takeover_stale', 'takeover_escalated', 'alerts_capped', "
             "'llm_unavailable', 'budget_exhausted', 'write_held', "
-            "'cost_cap_returned')",
+            "'cost_cap_returned', 'replay_expired', 'inbound_failed')",
             name="kind",
         ),
         CheckConstraint("priority IN ('low', 'normal', 'high')", name="priority"),
@@ -525,6 +525,87 @@ class BudgetTurn(Base):
     conversation_id: Mapped[str] = mapped_column(String(64), primary_key=True)
     inbound_seq: Mapped[int] = mapped_column(Integer, primary_key=True)
     at: Mapped[datetime] = mapped_column(Tz)
+
+
+class InboundMessage(Base):
+    """A platform message, stored before the webhook answers: the durable queue.
+
+    Unique on the platform's message id, so a redelivery stores nothing. A
+    worker claims a row (``claim_token``, ``lease_until``); a lease that ran out
+    makes it claimable again. ``text`` lives here only until the row is done.
+    """
+
+    __tablename__ = "inbound_messages"
+    queue_id: Mapped[int] = mapped_column(
+        BigInteger, Identity(always=True), primary_key=True
+    )
+    message_id: Mapped[str] = mapped_column(String(128), unique=True)
+    channel: Mapped[str] = mapped_column(String(16))
+    page_id: Mapped[str] = mapped_column(String(64))
+    user_id: Mapped[str] = mapped_column(String(64))  # the customer (PSID)
+    conversation_id: Mapped[str] = mapped_column(String(64))
+    kind: Mapped[str] = mapped_column(String(8))  # message or echo
+    text: Mapped[str | None] = mapped_column(Text)
+    image_present: Mapped[bool] = mapped_column(Boolean, server_default=false())
+    echo_metadata: Mapped[str | None] = mapped_column(String(128))
+    status: Mapped[str] = mapped_column(String(12))
+    # Claims since the row's last outcome: a crash, an error or a conflict
+    # adds one, an outcome (a deferral for a replay) starts it again.
+    attempts: Mapped[int] = mapped_column(Integer, server_default="0")
+    replays: Mapped[int] = mapped_column(Integer, server_default="0")
+    not_before: Mapped[datetime] = mapped_column(Tz)
+    lease_until: Mapped[datetime | None] = mapped_column(Tz)
+    claim_token: Mapped[str | None] = mapped_column(String(32))
+    reason: Mapped[str | None] = mapped_column(String(32))
+    received_at: Mapped[datetime] = mapped_column(Tz)
+    done_at: Mapped[datetime | None] = mapped_column(Tz)
+    __table_args__ = (
+        CheckConstraint(
+            "status IN ('pending', 'processing', 'deferred', 'done', 'expired', "
+            "'failed')",
+            name="status",
+        ),
+        CheckConstraint("kind IN ('message', 'echo')", name="kind"),
+        Index("ix_inbound_messages_claimable", "status", "not_before"),
+        Index("ix_inbound_messages_conversation", "conversation_id", "queue_id"),
+    )
+
+
+class OutboundMessage(Base):
+    """A reply to send, written in the same transaction as the reply turn.
+
+    ``pending`` rows are sent after the send-time checks; ``unknown`` (the
+    request may have left) is never sent again; ``text`` is nulled once the row
+    is terminal.
+    """
+
+    __tablename__ = "outbound_messages"
+    outbound_id: Mapped[str] = mapped_column(String(80), primary_key=True)
+    conversation_id: Mapped[str] = mapped_column(String(64))
+    seq: Mapped[int] = mapped_column(Integer, server_default="0")  # the reply turn
+    channel: Mapped[str] = mapped_column(String(16))
+    page_id: Mapped[str] = mapped_column(String(64))
+    user_id: Mapped[str] = mapped_column(String(64))
+    text: Mapped[str | None] = mapped_column(Text)
+    # The turn's own handoff acknowledgement: sent despite the takeover it made.
+    exempt_takeover: Mapped[bool] = mapped_column(Boolean, server_default=false())
+    status: Mapped[str] = mapped_column(String(12))
+    attempts: Mapped[int] = mapped_column(Integer, server_default="0")
+    not_before: Mapped[datetime] = mapped_column(Tz)
+    lease_until: Mapped[datetime | None] = mapped_column(Tz)
+    platform_message_id: Mapped[str | None] = mapped_column(String(128))
+    reason: Mapped[str | None] = mapped_column(String(32))
+    created_at: Mapped[datetime] = mapped_column(Tz)
+    sent_at: Mapped[datetime | None] = mapped_column(Tz)
+    __table_args__ = (
+        CheckConstraint(
+            "status IN ('pending', 'sending', 'sent', 'unknown', 'failed', "
+            "'suppressed')",
+            name="status",
+        ),
+        Index("ix_outbound_messages_sendable", "status", "not_before"),
+        Index("ix_outbound_messages_conversation", "conversation_id", "seq"),
+    )
 
 
 class BotSwitch(Base):
@@ -748,6 +829,8 @@ OPERATIONAL_TABLES: tuple[str, ...] = (
     # Keyed by conversation and seq, which restart after a forced reseed: kept, an
     # old row would let a new message's turn go uncounted.
     "budget_turns",
+    "inbound_messages",
+    "outbound_messages",
 )
 # Operator controls and the cost ledger: never written by a dataset load, not even
 # with ``force``, so a reseed can never switch a silenced bot back on or reset a

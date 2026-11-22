@@ -125,7 +125,13 @@ def test_the_transcript_job_is_a_dry_run_unless_applied(
     call = _fake_call(
         seen,
         lambda apply: TranscriptsPurged(
-            Purged(3, apply), Purged(2, apply), Purged(4, apply), 1, 5, 6
+            Purged(3, apply),
+            Purged(2, apply),
+            Purged(4, apply),
+            Purged(7, apply),
+            1,
+            5,
+            6,
         ),
     )
     monkeypatch.setattr(cli, "_staff_call", call)
@@ -141,6 +147,7 @@ def test_the_transcript_job_is_a_dry_run_unless_applied(
     assert "turns not yet scrubbed: 3" in out
     assert "personal data: 2" in out
     assert "contact: 4" in out
+    assert "queued messages with text: 7" in out
     assert "scrubbed anyway: 6" in out
     assert "open ticket: 5" in out
     assert "saved write: 1 (dry run" in out

@@ -534,7 +534,7 @@ Confirmed:
 Changed and built:
 - **An open ticket holds its conversation's transcript and state.**
   - While a handoff ticket is open, the job skips that conversation's turns and idle state.
-  - Past `retention_transcript_max_days` (default 60, never under `retention_transcript_days`), they are scrubbed anyway.
+  - Past `retention_transcript_max_days` (default 30 since s34: nothing closes a ticket yet, so the maximum is in practice the window of every ticket conversation; never under `retention_transcript_days`), they are scrubbed anyway.
   - The dry run and the apply count both: `held_for_ticket` and `forced`.
   - No staff command closes a ticket yet, so today every ticket conversation waits for the maximum (recorded).
 - **An unconverted draft loses its contact.**

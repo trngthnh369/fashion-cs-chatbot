@@ -120,6 +120,7 @@ LOG_KEYS = frozenset(
         "model",
         "new",
         "output_tokens",
+        "queued",
         "reaction",
         "reason",
         "request_id",

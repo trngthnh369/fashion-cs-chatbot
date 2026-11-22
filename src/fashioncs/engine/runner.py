@@ -34,7 +34,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass, field, replace
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Literal
 
 import structlog
@@ -42,7 +42,7 @@ from pydantic import ValidationError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from fashioncs.config import get_settings
-from fashioncs.db.budget import BudgetRefused, consume_turn
+from fashioncs.db.budget import BudgetRefused, consume_turn, window_start
 from fashioncs.db.conversations import (
     conversation_id_for,
     customer_history,
@@ -58,31 +58,29 @@ from fashioncs.db.guards import (
     newest_customer_at,
 )
 from fashioncs.db.operations import (
-    AlertCap,
     AlertKind,
     conversation_for_update,
     failed_handoff_takeover,
     inbound_high_water_mark,
 )
+from fashioncs.db.outbox import insert_outbound
 from fashioncs.engine.commit import CommitResult, build_intent, escalate, execute
+from fashioncs.engine.commit_steps import CommitSteps
 from fashioncs.engine.controller import Controller, TurnInput, TurnOutcome
-from fashioncs.engine.drafts import MAX_ABORTS, CommitKind, CommitRequest
+from fashioncs.engine.drafts import CommitRequest
 from fashioncs.engine.gateway import (
     RegistryTools,
     RegistryWrites,
     ToolGateway,
-    TurnCache,
     WriteGateway,
 )
 from fashioncs.engine.graph import TurnGraph
 from fashioncs.engine.llm_outcome import reaction
-from fashioncs.engine.memory import Memory, Pending
+from fashioncs.engine.memory import Memory
 from fashioncs.engine.reactions import budget_alert, cap_ticket_back, page_alert
 from fashioncs.engine.render import Ask, AskKind, Segment, render
 from fashioncs.engine.run_types import (
-    FLOW_OF_KIND,
     HISTORY_TURNS,
-    MAX_COMMIT_ATTEMPTS,
     Contexts,
     Inbound,
     Loaded,
@@ -91,14 +89,11 @@ from fashioncs.engine.run_types import (
     Saved,
     StateConflict,
     Step,
-    aborts_of,
-    after_abort,
     expired,
     neutral,
     without_draft,
 )
 from fashioncs.engine.state import (
-    CommitIntent,
     ConversationState,
     decode,
     draft_version,
@@ -106,7 +101,6 @@ from fashioncs.engine.state import (
     state_of,
 )
 from fashioncs.engine.understanding import (
-    Entities,
     Language,
     Understanding,
     certain_language,
@@ -114,16 +108,13 @@ from fashioncs.engine.understanding import (
 )
 from fashioncs.engine.write_claims import (
     AbuseWarning,
-    ComplaintHandedOff,
     InjectionRedirect,
     RateNotice,
     ShopWillReply,
     StaffWillHelp,
     VipGreeting,
-    WriteReceived,
 )
-from fashioncs.engine.write_flows import STATEFUL
-from fashioncs.engine.write_gate import Breaker, GatedWrites
+from fashioncs.engine.write_gate import Breaker
 from fashioncs.guards.facts import load_facts
 from fashioncs.guards.handoffs import stopped_request, vip_request, window_ticket
 from fashioncs.guards.pre import (
@@ -139,7 +130,7 @@ from fashioncs.llm.budget import GLOBAL_SCOPE, BudgetedLLM, BudgetLimits, TurnVe
 from fashioncs.llm.port import LLMClient, Message
 from fashioncs.llm.pricing import PriceTable, load_prices
 from fashioncs.tools.base import Err, ToolContext
-from fashioncs.tools.handoff import HandoffInput, HandoffReason
+from fashioncs.tools.handoff import HandoffReason
 
 log = structlog.get_logger(__name__)
 
@@ -148,7 +139,7 @@ __all__ = ["Inbound", "RunOutcome", "StateConflict", "TurnRunner"]
 
 
 @dataclass
-class TurnRunner:
+class TurnRunner(CommitSteps):
     llm: LLMClient
     teencode: Teencode
     sessions: async_sessionmaker[AsyncSession]
@@ -164,6 +155,14 @@ class TurnRunner:
     )
     prices: PriceTable = field(
         default_factory=lambda: load_prices(get_settings().prices_path)
+    )
+
+    # A held write is retried this often, and handed to staff after the bound.
+    held_retry: timedelta = field(
+        default_factory=lambda: timedelta(seconds=get_settings().held_retry_seconds)
+    )
+    held_bound: timedelta = field(
+        default_factory=lambda: timedelta(minutes=get_settings().held_write_max_minutes)
     )
 
     # The write gate's breaker. ``"llm"``: the model client itself when it is one
@@ -193,7 +192,10 @@ class TurnRunner:
         if state.handled_seq >= loaded.seq and not confirming:
             return RunOutcome("duplicate", conv)
         if loaded.disabled:
-            # The kill switch: silent, even for a confirmed write (it waits).
+            # The kill switch: silent, even for a confirmed write. It waits up to
+            # the held-write bound, then goes to staff with nothing said.
+            if intent is not None and self._overdue(intent):
+                loaded = await self._hand_over(loaded, intent)
             killed = Fired(Guard.KILL_SWITCH, GuardAction.SILENCE)
             return await self._quiet(loaded, killed)
         ctx = self.contexts(conv, loaded.hwm)
@@ -221,6 +223,35 @@ class TurnRunner:
                 return await self._finish(loaded, loaded.version, step, said_in)
             memory, prefix = step.memory, step.segments
         return await self._model_turn(loaded, inbound, memory, prefix, tools, guarded)
+
+    async def abandon_write(self, inbound: Inbound) -> RunOutcome:
+        """The worker's held-write ceiling: the saved write goes to staff.
+
+        The customer was told it would be confirmed later, so this is never
+        silent. A handoff with a ticket, and the staff acknowledgement unless the
+        kill switch or a takeover keeps the bot quiet. Without a ticket, the
+        chat is taken and staff are alerted (``handoff_failed``, never capped).
+        The intent is dropped either way: staff own the request now.
+        """
+        inbound, original = self._cut(inbound)
+        loaded = await self._load(inbound, original)
+        state, conv = loaded.state, loaded.conversation_id
+        intent = state.commit
+        if intent is None:  # settled since the last retry
+            return RunOutcome("duplicate", conv)
+        gave_up = await escalate(
+            self._writes(loaded, intent), conv, intent, "held_ceiling"
+        )
+        memory = without_draft(state.memory(), intent.kind)
+        if gave_up.status == "done":
+            step = Step(memory, gave_up.segments, None, gave_up)
+            return await self._finish(loaded, loaded.version, step, intent.language)
+        log.warning("held_ceiling_without_ticket", kind=intent.kind)
+        async with self.sessions.begin() as session:
+            await failed_handoff_takeover(
+                session, conv, loaded.seq, self.clock(), self._alert_cap(loaded)
+            )
+        return await self._finish(loaded, loaded.version, Step(memory), intent.language)
 
     def _cut(self, inbound: Inbound) -> tuple[Inbound, int | None]:
         """One text for the guards, the stored turn and the model.
@@ -345,6 +376,8 @@ class TurnRunner:
             loaded = Loaded(
                 conversation_id=conv,
                 page_id=caller.page_id,
+                channel=caller.channel,
+                user_id=caller.channel_user_id,
                 seq=stored.seq,
                 hwm=hwm,
                 version=row.state_version,
@@ -401,114 +434,12 @@ class TurnRunner:
             if not saved:
                 raise StateConflict(loaded.conversation_id)
             if sent and reply is not None:
-                await insert_reply(session, loaded.conversation_id, reply, self.clock())
+                now = self.clock()
+                seq = await insert_reply(session, loaded.conversation_id, reply, now)
+                # The outbox row commits with the reply turn: a crash after this
+                # transaction can delay the send, never lose it.
+                await insert_outbound(session, loaded, seq, reply, ours, now)
         return Saved(expected + 1, sent, killed)
-
-    def _writes(self, loaded: Loaded, intent: CommitIntent) -> WriteGateway:
-        # Always the confirming turn's mark: a newer message must abort the write.
-        ctx = self.contexts(loaded.conversation_id, intent.inbound_hwm)
-        return self._gated(loaded, ctx)
-
-    def _gated(self, loaded: Loaded, ctx: ToolContext) -> WriteGateway:
-        """Every write passes the kill switch and the breaker (``write_gate``)."""
-        breaker = self.breaker if isinstance(self.breaker, Breaker) else None
-        return GatedWrites(self.writes(ctx), self.sessions, loaded.page_id, breaker)
-
-    async def _resume(
-        self,
-        loaded: Loaded,
-        intent: CommitIntent,
-        memory: Memory,
-        tools: ToolGateway | None,
-    ) -> Step:
-        """A saved intent first; ``tools`` given: show the draft again on an abort."""
-        log.info("commit_resume", kind=intent.kind, attempts=intent.attempts)
-        writes = self._writes(loaded, intent)
-        result = await execute(writes, loaded.conversation_id, intent)
-        if result.status == "done":
-            return Step(
-                without_draft(memory, intent.kind), result.segments, None, result
-            )
-        if result.status == "aborted":
-            return await self._aborted(
-                loaded, intent, memory, result, writes, tools, neutral(intent.language)
-            )
-        if result.status == "rejected":  # a handoff refused for good
-            return await self._without_ticket(loaded, intent, memory)
-        if result.status == "held":  # gated: no attempt counted, the retry decides
-            # The job's retry says nothing more: the customer was told at the hold.
-            told = await self._held(loaded, result, tell=tools is None)
-            return Step(memory, told, intent, result, advance=False)
-        attempts = intent.attempts + 1
-        if attempts < MAX_COMMIT_ATTEMPTS:
-            kept = intent.model_copy(update={"attempts": attempts})
-            return Step(memory, (), kept, result, advance=False)
-        if intent.kind == "handoff":  # still failing: staff take it without one
-            return await self._without_ticket(loaded, intent, memory)
-        gave_up = await escalate(writes, loaded.conversation_id, intent, "attempts")
-        if gave_up.status != "done":  # not even staff reached: keep it, retry later
-            kept = intent.model_copy(update={"attempts": attempts})
-            return Step(memory, (), kept, gave_up, advance=False)
-        return Step(without_draft(memory, intent.kind), gave_up.segments, None, gave_up)
-
-    async def _without_ticket(
-        self, loaded: Loaded, intent: CommitIntent, memory: Memory
-    ) -> Step:
-        """The handoff could not be written: take the chat and alert staff (once)."""
-        async with self.sessions.begin() as session:
-            await failed_handoff_takeover(
-                session,
-                loaded.conversation_id,
-                intent.inbound_seq,
-                self.clock(),
-                self._alert_cap(loaded),
-            )
-        log.warning("handoff_without_ticket", attempts=intent.attempts)
-        reason = HandoffInput.model_validate(intent.payload).reason_code
-        complaint = reason is HandoffReason.COMPLAINT
-        ack: Segment = ComplaintHandedOff() if complaint else StaffWillHelp()
-        result = CommitResult("done", (ack,), reason="no_ticket", handed_off=True)
-        return Step(without_draft(memory, intent.kind), (ack,), None, result)
-
-    async def _aborted(
-        self,
-        loaded: Loaded,
-        intent: CommitIntent,
-        memory: Memory,
-        result: CommitResult,
-        writes: WriteGateway,
-        tools: ToolGateway | None,
-        u: Understanding,
-    ) -> Step:
-        bumped = after_abort(memory, intent)
-        if aborts_of(bumped, intent.kind) > MAX_ABORTS:
-            gave_up = await escalate(writes, loaded.conversation_id, intent, "aborts")
-            if gave_up.status != "done":  # the retry aborts and escalates again
-                return Step(memory, (), intent, gave_up, advance=False)
-            return Step(
-                without_draft(memory, intent.kind), gave_up.segments, None, gave_up
-            )
-        if tools is None:  # a newer message follows: it decides what comes next
-            return Step(bumped, (), None, result)
-        shown, requoted = await self._requote(u, bumped, intent.kind, tools)
-        return Step(requoted, shown, None, result)
-
-    async def _requote(
-        self, u: Understanding, memory: Memory, kind: CommitKind, tools: ToolGateway
-    ) -> tuple[tuple[Segment, ...], Memory]:
-        """Show the draft again, freshly quoted, after an aborted write."""
-        flow = FLOW_OF_KIND[kind]
-        neutral = replace(u, entities=Entities(), affirmation=None, names_product=False)
-        result = await STATEFUL[flow](neutral, TurnCache(tools), memory)
-        asks = [s for s in result.segments if isinstance(s, Ask)]
-        pending = Pending(flows=(flow.value,), ask=asks[0].kind.value) if asks else None
-        updated = replace(
-            memory,
-            order=result.order or memory.order,
-            ret=result.ret or memory.ret,
-            pending=pending,
-        )
-        return result.segments, updated
 
     async def _commit_now(
         self,
@@ -527,7 +458,7 @@ class TurnRunner:
             # (this one is a redelivery) makes the write abort.
             intent = build_intent(
                 request, loaded.conversation_id, loaded.seq, loaded.seq
-            ).model_copy(update={"language": language})
+            ).model_copy(update={"language": language, "at": self.clock()})
         except ValidationError as exc:
             log.warning("commit_invalid", kind=request.kind, errors=exc.error_count())
             step = Step(memory, (*said, Ask(AskKind.ORDER_CHANGE)))
@@ -537,6 +468,7 @@ class TurnRunner:
             memory,
             commit=intent,
             handled_seq=loaded.state.handled_seq,
+            refused_seq=loaded.state.refused_seq,
             language=language,
         )
         version = (await self._save(loaded, pending_state, loaded.version)).version
@@ -569,6 +501,21 @@ class TurnRunner:
         language: Language,
         turn: TurnOutcome | None = None,
     ) -> RunOutcome:
+        done = await self._close(loaded, version, step, language, turn)
+        if step.keep is not None and not step.advance:
+            # A write still to finish: the job runs this message again.
+            at = self.clock() + self.held_retry
+            return replace(done, retry="write", retry_at=at)
+        return done
+
+    async def _close(
+        self,
+        loaded: Loaded,
+        version: int,
+        step: Step,
+        language: Language,
+        turn: TurnOutcome | None = None,
+    ) -> RunOutcome:
         reply = (
             render(step.segments, step.memory.register, language)
             if step.segments
@@ -577,8 +524,15 @@ class TurnRunner:
         before = loaded.state.handled_seq
         # Never backwards: a confirming message retried after newer ones.
         handled = max(loaded.seq, before) if step.advance else before
+        refused = loaded.state.refused_seq
+        if step.refused:
+            refused = max(loaded.seq, refused)
         final = state_of(
-            step.memory, commit=step.keep, handled_seq=handled, language=language
+            step.memory,
+            commit=step.keep,
+            handled_seq=handled,
+            refused_seq=refused,
+            language=language,
         )
         own_handoff = step.commit is not None and step.commit.handed_off
         if reply is not None and not self._window_open(loaded):
@@ -610,11 +564,6 @@ class TurnRunner:
 
     # --- pre-guards --------------------------------------------------------------
 
-    def _alert_cap(self, loaded: Loaded) -> AlertCap:
-        """The same budgets the turn's tools use (one source per turn)."""
-        ctx = self.contexts(loaded.conversation_id, loaded.hwm)
-        return ctx.limits.alert_cap()
-
     def _language_of(self, text: str, otherwise: Language) -> Language:
         """The message's language where code can tell, else ``otherwise``."""
         return certain_language(mode_of(text, self.teencode)) or otherwise
@@ -640,7 +589,12 @@ class TurnRunner:
         handled = max(loaded.seq, loaded.state.handled_seq)
         done = loaded.state.model_copy(update={"handled_seq": handled})
         await self._save(loaded, done, loaded.version)
-        return RunOutcome("guarded", loaded.conversation_id, guard=fired.guard)
+        quiet = RunOutcome("guarded", loaded.conversation_id, guard=fired.guard)
+        if fired.guard is Guard.KILL_SWITCH and done.commit is not None:
+            # The write waits for the switch: the job tries again.
+            at = self.clock() + self.held_retry
+            return replace(quiet, retry="write", retry_at=at)
+        return quiet
 
     async def _guarded(
         self,
@@ -759,19 +713,6 @@ class TurnRunner:
         done = await self._finish(loaded, loaded.version, step, language, outcome)
         return replace(done, reaction="cost_cap")
 
-    async def _held(
-        self, loaded: Loaded, result: CommitResult, tell: bool
-    ) -> tuple[Segment, ...]:
-        """A held write. The kill switch: silent. The breaker: one counting alert,
-        and (``tell``) the customer hears it was received, never that it is done.
-        """
-        if result.reason != "breaker":
-            return ()
-        cap = self._alert_cap(loaded)
-        alert = AlertKind.WRITE_HELD
-        await page_alert(self.sessions, alert, loaded, cap, self.clock())
-        return (WriteReceived(),) if tell else ()
-
     async def _shared_budget(
         self,
         loaded: Loaded,
@@ -782,11 +723,22 @@ class TurnRunner:
     ) -> RunOutcome:
         """A page or the global budget is spent: the template, one alert per window.
 
-        No ticket and no takeover per conversation: this is the flood case.
+        No ticket and no takeover per conversation: this is the flood case. The
+        message stays unhandled, so the job replays it when the window turns;
+        a replay refused again says nothing: the state saved with the template
+        names the message it answered (``refused_seq``), in the same write, so a
+        crash between the turn and the job's retry cannot send it twice.
         """
         global_ = scope == GLOBAL_SCOPE
         window = self.budget.global_window if global_ else self.budget.page_window
+        now = self.clock()
         cap = self._alert_cap(loaded)
-        await budget_alert(self.sessions, scope, loaded, window, cap, self.clock())
-        done = await self._finish(loaded, loaded.version, step, language, outcome)
-        return replace(done, reaction="shared_budget")
+        await budget_alert(self.sessions, scope, loaded, window, cap, now)
+        told = loaded.state.refused_seq >= loaded.seq
+        segments = () if told else step.segments
+        waiting = replace(step, segments=segments, advance=False, refused=True)
+        done = await self._finish(loaded, loaded.version, waiting, language, outcome)
+        retry_at = window_start(now, window) + window
+        return replace(
+            done, reaction="shared_budget", retry="shared_budget", retry_at=retry_at
+        )

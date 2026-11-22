@@ -122,7 +122,8 @@ async def insert_inbound(
 
 async def insert_reply(
     session: AsyncSession, conversation_id: str, text: str, now: datetime
-) -> None:
+) -> int:
+    """The bot's reply turn; its seq names the outbox row that sends it."""
     seq = await _next_seq(session, conversation_id)
     session.add(
         Turn(
@@ -134,6 +135,7 @@ async def insert_reply(
             created_at=now,
         )
     )
+    return seq
 
 
 async def insert_staff_reply(

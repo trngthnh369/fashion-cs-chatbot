@@ -60,6 +60,9 @@ class Inbound:
 RunKind = Literal[
     "replied", "silent", "duplicate", "takeover", "unavailable", "guarded"
 ]
+# Why the job must run this message again: a write still to finish (held, an
+# unknown result, the kill switch on), or a page or global budget that refused.
+Retry = Literal["write", "shared_budget"]
 
 
 @dataclass(frozen=True, slots=True)
@@ -71,12 +74,16 @@ class RunOutcome:
     commit: CommitResult | None = None
     guard: Guard | None = None  # the pre-guard or send condition that fired
     reaction: Reaction | None = None  # a model failure or budget the turn met
+    retry: Retry | None = None  # set: the job runs the message again at retry_at
+    retry_at: datetime | None = None
 
 
 @dataclass(frozen=True, slots=True)
 class Loaded:
     conversation_id: str
     page_id: str
+    channel: str
+    user_id: str  # the customer on the channel: the reply's recipient
     seq: int
     hwm: int
     version: int
@@ -103,6 +110,7 @@ class Step:
     keep: CommitIntent | None = None
     commit: CommitResult | None = None
     advance: bool = True  # False: the job's retry must see this message again
+    refused: bool = False  # the spent-budget template answers this message
 
 
 def without_draft(memory: Memory, kind: CommitKind) -> Memory:

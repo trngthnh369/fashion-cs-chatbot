@@ -7,6 +7,7 @@ any ``.env`` at all.
 
 from __future__ import annotations
 
+import re
 from decimal import Decimal
 from functools import lru_cache
 from pathlib import Path
@@ -29,6 +30,8 @@ _LOOPBACK_HOSTS = frozenset({"127.0.0.1", "localhost", "::1"})
 
 
 MIN_TRACE_KEY_CHARS = 32
+# The page ids the engine writes (budget scopes, alert keys, queue rows).
+PAGE_ID = re.compile(r"[A-Za-z0-9_-]{1,64}")
 
 
 class Settings(BaseSettings):
@@ -46,6 +49,9 @@ class Settings(BaseSettings):
         # A copied .env.example has empty values; treat them as unset.
         env_ignore_empty=True,
         extra="ignore",
+        # A validation error never carries the value it refused (a page token,
+        # a key): only the field and the error type reach a log or a terminal.
+        hide_input_in_errors=True,
     )
 
     app_mode: AppMode = "dev"
@@ -183,10 +189,30 @@ class Settings(BaseSettings):
     # At least a week. A conversation with an open handoff ticket keeps its text
     # while staff need it, up to the absolute maximum, then it is scrubbed anyway.
     retention_transcript_days: int = Field(default=30, ge=7, le=3650)
-    retention_transcript_max_days: int = Field(default=60, ge=7, le=3650)
+    retention_transcript_max_days: int = Field(default=30, ge=7, le=3650)
     # A draft order staff never converted loses its contact and note after this.
     retention_draft_days: int = Field(default=30, ge=7, le=3650)
     retention_ledger_days: int = Field(default=7, ge=1, le=3650)
+
+    # Channels (Phase 6). The Messenger app secret signs every webhook POST; the
+    # verify token answers the subscription handshake. The page tokens' keys are
+    # the page allow-list: a page not listed is never queued, budgeted or sent to.
+    messenger_app_secret: SecretStr | None = None
+    messenger_verify_token: SecretStr | None = None
+    messenger_page_tokens: dict[str, SecretStr] = Field(default_factory=dict)
+    webhook_max_body_bytes: int = Field(default=262_144, ge=1024, le=4_194_304)
+    # The durable queue: a claimed row is someone else's until its lease ends.
+    ingress_lease_seconds: int = Field(default=60, ge=5, le=3600)
+    ingress_max_attempts: int = Field(default=5, ge=1, le=100)
+    # Replays of a message a shared budget refused, one per budget window.
+    ingress_replay_max: int = Field(default=6, ge=1, le=100)
+    # A held write is retried this often, and handed to staff after the bound.
+    held_retry_seconds: int = Field(default=60, ge=5, le=3600)
+    held_write_max_minutes: int = Field(default=30, ge=1, le=1440)
+    # The outbox: a send that never left is retried; one that may have left is not.
+    outbox_max_attempts: int = Field(default=3, ge=1, le=20)
+    outbox_retry_seconds: int = Field(default=30, ge=1, le=3600)
+    outbox_lease_seconds: int = Field(default=60, ge=5, le=3600)
 
     @field_validator("knowledge_dir")
     @classmethod
@@ -308,6 +334,14 @@ class Settings(BaseSettings):
         if self.trace_hash_key is None:
             raise ValueError("prod requires FASHIONCS_TRACE_HASH_KEY to be set")
         return self
+
+    @field_validator("messenger_page_tokens")
+    @classmethod
+    def _known_page_ids(cls, value: dict[str, SecretStr]) -> dict[str, SecretStr]:
+        for page_id in value:
+            if PAGE_ID.fullmatch(page_id) is None:
+                raise ValueError("a page id is 1 to 64 letters, digits, - or _")
+        return value
 
     @field_validator("trace_hash_key")
     @classmethod

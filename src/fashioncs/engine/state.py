@@ -10,6 +10,7 @@ register, flow or ask, so a corrupted row fails loudly instead of steering a tur
 
 from __future__ import annotations
 
+from datetime import datetime
 from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, field_validator
@@ -46,6 +47,8 @@ class CommitIntent(_Model):
     inbound_seq: int
     language: Literal["vi", "en"] = "vi"  # of the confirming turn
     attempts: int = 0  # resumes that ended in an unknown result
+    # When commit point 1 saved it: the held-write bound counts from here.
+    at: datetime | None = None
 
 
 class ConversationState(_Model):
@@ -63,6 +66,9 @@ class ConversationState(_Model):
     ret: ReturnDraft | None = None
     commit: CommitIntent | None = None
     handled_seq: int = 0  # the last customer message this state answered
+    # The last customer message the spent-budget template was given for: a
+    # replay of it says nothing more (saved with the template, one write).
+    refused_seq: int = 0
     # The last language code was sure of: a bare "ok" does not switch it.
     language: Literal["vi", "en"] = "vi"
 
@@ -110,6 +116,7 @@ def state_of(
     *,
     commit: CommitIntent | None = None,
     handled_seq: int = 0,
+    refused_seq: int = 0,
     language: Literal["vi", "en"] = "vi",
 ) -> ConversationState:
     reg: Register = memory.register
@@ -128,6 +135,7 @@ def state_of(
         ret=memory.ret,
         commit=commit,
         handled_seq=handled_seq,
+        refused_seq=refused_seq,
         language=language,
     )
 

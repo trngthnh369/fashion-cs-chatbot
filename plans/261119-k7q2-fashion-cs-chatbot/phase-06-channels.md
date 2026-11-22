@@ -54,3 +54,106 @@ One engine behind one channel interface: a local web simulator for demos and eva
 ## Risks
 
 - Meta and inbox-tool specifics differ from the docs read so far: adapters are thin and fixture-tested, so rework stays local.
+
+## Slice 1 (2026-11-22, offline): webhook, durable queue, outbox, replay, held-write bound
+
+Scope, set by the coordinator:
+- the webhook with signature verification;
+- the queue;
+- the replay of held writes and shared-budget refusals;
+- the held-write bound;
+- `FallbackLLM` wired through `from_settings`;
+- platform send checks;
+- the page allow-list;
+- entry points calling `configure_logging`.
+
+Only a fake Graph API is used: no real page, no tunnel, no paid call, no download.
+
+Not in this slice:
+- debounce, supersede and the fenced turn lock;
+- echo-based takeover, attachments, the simulator and the inbox tool;
+- the doc verification task (reading Meta's docs needs the network).
+
+Platform facts used here are tagged unverified in the fixtures: the echo `metadata` and `app_id` fields, and the retry behaviour.
+
+Design:
+- **Queue in Postgres** (`inbound_messages`, migration 0014), as with the ledger: one transactional store. The plan names a queue next to the table. Asked.
+  - The webhook's committed insert is the enqueue, unique on the platform `message_id`, so a redelivery is a no-op.
+  - A worker claims the oldest eligible row (an identity column orders them) under a short advisory lock, and sets a lease and a claim token.
+  - A row whose lease expired is claimed again: that is the crash sweeper.
+  - A pending or processing row blocks later rows of its conversation. A deferred row does not.
+  - Completing a row needs its claim token (fencing).
+  - The row holds the text only until it is done.
+  - No foreign key to `conversations`, since the row comes first. It is an operational table.
+- **The retry signal** is explicit on `RunOutcome` (`retry`, `retry_at`):
+  - a held write, an unknown write result (`advance=False`), and a write kept while the kill switch is on;
+  - a shared-budget refusal, deferred to the start of the next window.
+  - The worker defers the row to `retry_at`. A replay runs the same `inbound_id` again.
+- **A shared-budget refusal no longer advances `handled_seq`,** so its replay is not a duplicate.
+  - The template is sent once: the state saved with it records the message it answered (`refused_seq`), so a replay refused again is silent (review fix H2; was `Inbound.replay`).
+  - Replays are capped (`ingress_replay_max`). What happens after the cap (the customer was promised a reply) is asked.
+- **The held-write bound.**
+  - A saved intent records when it was saved (`CommitIntent.at`, commit point 1).
+  - Past `held_write_max_minutes`, a held or kill-switched intent is handed to staff through the ungated handoff, and the customer is told staff will help. Under the kill switch nothing is said.
+  - The bound is checked before the kill switch's early return as well, so it fires either way.
+- **The outbox** (`outbound_messages`): the runner writes the outbox row inside `_save`'s transaction, next to the reply turn, so a crash can never lose a recorded reply.
+  - A sender drains pending rows.
+  - Before every attempt, inside one transaction, it re-checks:
+    - the kill switch;
+    - the takeover, except the turn's own handoff acknowledgement (`exempt_takeover`, `_save`'s rule);
+    - the 24-hour window;
+    - the page allow-list.
+  - States: `pending`, `sending`, then `sent`, `unknown` (a timeout after the request left, never re-sent), `failed`, or `suppressed`.
+    - A request that never left goes back to `pending` up to `outbox_max_attempts`.
+    - A row left in `sending` past its lease becomes `unknown`.
+  - An echo carrying our outbound id in `metadata` reconciles `unknown` to `sent`, and the text is nulled once terminal.
+- **The webhook** (`api/messenger.py`, an ASGI app from `api.app.create_app`):
+  - The GET handshake returns the challenge as plain text when the verify token matches (constant time).
+  - The POST reads the raw body up to `webhook_max_body_bytes`, then verifies `X-Hub-Signature-256` over those bytes before any parsing.
+  - A missing secret or a bad signature returns 401 and enqueues nothing.
+  - A signed but unusable payload returns 200 and stores nothing. Only a store failure returns 5xx, so the platform retries.
+  - Entries for pages outside the allow-list (the keys of `messenger_page_tokens`) are dropped, and the worker checks again.
+  - Echoes are stored as echo rows and never reach the runner. Attachments set `image_present` only, and nothing is fetched.
+- **Composition** (`runtime.py`): one `FallbackLLM` per process from `from_settings`, with the candidates and `BudgetLimits.models` drawn from the same settings.
+  - Nothing in `src` builds a production `ToolContext` yet (retrieval adapters, encoders), so the worker takes an injected runner, and no `worker` command exists. Recorded.
+  - No ASGI server is installed (no download), so there is no `serve` command.
+  - `create_app` configures the logging.
+- **Retention:** the transcript job also scrubs the text of inbound and outbound rows older than the window.
+- **Logs** carry the conversation id, never the PSID.
+
+### Slice 1 review (one end review: code-reviewer and security-reviewer, 2026-11-22)
+
+Security review: no CRITICAL or HIGH finding.
+Code review: 3 HIGH, 6 MEDIUM.
+All CRITICAL to MEDIUM findings were fixed in one pass; the fix set itself was not reviewed again (one review per slice).
+
+Fixes:
+- **H1, send order.** The sender skips a row while an earlier reply of its conversation is `pending` or `sending` (`outbound_messages.seq`, migration 0015), so a reply in backoff or a second sender cannot let a later one overtake it.
+- **H2, the template after a conflict.** `replay` came from the attempt count, which a conflict or an error also raised, so the template could be silenced for good. The told fact is now in the conversation state (`refused_seq`), saved in the same transaction as the template; `Inbound.replay` is gone.
+- **H3, crash loops.** `attempts` now counts claims since the row's last outcome (an outcome that defers resets it; a crash, an error or a conflict keeps it). The worker fails a row claimed more than `ingress_max_attempts` times without an outcome (`failed`, `attempts`). `replays` (migration 0015) counts the shared-budget refusals alone, so the replay cap is exact.
+- **M2, held writes without end.** A held intent saved before `at` existed is stamped on its first resume. The worker has a ceiling at twice `held_write_max_minutes` from the row's arrival, for a write the runner could not hand to staff (see the s34 decisions below for what happens there).
+- **M3, a late result.** A sender whose lease ran out mid-request may still settle that row with a definite result (same attempt): sent or refused; a request that never left then fails the row instead of a late retry that could overtake later replies.
+- **M4, retention of a queued row.** A row still to run whose text is scrubbed is closed (`failed`, `scrubbed`); a row a worker holds right now is left alone.
+- **M5 and security M2, header edge cases.** The signature compare is on bytes and a declared length must be ASCII digits: both answered 500 before, now 401 and a normal read.
+- **M6.** A Graph error code is cut to the 32-character reason column where the error is made.
+- **M1, the lease.** Not renewed during a turn (advisor: fencing already keeps duplicates out). Every refused `finish` or `defer` is logged as `claim_lost`. Invariant recorded for the worker slice: the lease outlasts a turn.
+- **Security M1.** `hide_input_in_errors=True`, so a refused setting (a page token) never appears in its error; `create_app` configures the logging before loading the settings.
+- **Security L2.** An echo reconciles a row only when it names the row's page and customer too.
+- LOW: the retention log key `new` became `queued`; `GraphUnknown` is caught by name.
+
+Left as recorded (LOW): the send-time checks cannot stop a request already open (bounded by the real client's timeout); the webhook buffers up to the body cap before the signature check and has no rate limit (a proxy's job); `GraphRejected` and `unknown` raise no staff alert yet.
+
+Tests: 14 new integration tests and 3 unit tests, one per fix. The H1, H2 and H3 guards were kill-tested: each fails with its fix disabled.
+Not covered by a test: stamping an intent that has no `at` (a state written before this slice).
+
+### Coordinator decisions on s34 (2026-11-22)
+
+- Committed with this slice; both migrations kept (dev not downgraded).
+- `retention_transcript_max_days` is 30 (was 60): nothing closes a ticket yet, so the maximum is in practice the window of every ticket conversation. The close-ticket command comes in the next slice.
+- **No terminal state is silent** (migration 0016 adds the alert kinds):
+  - a write still held at the worker's ceiling goes to staff through `TurnRunner.abandon_write`: a handoff with a ticket and the staff acknowledgement, or without a ticket a takeover and the uncapped `handoff_failed` alert; the intent is dropped (row `done`, `held_ceiling`);
+  - a refusal out of replays raises `replay_expired`;
+  - a row that failed every claim, or `ingress_max_attempts` errors, raises `inbound_failed`;
+  - both are one counting alert per page and alert window (`alert_once`, uncapped like `write_held`).
+- Still logged only: a row dropped for a page outside the allow-list (not our customer), and a queued row closed by retention (`scrubbed`, older than the transcript window).
+- Tests: the ceiling handoff (worker wiring, ticket path, no-ticket path), both alerts, the errors cap; each kill-tested.

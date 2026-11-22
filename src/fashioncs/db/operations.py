@@ -53,6 +53,8 @@ class AlertKind(StrEnum):
     BUDGET_EXHAUSTED = "budget_exhausted"  # a page or the global budget is spent
     WRITE_HELD = "write_held"  # the LLM breaker holds confirmed writes
     COST_CAP_RETURNED = "cost_cap_returned"  # a released chat is still over its cap
+    REPLAY_EXPIRED = "replay_expired"  # a refused message ran out of replays
+    INBOUND_FAILED = "inbound_failed"  # a message failed every claim (a crash loop)
 
 
 ALERT_OPEN = "open"
@@ -244,8 +246,8 @@ BUDGET_OF: dict[AlertKind, AlertBudget] = {
     AlertKind.TAKEOVER_ESCALATED: AlertBudget.ESCALATION,
 }
 # Never capped: a customer left without any ticket, the cap markers, and the
-# outage, budget and held-write alerts (each raised once per scope and window by
-# its caller).
+# outage, budget, held-write and queue alerts (each raised once per scope and
+# window by its caller, counting the messages it stands for).
 UNCAPPED = frozenset(
     {
         AlertKind.HANDOFF_FAILED,
@@ -253,6 +255,8 @@ UNCAPPED = frozenset(
         AlertKind.LLM_UNAVAILABLE,
         AlertKind.BUDGET_EXHAUSTED,
         AlertKind.WRITE_HELD,
+        AlertKind.REPLAY_EXPIRED,
+        AlertKind.INBOUND_FAILED,
     }
 )
 GLOBAL_ALERT_KEY = "global"  # the lock key of an alert about no single page

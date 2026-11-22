@@ -782,7 +782,8 @@ def retention_transcripts(apply: ApplyOption = False, by: RunByOption = None) ->
     typer.echo(
         f"turns not yet scrubbed: {result.turns.rows}; idle conversation states "
         f"with personal data: {result.states.rows}; unconverted drafts with a "
-        f"contact: {result.drafts.rows}; past the open-ticket maximum, scrubbed "
+        f"contact: {result.drafts.rows}; queued messages with text: "
+        f"{result.queued.rows}; past the open-ticket maximum, scrubbed "
         f"anyway: {result.forced}; held for an open ticket: "
         f"{result.held_for_ticket}; kept for a saved write: {result.kept_writes} "
         f"({_what(result.turns.applied)})"

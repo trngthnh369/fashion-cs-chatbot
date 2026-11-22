@@ -16,6 +16,8 @@ Both report counts only, never a row's content; an applied run logs who ran it.
 - **Open tickets:** a conversation with an open handoff ticket keeps its text and
   state while staff need them, up to the absolute maximum; past it, they are
   scrubbed anyway and counted.
+- **Queue and outbox text:** an inbound or outbound row still holding text
+  after the window (a row is normally emptied once done) loses it.
 - **Unconverted drafts:** a draft order still waiting for staff after the draft
   window loses its contact and note; its lines and prices stay. A confirmed
   order is a business record and is never touched here.
@@ -36,6 +38,7 @@ from sqlalchemy import (
     ColumnElement,
     CursorResult,
     and_,
+    case,
     delete,
     exists,
     func,
@@ -53,6 +56,8 @@ from fashioncs.db.models import (
     Conversation,
     DraftOrder,
     HandoffTicket,
+    InboundMessage,
+    OutboundMessage,
     Turn,
 )
 from fashioncs.engine.state import (
@@ -80,6 +85,8 @@ PERSONAL_STATE_KEYS = (
 )
 # The draft payload keys that hold the customer's own words or contact.
 DRAFT_CONTACT_KEYS = ("customer", "note")
+# Inbound rows still to run: closed when their text is scrubbed.
+_QUEUED_OPEN = ("pending", "deferred", "processing")
 
 
 @dataclass(frozen=True, slots=True)
@@ -112,6 +119,7 @@ class TranscriptsPurged:
     turns: Purged
     states: Purged
     drafts: Purged
+    queued: Purged  # inbound and outbound rows whose text was still kept
     kept_writes: int  # idle conversations whose saved write intent stays
     held_for_ticket: int  # turns kept because their ticket is still open
     forced: int  # turns past the open-ticket maximum, scrubbed anyway
@@ -203,6 +211,39 @@ async def _scrub_drafts(session: AsyncSession, where: Any, now: datetime) -> int
     return scrubbed
 
 
+async def _scrub_queued(
+    session: AsyncSession, inbound: Any, outbound: Any, now: datetime
+) -> int:
+    """Old queued text goes. An inbound row still to run is closed with it
+    (``failed``, ``scrubbed``): run without its text it would be an empty message.
+    """
+    gone_in = await session.execute(
+        update(InboundMessage)
+        .where(*inbound)
+        .values(
+            text=None,
+            status=case(
+                (InboundMessage.status.in_(_QUEUED_OPEN), "failed"),
+                else_=InboundMessage.status,
+            ),
+            reason=case(
+                (InboundMessage.status.in_(_QUEUED_OPEN), "scrubbed"),
+                else_=InboundMessage.reason,
+            ),
+            done_at=case(
+                (InboundMessage.status.in_(_QUEUED_OPEN), now),
+                else_=InboundMessage.done_at,
+            ),
+            lease_until=None,
+            claim_token=None,
+        )
+    )
+    gone_out = await session.execute(
+        update(OutboundMessage).where(*outbound).values(text=None)
+    )
+    return _rows(gone_in) + _rows(gone_out)
+
+
 async def purge_transcripts(
     sessions: Sessions,
     now: datetime,
@@ -229,6 +270,18 @@ async def purge_transcripts(
         DraftOrder.created_at < draft_cutoff,
         DraftOrder.payload["contact_purged_at"].astext.is_(None),
     )
+    inbound = (
+        InboundMessage.text.is_not(None),
+        InboundMessage.received_at < cutoff,
+        # A row a worker holds right now is left to it (its turn holds the text).
+        not_(
+            and_(
+                InboundMessage.status == "processing",
+                InboundMessage.lease_until > now,
+            )
+        ),
+    )
+    outbound = (OutboundMessage.text.is_not(None), OutboundMessage.created_at < cutoff)
     async with sessions.begin() as session:
         kept = await _count(session, Conversation, with_intent)
         forced = await _count(
@@ -246,6 +299,11 @@ async def purge_transcripts(
                 Purged(await _count(session, Turn, turns), False),
                 Purged(await _count(session, Conversation, states), False),
                 Purged(await _count(session, DraftOrder, drafts), False),
+                Purged(
+                    await _count(session, InboundMessage, inbound)
+                    + await _count(session, OutboundMessage, outbound),
+                    False,
+                ),
                 kept,
                 held,
                 forced,
@@ -257,6 +315,7 @@ async def purge_transcripts(
             Purged(_rows(result), True),
             Purged(await _scrub_states(session, states), True),
             Purged(await _scrub_drafts(session, drafts, now), True),
+            Purged(await _scrub_queued(session, inbound, outbound, now), True),
             kept,
             held,
             forced,
@@ -268,6 +327,7 @@ async def purge_transcripts(
         rows=done.turns.rows,
         states=done.states.rows,
         drafts=done.drafts.rows,
+        queued=done.queued.rows,
         kept=kept,
         held=held,
         forced=forced,

@@ -31,6 +31,9 @@ def _raw_logs_are_clean() -> None:
 
 
 LEVELS = {"debug", "info", "warning", "error", "exception", "critical", "log"}
+# exception_summary pops exc_info and keeps only the type and frames, before
+# the allowlist runs, so it is a control key and not a logged value.
+CONTROL_KEYS = {"exc_info"}
 EVENT = re.compile(r"[a-z][a-z0-9_.]{0,63}")
 
 
@@ -341,7 +344,9 @@ def test_every_log_call_uses_a_literal_event_and_allowlisted_keys() -> None:
         keys = [kw.arg for kw in call.keywords]
         if None in keys:
             bad.append(f"{where}: ** expansion")
-        bad += [f"{where}: key {k}" for k in keys if k and k not in LOG_KEYS]
+        bad += [
+            f"{where}: key {k}" for k in keys if k and k not in LOG_KEYS | CONTROL_KEYS
+        ]
         if method == "bind":
             continue
         args = call.args[1:] if method == "log" else call.args
