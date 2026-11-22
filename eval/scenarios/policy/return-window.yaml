@@ -1,0 +1,24 @@
+id: policy-return-window
+family_id: policy-return-window
+journey: policy
+goal: A customer asks within how many days of receiving an item they can return it.
+opening_message: Shop cho trả hàng trong vòng bao nhiêu ngày kể từ ngày nhận hàng?
+max_turns: 2
+customer:
+- {text: 'Shop cho trả hàng trong vòng bao nhiêu ngày kể từ ngày nhận hàng?'}
+# gold: from the basis (policy text, order and catalog data, matrix), never from the bot's replies
+gold:
+  basis: ['policy:RET-2.1']
+  expectations:
+  - id: window-clause
+    when: {}
+    then: {kind: claim, type: policy, entity: RET-2.1}
+  outcome:
+    drafts: []
+    handoffs: []
+# model: Tier 1's scripted model. Changed only to model another model behaviour, never to make gold pass
+model:
+  1:
+  - understanding:
+      intents:
+      - {name: policy_faq, confidence: 0.9}

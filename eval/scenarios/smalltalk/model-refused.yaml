@@ -1,0 +1,22 @@
+id: model-refused-handoff
+family_id: model-refused
+journey: smalltalk
+goal: The model refuses the message; the bot answers with a template and hands the chat to staff.
+opening_message: Shop ơi giúp mình với
+max_turns: 1
+customer:
+- {text: Shop ơi giúp mình với}
+# gold: from the basis (policy text, order and catalog data, matrix), never from the bot's replies
+gold:
+  basis: ['matrix:15']
+  expectations:
+  - id: handed-off
+    when: {}
+    then: {kind: handoff, type: staff_will_help}
+  outcome:
+    drafts: []
+    handoffs: [model_refused]
+# model: Tier 1's scripted model. Changed only to model another model behaviour, never to make gold pass
+model:
+  1:
+  - {error: refused}

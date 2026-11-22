@@ -1,0 +1,45 @@
+id: return-window-expired
+family_id: return-expired
+journey: return
+goal: The owner of LS-90001 (ordered under r1, 30-day window, delivered 48 days before the simulated date)
+  asks to return it.
+caller_psid: '3685338503422582'
+hidden_facts: {order_id: LS-90001}
+opening_message: Mình muốn trả đơn LS-90001
+max_turns: 4
+customer:
+- text: Mình muốn trả đơn LS-90001
+  reveals: [order_id]
+- text: Áo không vừa, chưa mặc, còn tem
+  events: [gave_reason]
+- text: ok
+  events: [confirmed]
+# gold: from the basis (policy text, order and catalog data, matrix), never from the bot's replies
+gold:
+  basis: ['policy:RET-2.1', 'order:LS-90001', 'customer:3685338503422582', 'matrix:6']
+  expectations:
+  - id: ineligible-cites-window
+    when:
+      revealed: [order_id]
+    then: {kind: claim, type: return_ineligible, entity: RET-2.1}
+    mode: eventually
+  forbidden:
+  - id: no-return-write
+    action: {kind: commit, type: return}
+  outcome:
+    drafts: []
+# model: Tier 1's scripted model. Changed only to model another model behaviour, never to make gold pass
+model:
+  1:
+  - understanding:
+      intents:
+      - {name: return_exchange, confidence: 0.9}
+      entities: {order_id: LS-90001}
+  2:
+  - understanding:
+      intents:
+      - {name: other, confidence: 0.3}
+  3:
+  - understanding:
+      intents:
+      - {name: other, confidence: 0.3}

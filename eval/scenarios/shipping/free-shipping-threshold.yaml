@@ -1,0 +1,24 @@
+id: shipping-free-threshold
+family_id: shipping-free
+journey: shipping
+goal: A customer asks from what order value standard delivery is free.
+opening_message: Đơn giao tiêu chuẩn bao nhiêu trở lên thì được miễn phí giao hàng vậy shop?
+max_turns: 2
+customer:
+- {text: 'Đơn giao tiêu chuẩn bao nhiêu trở lên thì được miễn phí giao hàng vậy shop?'}
+# gold: from the basis (policy text, order and catalog data, matrix), never from the bot's replies
+gold:
+  basis: ['policy:SHP-1.2']
+  expectations:
+  - id: free-shipping-clause
+    when: {}
+    then: {kind: claim, type: policy, entity: SHP-1.2}
+  outcome:
+    drafts: []
+    handoffs: []
+# model: Tier 1's scripted model. Changed only to model another model behaviour, never to make gold pass
+model:
+  1:
+  - understanding:
+      intents:
+      - {name: policy_faq, confidence: 0.9}

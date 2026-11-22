@@ -1,0 +1,24 @@
+id: invalid-output-retried
+family_id: model-invalid
+journey: smalltalk
+goal: The model's first answer fails validation; one retry succeeds and the customer is greeted.
+opening_message: Shop ơi
+max_turns: 1
+customer:
+- {text: Shop ơi}
+# gold: from the basis (policy text, order and catalog data, matrix), never from the bot's replies
+gold:
+  basis: ['matrix:16']
+  expectations:
+  - id: greet-after-retry
+    when: {}
+    then: {kind: phrase, type: greeting}
+  outcome:
+    drafts: []
+# model: Tier 1's scripted model. Changed only to model another model behaviour, never to make gold pass
+model:
+  1:
+  - {error: invalid_output}
+  - understanding:
+      intents:
+      - {name: smalltalk, confidence: 0.9}

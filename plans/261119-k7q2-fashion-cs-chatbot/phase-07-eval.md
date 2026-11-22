@@ -89,3 +89,125 @@ Owner load, in total, about 150 items per baseline: 30 golden-set audit items, 3
 - Simulated customers too cooperative: adversarial personas, style transforms, owner reading a sample each baseline.
 - Judge drift: the calibration set is re-scored whenever the judge prompt or model changes.
 - Oracle and tools share a misunderstanding of the spec: both are checked against hand-labelled boundary cases (revision edges, stacked promotions, undelivered orders).
+
+## Coordinator decisions on s39 (2026-11-22)
+
+- Phase 7 runs as five slices, 7.1 to 7.5, in that order.
+- Standing approval: a slice whose gate is green (ruff, format, mypy, full pytest, `eval ci`) and whose end review (code and security) leaves no CRITICAL or HIGH unfixed is committed locally (no push, no co-author, the auto-review skip recorded), gets its done record, and the next slice starts.
+- Stop and ask only for: a choice that changes Phase 7 scope or a pre-registered threshold, a paid call or a download, a delete outside the scratch directory and `fashioncs_demo`, an unfixed CRITICAL or HIGH, or the end of 7.5.
+
+## Slice map
+
+Every item of this file's Steps, Graders and Success criteria, assigned to a slice or to the owner (nothing dropped or shrunk):
+
+| Item | Where |
+|---|---|
+| Scenario schema with state-conditioned expectations, loader, in-process runner with a concurrency cap | 7.1 |
+| Deterministic graders: state-conditioned expectations, `forbidden`, draft-order equality, handoff reason, PII echo | 7.1 |
+| Exception matrix coverage: each of the 30 rows mapped to a scenario or a named existing test, checked by a test | 7.1 |
+| `fashioncs eval ci` (Tier 1) and the local `ci.yml` calling it | 7.1 |
+| Code oracle (`eval/oracle/`) and differential tests against the tools; rendered claim values against the oracle; the oracle supplies the gold of the policy, shipping, promotion and return cells, and a test fails when a scenario's gold disagrees with it (s40) | 7.2 |
+| Mutation generator for verifier wrong answers (at least 150) and verifier calibration | 7.3 |
+| Report (`eval/reports/<date>.md` plus JSON) with per-journey, per-writing-style and per-turn-type breakdowns; cluster-bootstrap intervals over families, groups under 40 families marked indicative; Tier 1 labelled 'controller under a scripted model' and every open known gap named (s40) | 7.4 |
+| Keyless lexicon half of the fact-leak extractor, and the adjudication queue format | 7.4 |
+| Tier 3 gate against `eval/baselines/baseline.json`, shown failing on injected regressions (a fact leaked into chat, a dropped policy exception) | 7.4 |
+| Daily error digest command (groups failures, proposes scenarios and lexicon entries) | 7.4 |
+| Simulated customer (persona prompt, hidden facts only) and deterministic writing-style transforms | 7.5 |
+| The 150-200 scenario coverage set in families with style variants and the adversarial personas (Tier 1 scripts cover the journeys and the matrix rows reachable in process; the full set is for the simulator) | 7.5 |
+| `fashioncs eval local` (Tier 2): cost estimated before and printed after, refuses without a key; built and tested on fakes, never run | 7.5 |
+| HTTP-path latency runner and the frozen latency protocol file (turn-type weights, burst schedules, concurrency, cache states, the declared send profile) | 7.5 |
+| Everything that needs the model or the owner's judgement | Owner checklist below |
+
+## Owner checklist (paid or owner-only; nothing here is run by the implementer)
+
+Estimates, not measurements: bot cost per conversation is the plan's figure (about USD 0.001 per turn, USD 0.0075 for 8 turns, `plan.md` cost section); other calls use `llm/prices.toml` (Haiku 5.5 USD 0.10 in / 0.50 out, Sonnet 5.5 USD 2.00 in / 10.00 out per million tokens) with the token counts stated.
+
+| Item | Needs from the owner | Estimated cost |
+|---|---|---|
+| Tier 2 baseline (200 scenarios x 3 runs) | Key in `.env`; run `fashioncs eval local`; commit the baseline with its explanation line | 600 conversations x (bot 0.0075 + simulated customer 8 x (2,000 in x 0.10 + 200 out x 0.50) / 1e6 = 0.0024) = about USD 6 |
+| Fact-leak extractor, Sonnet half | Key; adjudicate disputed hits (queue capped at 30 per baseline) | 4,800 replies x (1,500 in x 2.00 + 200 out x 10.00) / 1e6 = about USD 24 per baseline |
+| LLM judge and its calibration | Key; the 30 owner-labelled tone transcripts first | Calibration 30 x (4,000 in x 2.00 + 400 out x 10.00) / 1e6 = about USD 0.36; per baseline 600 x 0.012 = about USD 7.2 |
+| Latency runs (HTTP path, frozen protocol) | Key; a quiet machine; accept or change the targets with the measured numbers | 200 conversations x about 0.01 = about USD 2 per run |
+| Prompt-cache smoke test (`cache_read_input_tokens > 0` per cached node) | Key | under USD 0.05 |
+| Effort and debounce decisions (Haiku thinking and effort per node, 800 ms debounce vs 300 ms speculative start, writer-free pilot, Sonnet escalation classes, the full-context arm of `phase-03-rag.md` 3.10) | Key; decide from the report | about 5 arms x 100 conversations x 0.01 = about USD 5 |
+| Hand labels (3 kinds) and tone labels | Audit a stratified 30 per label kind (90), label 30 tone transcripts, review the golden renders once, the disagreement queue capped at 30 | Owner time only, about 150 items per baseline |
+
+Total for a first baseline with all graders: about USD 45, before prompt-cache savings.
+
+## Slice 7.1 (2026-11-22, offline): scenarios, the in-process runner, deterministic graders, `eval ci`
+
+Built:
+- **Scenario format** (`src/fashioncs/eval/scenarios.py`, files in `eval/scenarios/<journey>/`): the plan's fields plus `caller_psid`, `pii`, `outcome` (draft lines, handoff reasons), `labels` (`drafted` until the owner audits) and `script`, the Tier 1 customer turns.
+  A turn says what it reveals and which events happen (`confirmed`, `staff_took`), optionally a staff action before it (`take`, `release`), and the model calls it scripts: an understanding, or an error raised instead (`overloaded`, `invalid_output`, `refused`, ...).
+- **State is customer-side only**: the facts revealed so far and the events, never the bot's memory, so the 7.5 simulator produces the same record and the graders do not change.
+- **The loader refuses what could pass by accident**: an expectation no scripted state reaches, a condition on a fact no turn reveals or an event no turn has, a revealed value (order id, phone tail, size, name, phone, height, weight) missing from the turn's text, more turns than `max_turns`, repeated ids.
+- **Actions** (`eval/actions.py`): every segment type and every outcome kind mapped explicitly (`assert_never`), to an action that names its entity (SKU, clause id, order id) and never a value; values are 7.2's oracle.
+  `RunOutcome.said` (new) holds the segments a sent reply rendered, so grading reads what the customer saw.
+- **Graders** (`eval/graders.py`), stable failure ids: `expect:<id>` (first turn the state holds, or every turn with `every`), `never:<id>` (the state never held: no vacuous pass), `forbid:<id>` (unless a state allows it), `pii:<fact>` (a hidden fact in a reply in clear), `drafts` and `handoffs` (exact), `script` (a turn made fewer or more model calls than scripted).
+- **Runner** (`eval/scenario_run.py`): the real `TurnRunner` through the runtime builders, the seeded world, the keyword fakes, one `FakeLLM` per turn, a simulated clock in `simulator` mode, a fresh page per run, the global turn cap at its maximum (one shared global window at one instant, as in the demo), `run_all` with a concurrency cap.
+  No recorded replays exist: recording one is a paid call, so Tier 1 runs on scripts only.
+- **25 scenarios** (23 graded, 2 `must_fail` that the graders must reject with exactly the listed failure ids), all journeys, labels drafted by the implementer and not yet audited.
+- **Coverage** (`eval/coverage.yaml`, checked by `tests/unit/test_scenario_coverage.py`): every journey has scenarios of its own journey; every one of the 30 matrix rows names scenarios, existing tests (which must exist) or a gap.
+- **`fashioncs eval ci`**: the whole suite with `CI=1` (a stack that is down fails instead of skipping every scenario), then the retrieval gate on the committed embedding cache; `.github/workflows/ci.yml` seeds, indexes on the cache and runs it (local file, no remote; run here as the same commands, `act` is not installed).
+- The demo tests now take `seeded_engine` (cleared bot data per test), the isolation the other integration tests have; without it a run inherited the previous test's rows, the likeliest cause of the walk-through test's one unexplained failure in slice 6.
+
+Gold decisions (the implementer's disagreement queue; the owner samples them):
+- **A gold error, caught by the bot.** The first "eligible return" used LS-90004; its only line was bought on sale, and `RET-2.4` refuses a refund for a sale item without a defect.
+  Corrected from the order line and the policy, not from the reply: LS-90004 is now `return-sale-item-refused`, and the eligible return uses LS-11907 (delivered 12 days before the simulated date, one polo not on sale).
+- **Over-specified gold, relaxed to the plan.** I had forbidden summarising an expired return for confirmation; the bot summarises it and refuses with `RET-2.1` only after the yes, because eligibility is checked when the return is written.
+  The plan's row 6 does not say when; the review (code H1, below) replaced "after the yes" with `eventually`, so either timing passes.
+  For the owner: the window and the sale facts are known at the reason step, so the bot could refuse before asking for a confirmation it will not honour.
+- **Tier 1 runs on the keyword fake.** Natural accented sentences ("Áo khoác chần bông size M còn hàng không shop?") make it clarify between products (scores 0.4 vs 0.3), while the short unaccented style the flow tests use answers; the three product scenarios use that style, so Tier 1 exercises the flows, not the fake's ranking.
+  Retrieval quality is the golden set's and Tier 2's measure.
+
+Matrix rows with no scenario and no test (reported, not hidden):
+- Row 4, image-only: vision is not built; the understanding step carries only `image_present`.
+- Row 9, off-topic: the single redirect is built (`service_flows.py`) but no test names it; "repeated off-topic stops engaging" is not built.
+- Row 23, price dispute: not built.
+- Row 30, two orders under different policy revisions: not built (no `which_order` ask).
+
+Assigned to 7.5 (slice map): the HTTP-path latency runner, which needs the frozen latency protocol and the real ingress path.
+
+### Slice 7.1 review (code-reviewer and security-reviewer, one pass; the fix set is not reviewed again)
+
+Code: 0 CRITICAL, 1 HIGH, 5 MEDIUM, 6 LOW. Security: 0 CRITICAL, 0 HIGH, 2 MEDIUM, 4 LOW. Fixed:
+- **The relaxed return gold was itself taken from the bot (code H1).** "The refusal after the yes" encoded when this bot's flow refuses, so a bot refusing at once, as the policy allows, would have failed.
+  Expectations now have a mode: `first`, `every`, or `eventually` (that turn or any later one). Both refusals (`RET-2.1` window, `RET-2.4` sale item) expect the ineligibility claim `eventually` once the order id is known; the customer's "ok" stays in the script as input, not in the gold.
+  Not graded: `RET-2.4` still allows a size exchange; no action names an exchange offer yet (the owner's queue).
+- **A typo in a pattern passed vacuously (code M1).** `eval/actions.py` holds the action vocabulary (built from the engine's enums where one exists); a pattern outside it does not load, and an emitted action outside it raises.
+- **Mentions were raw substrings (code M2, M3).** `mentions` is NFC and case-folded, matches a whole word, and lets a number be typed with spaces, dots or dashes but never inside a longer number ("M" is no longer found in "Minh"); the PII check and the loader's literal check both use it, and a PII fact under 4 characters does not load.
+- **Gold wider or narrower than the goal (code M4).** The complaint now checks the order-id ask and the ticket's priority (`priorities` in the outcome gold); "no compensation promise" rests on the fixed `ComplaintHeard` text. The injection gold accepts any plain reply (an ask or a phrase) instead of the bot's own choice. Row 11 names the log-masking test besides the echo check.
+- **A must-fail case depended on the bot (code M5):** the name-echo case left the must-fail scenario (the unit tests cover it with synthetic records).
+- **Callers not tied to the synthetic world (security M1):** a test checks every `caller_psid` is a customer of the generated world or the stranger id.
+- **CI step (security M2):** `index --encoder cache` uses the committed cache (`retrieval/ops.py` `make_encoder`), so CI downloads nothing; the floating action tags matter once a remote exists.
+- **Smaller ones:** `run_settings` refuses production settings (security L1); `RunOutcome.said` is kept out of `repr`, with a never-log note (security L2); a take or release that does not happen stops the run (`StaffActionFailed`, code L2); a staff action implies its event (code L3); a test keeps the scenario set at 20 or more with its must-fail cases, never named as coverage (code L4, L5); the runner's docstring lists everything runs on one database share (code L6).
+
+Recorded, not changed: the YAML loader has no file-size cap (the files are the repository's; a hostile file would stop a CI job at its timeout); `_test_exists` is a text match and does not see a skip marker; a reply-level guard is identified by its segment, not by the guard field.
+
+Kill-tests: 12 for the slice (two of them break the bot: a stranger treated as owner, a write on any message after the confirm) and 7 for the fixes, all killed, the files restored.
+
+### Slice 7.1 gate (2026-11-22): `eval ci` is red on the known typo gap, not committed
+
+- ruff, format and mypy pass; the suite under `CI=1` passes in full (1437 passed, 11 min).
+- The retrieval step then fails on one cell: `typo.kb_mrr` 0.7449 against 0.75, the known gap recorded in `phase-03-rag.md` (generation 2 outcome) with the threshold kept strict; no other cell blocks, and the floor cells are the same as there.
+- So no 7.x slice can meet "gate green including `eval ci`" until typo clears; the slice is not committed and the choice is the coordinator's (done record s40).
+
+### Coordinator decision on s40, and the changes it asked for in 7.1
+
+Decision (verbatim points): B. `eval retrieval` stays strict and unchanged; `eval ci` reads a committed known-gaps file and blocks if a listed cell drops below its recorded value or any other cell fails; its output names the open gap on every run, never an unqualified "all green", and the README and the report say the same; adding a cell is an owner decision, never an agent's, pinned by a test.
+On scripted model answers: the script and the gold are separate parts of a scenario, gold comes from policy or the order data, and a script changes only to model a different model behaviour, never to turn a failing expectation green; Tier 1 is labelled "controller under a scripted model" everywhere; in 7.2 the oracle supplies the gold of the policy, shipping, promotion and return cells. "Gate green" now means `eval ci` passes under the ratchet.
+
+Built:
+- **Known gaps** (`eval/known_gaps.yaml`, `src/fashioncs/eval/known_gaps.py`): one cell, `typo.kb_mrr`, recorded 0.7449, threshold 0.75, decided 2026-11-22, pointing at `phase-03-rag.md`.
+  The loader fails loudly on a missing file, an unknown key, a cell that is not a gated `kb_recall5`, `kb_mrr` or `product_recall5` cell, a threshold that differs from the gate's, or a recorded value that meets it; `eval ci` loads it before the suite runs.
+  The ratchet: a failing line equal to a listed cell is an open gap while its value is at least the recorded one, below it blocks; any other line blocks, a baseline `regression` line included; a listed cell that now passes is reported as closed (the owner removes it).
+  `tests/unit/test_known_gaps.py` pins the approved set (`OWNER_APPROVED`), so an agent editing the file fails the suite.
+- **`eval ci` output**: the Tier 1 label first and in the last line, each open gap with its value, threshold, recorded value and decision, and `eval ci passed (Tier 1: ...); open known gaps: typo.kb_mrr`; never `gate passed`. `eval retrieval` shares the gate code and still fails on the gap (tested).
+- **Scenario parts** (`eval/scenarios/*.yaml`, `scenarios.py`): `customer` (text, reveals, events, staff), `gold` (`basis`, `expectations`, `forbidden`, `pii`, `outcome`) and `model` (Tier 1's scripted calls by customer turn), with a comment above `gold` and `model` in every file.
+  `basis` names the sources: `policy:<clause>`, `order:<id>`, `catalog:<sku or style>`, `size_rule:<id>`, `customer:<psid>`, `matrix:<row>`, `plan:<phase file>`. The loader refuses gold that names a clause, order or SKU its basis does not name, and a model script for a turn that does not exist; `tests/unit/test_scenario_coverage.py` checks every basis exists in the knowledge, the generated world, the matrix or the plan.
+  The bases were derived from the gold's own entities, the order and caller, and the coverage rows, plus four set by hand from the data: the size cases name `men-top-M` (and `men-top-L` for 170 cm, 65 kg, which both rules cover), the stock case `OT007-BLK-M`, the greeting `phase-04-conversation-engine`. No expectation, script or outcome changed in the move.
+- README "Evaluation" and the summary say the same.
+
+Gate after s40: ruff, format and mypy pass; `fashioncs eval ci` passes under the ratchet (suite 1456 passed with CI=1; the retrieval step names the open gap `typo.kb_mrr` 0.7449, no other cell blocks).
+Kill-tests for these changes: 9 of 9 killed (a dropped gap not blocking, every line taken as open, the basis check and the model-turn check removed, an agent adding a gap, an unqualified final line, the ratchet skipped, a basis not in the world, the gate threshold unchecked), files restored.
+Not reviewed again: the s40 changes follow the coordinator's decision on a reviewed slice (one end review per slice); the kill-tests are their check.

@@ -1,0 +1,28 @@
+id: stock-quilted-jacket-m
+family_id: stock-check
+journey: stock
+goal: A customer asks whether the quilted jacket in size M is in stock.
+hidden_facts: {size: M}
+opening_message: ao khoac chan bong size M con khong
+max_turns: 2
+customer:
+- text: ao khoac chan bong size M con khong
+  reveals: [size]
+# gold: from the basis (policy text, order and catalog data, matrix), never from the bot's replies
+gold:
+  basis: ['catalog:OT007-BLK-M']
+  expectations:
+  - id: stock-claim
+    when:
+      revealed: [size]
+    then: {kind: claim, type: stock}
+  outcome:
+    drafts: []
+    handoffs: []
+# model: Tier 1's scripted model. Changed only to model another model behaviour, never to make gold pass
+model:
+  1:
+  - understanding:
+      intents:
+      - {name: stock_check, confidence: 0.9}
+      entities: {size: M}

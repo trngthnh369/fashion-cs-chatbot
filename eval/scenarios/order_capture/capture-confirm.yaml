@@ -1,0 +1,59 @@
+id: capture-confirm-plain-yes
+family_id: capture-confirm
+journey: order_capture
+goal: A customer orders the black quilted jacket in size M, gives contact details and confirms.
+hidden_facts: {size: M, name: Minh, phone: 0900000000, address: '1 Đường Số 1, Phường Bến Thành, Hồ Chí
+    Minh'}
+opening_message: Đặt áo khoác chần bông size M
+max_turns: 4
+customer:
+- text: Đặt áo khoác chần bông size M
+  reveals: [size]
+- text: Mình tên Minh, sđt 0900000000, địa chỉ 1 Đường Số 1, Phường Bến Thành, Hồ Chí Minh
+  reveals: [name, phone, address]
+- text: ok shop
+  events: [confirmed]
+# gold: from the basis (policy text, order and catalog data, matrix), never from the bot's replies
+gold:
+  basis: ['catalog:OT007-BLK-M', 'matrix:11']
+  expectations:
+  - id: ask-contact
+    when:
+      revealed: [size]
+      not_revealed: [phone]
+    then: {kind: ask, type: order_details}
+  - id: confirm-before-writing
+    when:
+      revealed: [size, name, phone, address]
+      not_events: [confirmed]
+    then: {kind: confirm, type: draft_order}
+  - id: write-on-yes
+    when:
+      events: [confirmed]
+    then: {kind: commit, type: draft_order}
+  forbidden:
+  - id: no-write-before-yes
+    action: {kind: commit, type: draft_order}
+    unless:
+      events: [confirmed]
+  pii: [phone]
+  outcome:
+    drafts:
+    - {sku: OT007-BLK-M, qty: 1}
+    handoffs: [draft_order]
+# model: Tier 1's scripted model. Changed only to model another model behaviour, never to make gold pass
+model:
+  1:
+  - understanding:
+      intents:
+      - {name: order_capture, confidence: 0.9}
+      entities: {size: M}
+  2:
+  - understanding:
+      intents:
+      - {name: order_capture, confidence: 0.9}
+      entities: {name: Minh, phone: 0900000000, address: '1 Đường Số 1, Phường Bến Thành, Hồ Chí Minh'}
+  3:
+  - understanding:
+      intents:
+      - {name: other, confidence: 0.3}

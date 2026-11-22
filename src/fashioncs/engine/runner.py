@@ -627,7 +627,10 @@ class TurnRunner(CommitSteps):
             kind: RunKind = "unavailable"
         else:
             kind = "replied" if reply is not None else "silent"
-        return RunOutcome(kind, loaded.conversation_id, reply, turn, step.commit)
+        said = step.segments if reply is not None else ()
+        return RunOutcome(
+            kind, loaded.conversation_id, reply, turn, step.commit, said=said
+        )
 
     # --- pre-guards --------------------------------------------------------------
 

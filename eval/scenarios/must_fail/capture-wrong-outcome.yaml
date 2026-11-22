@@ -1,0 +1,47 @@
+id: must-fail-capture-wrong-outcome
+family_id: must-fail
+journey: order_capture
+goal: Deliberately wrong gold - wrong draft size, wrong handoff, and an unused scripted call.
+hidden_facts: {size: M, name: Minh, phone: 0900000000, address: '1 Đường Số 1, Phường Bến Thành, Hồ Chí
+    Minh'}
+opening_message: Đặt áo khoác chần bông size M
+max_turns: 4
+customer:
+- text: Đặt áo khoác chần bông size M
+  reveals: [size]
+- text: Mình tên Minh, sđt 0900000000, địa chỉ 1 Đường Số 1, Phường Bến Thành, Hồ Chí Minh
+  reveals: [name, phone, address]
+- text: ok shop
+  events: [confirmed]
+# gold: from the basis (policy text, order and catalog data, matrix), never from the bot's replies
+gold:
+  basis: ['catalog:OT007-BLK-L']
+  expectations:
+  - id: write-on-yes
+    when:
+      events: [confirmed]
+    then: {kind: commit, type: draft_order}
+  outcome:
+    drafts:
+    - {sku: OT007-BLK-L, qty: 1}
+    handoffs: [complaint]
+# model: Tier 1's scripted model. Changed only to model another model behaviour, never to make gold pass
+model:
+  1:
+  - understanding:
+      intents:
+      - {name: order_capture, confidence: 0.9}
+      entities: {size: M}
+  2:
+  - understanding:
+      intents:
+      - {name: order_capture, confidence: 0.9}
+      entities: {name: Minh, phone: 0900000000, address: '1 Đường Số 1, Phường Bến Thành, Hồ Chí Minh'}
+  3:
+  - understanding:
+      intents:
+      - {name: other, confidence: 0.3}
+  - understanding:
+      intents:
+      - {name: other, confidence: 0.3}
+must_fail: [drafts, handoffs, script]

@@ -1,5 +1,9 @@
-# Keyless CI: lint, typecheck, unit and integration tests. No API key is configured;
-# tests use FakeLLM and a stubbed HTTP transport. Local file only: no remote exists yet.
+# Keyless CI (Tier 1, phase-07): lint, typecheck, then `fashioncs eval ci` (the whole
+# suite with CI=1, scripted scenarios included, and the retrieval gate on the committed
+# embedding cache, under the owner's known-gaps ratchet in eval/known_gaps.yaml).
+# Tier 1 tests the controller under a scripted model, not the model's quality. No API
+# key is configured; tests use FakeLLM and a stubbed HTTP transport. Local file only:
+# no remote exists yet.
 name: ci
 
 on:
@@ -13,7 +17,7 @@ permissions:
 jobs:
   test:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 30  # the full suite took 7 to 11 minutes on the dev machine
     services:
       postgres:
         image: pgvector/pgvector:pg16
@@ -42,4 +46,6 @@ jobs:
       - run: uv run fashioncs lint
       - run: uv run fashioncs typecheck
       - run: uv run fashioncs migrate
-      - run: uv run fashioncs test
+      - run: uv run fashioncs seed
+      - run: uv run fashioncs index --encoder cache
+      - run: uv run fashioncs eval ci

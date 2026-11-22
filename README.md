@@ -47,3 +47,19 @@ uv run fashioncs typecheck   # mypy src
 It pins the index at start, so a reindex takes a restart.
 A job that fails `loop_failure_limit` steps in a row (12 by default) stops the process with a non-zero exit, so a supervisor sees it.
 Taking a page live, including the ASGI server for the webhook, is a decision for the owner.
+
+## Evaluation
+
+```sh
+uv run fashioncs eval ci     # Tier 1, keyless: the suite with CI=1, then the retrieval gate
+```
+
+Tier 1 tests the controller under a scripted model: the model's answers are written into each scenario, so it says nothing about the model's quality.
+A scenario keeps three parts apart: what the customer types, the gold, and the scripted model.
+The gold comes from the policy text, the order and catalog data or the exception matrix, and each scenario names its sources.
+A script changes only to model a different model behaviour, never to make a failing expectation pass.
+
+The retrieval gate has one open known gap: typo kb MRR is 0.7449 against a threshold of 0.75.
+`eval ci` names it on every run and fails if it drops below 0.7449 or if any other cell fails.
+`eval retrieval` stays strict and fails on it.
+The gap is listed in `eval/known_gaps.yaml`, and only the owner adds or changes an entry there.

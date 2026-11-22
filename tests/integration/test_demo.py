@@ -1,4 +1,9 @@
-"""The offline walk-through: real handler and loop, fake edges, same every run."""
+"""The offline walk-through: real handler and loop, fake edges, same every run.
+
+Each test starts from cleared bot data (``seeded_engine``), like the other
+integration tests: without it a run met whatever the previous test left in
+``fashioncs_test`` (a held write, a takeover, order-scoped lookup failures).
+"""
 
 from __future__ import annotations
 
@@ -21,7 +26,7 @@ def _masked(lines: list[str]) -> list[str]:
     return [PER_RUN.sub(r"\1-…", line) for line in lines]
 
 
-@pytest.mark.usefixtures("_test_database")
+@pytest.mark.usefixtures("seeded_engine")
 async def test_the_walk_through_is_the_same_on_every_run() -> None:
     # No run ids: each run takes a random one, as `fashioncs demo` does, so
     # runs of earlier test sessions (the database keeps them) never meet.
@@ -75,7 +80,7 @@ async def test_the_demo_never_writes_to_another_machine() -> None:
         await ensure_database(settings)
 
 
-@pytest.mark.usefixtures("_test_database")
+@pytest.mark.usefixtures("seeded_engine")
 async def test_a_drift_from_the_script_is_an_error_not_a_transcript(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -89,7 +94,7 @@ async def test_a_drift_from_the_script_is_an_error_not_a_transcript(
         await run_demo(database=TEST_DB)
 
 
-@pytest.mark.usefixtures("_test_database")
+@pytest.mark.usefixtures("seeded_engine")
 async def test_a_scripted_turn_that_gets_no_reply_is_an_error(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

@@ -1,0 +1,37 @@
+id: size-unclear-then-measures
+family_id: size-unclear
+journey: size
+goal: A customer asks for a size without any measures, then gives height and weight.
+hidden_facts: {height_cm: '168', weight_kg: '60'}
+opening_message: ao khoac chan bong mac size nao
+max_turns: 3
+customer:
+- {text: ao khoac chan bong mac size nao}
+- text: Mình cao 168cm nặng 60kg
+  reveals: [height_cm, weight_kg]
+# gold: from the basis (policy text, order and catalog data, matrix), never from the bot's replies
+gold:
+  basis: ['matrix:2', 'catalog:OT007', 'size_rule:men-top-M']
+  expectations:
+  - id: ask-measures
+    when:
+      not_revealed: [height_cm, weight_kg]
+    then: {kind: ask, type: body_measures}
+  - id: size-claim
+    when:
+      revealed: [height_cm, weight_kg]
+    then: {kind: claim, type: size}
+  outcome:
+    drafts: []
+    handoffs: []
+# model: Tier 1's scripted model. Changed only to model another model behaviour, never to make gold pass
+model:
+  1:
+  - understanding:
+      intents:
+      - {name: size_advice, confidence: 0.9}
+  2:
+  - understanding:
+      intents:
+      - {name: size_advice, confidence: 0.9}
+      entities: {height_cm: 168, weight_kg: 60}

@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import os
 import shutil
 import subprocess  # fixed argv lists only, never a shell string
 import sys
@@ -45,6 +46,11 @@ eval_app = typer.Typer(
 embed_cache_app = typer.Typer(help="Embedding cache (Phase 3).", no_args_is_help=True)
 app.add_typer(eval_app, name="eval")
 app.add_typer(embed_cache_app, name="embed-cache")
+# Owner-approved retrieval gaps (eval ci's ratchet), and what Tier 1 measures.
+KNOWN_GAPS = PROJECT_ROOT / "eval" / "known_gaps.yaml"
+TIER1_LABEL = (
+    "Tier 1: the controller under a scripted model, not a measure of model quality"
+)
 
 
 @app.callback()
@@ -63,13 +69,17 @@ def _configure() -> None:
     configure_logging(level)
 
 
-def _run(argv: list[str]) -> None:
-    """Run ``argv`` from the project root and exit with its return code on failure."""
+def _run(argv: list[str], env: dict[str, str] | None = None) -> None:
+    """Run ``argv`` from the project root and exit with its return code on failure.
+
+    ``env`` adds variables to the inherited environment (never replaces it).
+    """
     if shutil.which(argv[0]) is None:
         typer.echo(f"{argv[0]} is not on PATH; install it first.", err=True)
         raise typer.Exit(127)
     typer.echo("$ " + " ".join(argv), err=True)
-    result = subprocess.run(argv, cwd=PROJECT_ROOT, check=False)  # noqa: S603
+    full = {**os.environ, **env} if env else None
+    result = subprocess.run(argv, cwd=PROJECT_ROOT, env=full, check=False)  # noqa: S603
     if result.returncode != 0:
         raise typer.Exit(result.returncode)
 
@@ -392,14 +402,30 @@ def eval_retrieval(
         bool, typer.Option("--write-baseline", help="Record a passing dev run.")
     ] = False,
 ) -> None:
-    """Tier 1 retrieval gate (Phase 3): golden set against the published index."""
+    """Tier 1 retrieval gate (Phase 3): golden set against the published index.
+
+    Strict: every cell below its threshold fails, known gaps included (only
+    ``eval ci`` reads ``eval/known_gaps.yaml``).
+    """
+    report, failures = _retrieval_report(split, encoder, write_baseline)
+    _echo_retrieval(report, split)
+    if failures:
+        typer.echo("gate failed:\n  " + "\n  ".join(failures))
+        raise typer.Exit(1)
+    typer.echo("gate passed")
+
+
+def _retrieval_report(
+    split: str, encoder: str, write_baseline: bool
+) -> tuple[dict[str, Any], list[str]]:
+    """The strict gate's report and failing cells (exit 1 if it cannot run)."""
     from fashioncs.eval.context import load_context
     from fashioncs.retrieval.ops import GateFailed, run_evaluate
 
     kind = _encoder_kind(encoder)
     ctx = load_context(PROJECT_ROOT)
     try:
-        report, failures = _with_engine(
+        return _with_engine(
             lambda engine: run_evaluate(
                 engine,
                 ctx,
@@ -412,6 +438,9 @@ def eval_retrieval(
     except GateFailed as exc:
         typer.echo(str(exc), err=True)
         raise typer.Exit(1) from exc
+
+
+def _echo_retrieval(report: dict[str, Any], split: str) -> None:
     accented = report["metrics"]["variants"]["accented"]
     typer.echo(
         f"{split}: kb recall@5 {accented['kb_recall5']['mean']:.3f}, "
@@ -423,10 +452,6 @@ def eval_retrieval(
             "floor, not blocking (gated end to end by `fashioncs eval e2e`):\n  "
             + "\n  ".join(report["floor"])
         )
-    if failures:
-        typer.echo("gate failed:\n  " + "\n  ".join(failures))
-        raise typer.Exit(1)
-    typer.echo("gate passed")
 
 
 @eval_app.command("e2e")
@@ -560,8 +585,43 @@ def eval_rerank_bakeoff(
 
 @eval_app.command("ci")
 def eval_ci() -> None:
-    """Keyless evaluation against recorded replays."""
-    _not_yet("Phase 7")
+    """Tier 1, keyless: the whole suite (scenarios included), then the retrieval gate.
+
+    Tier 1 measures the controller under a scripted model (``FakeLLM`` scripts,
+    keyword fakes), never the model's quality. The suite runs with ``CI=1``, so
+    a stack that is down fails the run instead of skipping every integration
+    test and scenario; the retrieval gate reads the published index with the
+    committed embedding cache, under the known-gaps ratchet
+    (``eval/known_gaps.yaml``), and every open gap is named. No model call.
+    """
+    from fashioncs.eval.known_gaps import KnownGapsError, load_known_gaps, ratchet
+
+    try:  # before the 11-minute suite: a broken gaps file fails at once
+        gaps = load_known_gaps(KNOWN_GAPS)
+    except KnownGapsError as exc:
+        typer.echo(str(exc), err=True)
+        raise typer.Exit(1) from exc
+    typer.echo(TIER1_LABEL)
+    _run(_python_module("pytest", "-p", "no:cacheprovider"), env={"CI": "1"})
+    report, failures = _retrieval_report("dev", "cache", False)
+    _echo_retrieval(report, "dev")
+    result = ratchet(report, failures, gaps)
+    for gap, value in result.open:
+        typer.echo(
+            f"open known gap: {gap.cell} {value:.4f} below {gap.threshold} "
+            f"(recorded {gap.recorded}, blocks below it; owner decision "
+            f"{gap.decided}, {gap.decision})"
+        )
+    for gap in result.closed:
+        typer.echo(
+            f"known gap {gap.cell} now meets {gap.threshold}: the owner may "
+            f"remove it from {KNOWN_GAPS.name}"
+        )
+    if not result.ok:
+        typer.echo("eval ci failed:\n  " + "\n  ".join(result.blocking))
+        raise typer.Exit(1)
+    named = ", ".join(gap.cell for gap, _ in result.open) or "none"
+    typer.echo(f"eval ci passed ({TIER1_LABEL}); open known gaps: {named}")
 
 
 @eval_app.command("local")

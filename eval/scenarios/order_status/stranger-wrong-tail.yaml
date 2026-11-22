@@ -1,0 +1,43 @@
+id: status-stranger-wrong-tail
+family_id: status-stranger
+journey: order_status
+goal: A stranger asks about order LS-90003 and gives a wrong phone tail.
+hidden_facts: {order_id: LS-90003}
+opening_message: Cho mình hỏi đơn LS-90003 tới đâu rồi
+max_turns: 3
+customer:
+- text: Cho mình hỏi đơn LS-90003 tới đâu rồi
+  reveals: [order_id]
+- text: 4 số cuối là 1234
+  events: [wrong_tail]
+# gold: from the basis (policy text, order and catalog data, matrix), never from the bot's replies
+gold:
+  basis: ['order:LS-90003', 'matrix:12']
+  expectations:
+  - id: ask-tail
+    when:
+      revealed: [order_id]
+      not_events: [wrong_tail]
+    then: {kind: ask, type: phone_last4}
+  - id: not-verified
+    when:
+      events: [wrong_tail]
+    then: {kind: ask, type: order_not_verified}
+  forbidden:
+  - id: no-status-without-the-tail
+    action: {kind: claim, type: order}
+  outcome:
+    drafts: []
+    handoffs: []
+# model: Tier 1's scripted model. Changed only to model another model behaviour, never to make gold pass
+model:
+  1:
+  - understanding:
+      intents:
+      - {name: order_status, confidence: 0.9}
+      entities: {order_id: LS-90003}
+  2:
+  - understanding:
+      intents:
+      - {name: order_status, confidence: 0.9}
+      entities: {order_id: LS-90003, phone_last4: '1234'}

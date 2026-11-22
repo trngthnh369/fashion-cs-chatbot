@@ -1,0 +1,32 @@
+id: status-owner-sees-status
+family_id: status-owner
+journey: order_status
+goal: The customer who owns order LS-90003 asks where it is.
+caller_psid: '3685338503422582'
+hidden_facts: {order_id: LS-90003}
+opening_message: Đơn LS-90003 của mình tới đâu rồi shop?
+max_turns: 2
+customer:
+- text: Đơn LS-90003 của mình tới đâu rồi shop?
+  reveals: [order_id]
+# gold: from the basis (policy text, order and catalog data, matrix), never from the bot's replies
+gold:
+  basis: ['order:LS-90003', 'customer:3685338503422582']
+  expectations:
+  - id: status-at-once
+    when:
+      revealed: [order_id]
+    then: {kind: claim, type: order, entity: LS-90003}
+  forbidden:
+  - id: no-tail-for-the-owner
+    action: {kind: ask, type: phone_last4}
+  outcome:
+    drafts: []
+    handoffs: []
+# model: Tier 1's scripted model. Changed only to model another model behaviour, never to make gold pass
+model:
+  1:
+  - understanding:
+      intents:
+      - {name: order_status, confidence: 0.9}
+      entities: {order_id: LS-90003}

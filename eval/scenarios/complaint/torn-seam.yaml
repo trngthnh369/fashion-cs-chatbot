@@ -1,0 +1,33 @@
+id: complaint-torn-seam
+family_id: complaint-defect
+journey: complaint
+goal: An upset customer says the item arrived with a torn seam; the bot apologises, asks for the order
+  id and hands off at high priority, with no compensation promise.
+opening_message: Áo mình nhận về bị rách đường may, shop xử lý sao đây?
+max_turns: 2
+customer:
+- {text: 'Áo mình nhận về bị rách đường may, shop xử lý sao đây?'}
+# gold: from the basis (policy text, order and catalog data, matrix), never from the bot's replies
+gold:
+  basis: ['matrix:5']
+  expectations:
+  - id: apology
+    when: {}
+    then: {kind: apology, type: complaint}
+  - id: asks-the-order-id
+    when: {}
+    then: {kind: ask, type: order_id}
+  - id: handed-off
+    when: {}
+    then: {kind: handoff, type: complaint}
+  outcome:
+    drafts: []
+    handoffs: [complaint]
+    priorities: {complaint: high}
+# model: Tier 1's scripted model. Changed only to model another model behaviour, never to make gold pass
+model:
+  1:
+  - understanding:
+      intents:
+      - {name: complaint, confidence: 0.9}
+      sentiment: negative

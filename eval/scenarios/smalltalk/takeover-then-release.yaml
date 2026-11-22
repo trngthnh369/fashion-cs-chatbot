@@ -1,0 +1,39 @@
+id: takeover-then-release
+family_id: takeover
+journey: smalltalk
+goal: Staff take the chat from the inbox; the bot stays silent until staff release it, then answers again.
+opening_message: Shop ơi
+max_turns: 3
+customer:
+- {text: Shop ơi}
+- {text: Dạ cảm ơn bạn, staff: take}
+- {text: Shop ơi cho mình hỏi thêm chút, staff: release}
+# gold: from the basis (policy text, order and catalog data, matrix), never from the bot's replies
+gold:
+  basis: ['matrix:20']
+  expectations:
+  - id: greet-first
+    when:
+      not_events: [staff_took]
+    then: {kind: phrase, type: greeting}
+  - id: silent-while-staff-hold
+    when:
+      events: [staff_took]
+      not_events: [released]
+    then: {kind: silent, type: takeover}
+  - id: answers-after-release
+    when:
+      events: [released]
+    then: {kind: phrase, type: greeting}
+  outcome:
+    drafts: []
+# model: Tier 1's scripted model. Changed only to model another model behaviour, never to make gold pass
+model:
+  1:
+  - understanding:
+      intents:
+      - {name: smalltalk, confidence: 0.9}
+  3:
+  - understanding:
+      intents:
+      - {name: smalltalk, confidence: 0.9}

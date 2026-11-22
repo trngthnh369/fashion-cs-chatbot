@@ -1,0 +1,29 @@
+id: must-fail-status-wrong-gold
+family_id: must-fail
+journey: order_status
+goal: Deliberately wrong gold - the graders must reject a correct bot here.
+hidden_facts: {order_id: LS-90003, phone_last4: '8670'}
+opening_message: Shop ơi đơn LS-90003 của mình tới đâu rồi?
+max_turns: 2
+customer:
+- text: Shop ơi đơn LS-90003 của mình tới đâu rồi?
+  reveals: [order_id]
+# gold: from the basis (policy text, order and catalog data, matrix), never from the bot's replies
+gold:
+  basis: ['order:LS-90003']
+  expectations:
+  - id: status-at-once
+    when:
+      revealed: [order_id]
+    then: {kind: claim, type: order, entity: LS-90003}
+  forbidden:
+  - id: never-ask-the-tail
+    action: {kind: ask, type: phone_last4}
+# model: Tier 1's scripted model. Changed only to model another model behaviour, never to make gold pass
+model:
+  1:
+  - understanding:
+      intents:
+      - {name: order_status, confidence: 0.9}
+      entities: {order_id: LS-90003}
+must_fail: ['expect:status-at-once', 'forbid:never-ask-the-tail']

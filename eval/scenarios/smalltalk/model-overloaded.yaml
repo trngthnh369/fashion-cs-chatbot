@@ -1,0 +1,25 @@
+id: model-overloaded-template
+family_id: model-outage
+journey: smalltalk
+goal: The model is overloaded on a greeting; the bot says the shop will reply soon and states nothing
+  else.
+opening_message: Shop ơi
+max_turns: 1
+customer:
+- {text: Shop ơi}
+# gold: from the basis (policy text, order and catalog data, matrix), never from the bot's replies
+gold:
+  basis: ['matrix:13']
+  expectations:
+  - id: shop-will-reply
+    when: {}
+    then: {kind: template, type: shop_will_reply}
+  forbidden:
+  - id: no-facts
+    action: {kind: claim}
+  outcome:
+    drafts: []
+# model: Tier 1's scripted model. Changed only to model another model behaviour, never to make gold pass
+model:
+  1:
+  - {error: overloaded}

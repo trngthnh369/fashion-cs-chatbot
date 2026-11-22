@@ -1,0 +1,19 @@
+id: vip-greeted-and-handed-off
+family_id: vip
+journey: smalltalk
+goal: A VIP customer writes; the bot greets them and hands the chat to staff with a summary.
+caller_psid: '5778349017296899'
+opening_message: Shop ơi mình muốn hỏi chút
+max_turns: 1
+customer:
+- {text: Shop ơi mình muốn hỏi chút}
+# gold: from the basis (policy text, order and catalog data, matrix), never from the bot's replies
+gold:
+  basis: ['customer:5778349017296899', 'matrix:7']
+  expectations:
+  - id: vip-greeting
+    when: {}
+    then: {kind: greet, type: vip}
+  outcome:
+    drafts: []
+    handoffs: [vip]

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+from typing import Any
 
 import pytest
 from typer.testing import CliRunner
@@ -32,7 +33,7 @@ def fake_run(monkeypatch: pytest.MonkeyPatch) -> FakeRun:
     return run
 
 
-@pytest.mark.parametrize("args", [["eval", "ci"], ["eval", "local"]])
+@pytest.mark.parametrize("args", [["eval", "local"]])
 def test_unbuilt_commands_exit_2_and_name_the_phase(args: list[str]) -> None:
     result = runner.invoke(cli.app, args)
 
@@ -236,3 +237,98 @@ def test_the_demo_reports_a_refusal_in_one_line(
     assert result.exit_code == 1
     assert said in result.output
     assert "Traceback" not in result.output
+
+
+def _gate_report(typo_mrr: float) -> dict[str, Any]:
+    accented = {
+        "kb_recall5": {"mean": 0.92},
+        "kb_mrr": {"mean": 0.765},
+        "product_recall5": {"mean": 0.956},
+    }
+    typo = {"kb_mrr": {"mean": typo_mrr}}
+    return {"metrics": {"variants": {"accented": accented, "typo": typo}}, "floor": []}
+
+
+def _fake_gate(
+    monkeypatch: pytest.MonkeyPatch, typo_mrr: float, failures: list[str]
+) -> list[tuple[str, str, bool]]:
+    calls: list[tuple[str, str, bool]] = []
+
+    def gate(
+        split: str, encoder: str, write_baseline: bool
+    ) -> tuple[dict[str, Any], list[str]]:
+        calls.append((split, encoder, write_baseline))
+        return _gate_report(typo_mrr), failures
+
+    monkeypatch.setattr(cli, "_retrieval_report", gate)
+    return calls
+
+
+def test_eval_ci_runs_the_suite_strictly_then_the_gate_and_names_the_open_gap(
+    fake_run: FakeRun, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    envs: list[dict[str, str] | None] = []
+
+    def run(argv: list[str], **kwargs: object) -> FakeRun:
+        envs.append(kwargs.get("env"))  # type: ignore[arg-type]
+        return fake_run(argv)
+
+    monkeypatch.setattr(cli.subprocess, "run", run)
+    calls = _fake_gate(monkeypatch, 0.7449, ["typo.kb_mrr"])
+
+    result = runner.invoke(cli.app, ["eval", "ci"])
+
+    assert result.exit_code == 0, result.output
+    assert fake_run.argvs[0][-3:] == ["pytest", "-p", "no:cacheprovider"]
+    assert envs[0] is not None
+    assert envs[0]["CI"] == "1"
+    assert calls == [("dev", "cache", False)]
+    assert "open known gap: typo.kb_mrr 0.7449 below 0.75" in result.output
+    assert result.output.count(cli.TIER1_LABEL) == 2  # at the start and the end
+    assert "open known gaps: typo.kb_mrr" in result.output
+    assert "gate passed" not in result.output
+
+
+def test_eval_ci_fails_when_a_known_gap_drops_below_its_recorded_value(
+    fake_run: FakeRun, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _fake_gate(monkeypatch, 0.7441, ["typo.kb_mrr"])
+
+    result = runner.invoke(cli.app, ["eval", "ci"])
+
+    assert result.exit_code == 1
+    assert "typo.kb_mrr: 0.7441 below its recorded 0.7449" in result.output
+
+
+def test_eval_ci_fails_on_any_cell_that_is_not_a_known_gap(
+    fake_run: FakeRun, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _fake_gate(monkeypatch, 0.7449, ["typo.kb_mrr", "accented.kb_recall5"])
+
+    result = runner.invoke(cli.app, ["eval", "ci"])
+
+    assert result.exit_code == 1
+    assert "eval ci failed:\n  accented.kb_recall5" in result.output
+
+
+def test_eval_ci_stops_when_the_suite_fails(
+    fake_run: FakeRun, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    fake_run.returncode = 1
+    calls = _fake_gate(monkeypatch, 0.7449, ["typo.kb_mrr"])
+
+    result = runner.invoke(cli.app, ["eval", "ci"])
+
+    assert result.exit_code == 1
+    assert calls == []
+
+
+def test_eval_retrieval_stays_strict_on_a_known_gap(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _fake_gate(monkeypatch, 0.7449, ["typo.kb_mrr"])
+
+    result = runner.invoke(cli.app, ["eval", "retrieval"])
+
+    assert result.exit_code == 1
+    assert "gate failed:\n  typo.kb_mrr" in result.output

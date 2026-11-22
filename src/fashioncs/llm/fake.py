@@ -137,6 +137,11 @@ class FakeLLM:
             raise ReplayFileError(f"malformed replay store {path}: {exc}") from exc
         return cls(recordings=recordings)
 
+    @property
+    def remaining(self) -> int:
+        """Scripted entries not yet consumed (a script that ran short or long)."""
+        return len(self._script)
+
     def save(self, path: Path) -> None:
         """Write recordings as stable, diff-friendly JSON."""
         data = {

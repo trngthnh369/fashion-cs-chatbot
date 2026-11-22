@@ -115,6 +115,10 @@ class RunOutcome:
     reaction: Reaction | None = None  # a model failure or budget the turn met
     retry: Retry | None = None  # set: the job runs the message again at retry_at
     retry_at: datetime | None = None
+    # What ``reply`` rendered, when it was sent: the evaluation grades these
+    # typed segments, never the reply text (Phase 7). They carry customer data
+    # (order ids, draft contacts): never log or trace them (kept out of repr).
+    said: tuple[Segment, ...] = field(default=(), repr=False)
 
 
 @dataclass(frozen=True, slots=True)

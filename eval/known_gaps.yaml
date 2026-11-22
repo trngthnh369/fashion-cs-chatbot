@@ -1,0 +1,12 @@
+# Owner-approved known gaps in the retrieval gate (src/fashioncs/eval/known_gaps.py).
+# `fashioncs eval retrieval` ignores this file and stays strict. `fashioncs eval ci`
+# lets a listed cell sit below its threshold, never below `recorded`, and names it
+# on every run. Adding, changing or removing a gap is an owner decision, never an
+# agent's: tests/unit/test_known_gaps.py pins the approved set.
+
+gaps:
+  typo.kb_mrr:
+    recorded: 0.7449
+    threshold: 0.75
+    decided: 2026-11-22
+    decision: plans/261119-k7q2-fashion-cs-chatbot/phase-03-rag.md, generation 2 results, "Known gap"

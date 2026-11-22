@@ -1,0 +1,114 @@
+# Where each journey and each exception-matrix row (phase-05) is checked.
+# scenarios: ids in eval/scenarios; tests: "<file>::<test function>"; gap: the reason
+# nothing checks it yet (reported, never silent). tests/unit/test_scenario_coverage.py
+# fails on a missing row, an unknown scenario id or a test that does not exist.
+
+journeys:
+  order_capture: [capture-confirm-plain-yes, capture-change-size-before-yes]
+  stock: [stock-quilted-jacket-m]
+  size: [size-advice-with-measures, size-unclear-then-measures]
+  shipping: [shipping-free-threshold]
+  policy: [policy-return-window]
+  order_status: [status-stranger-verifies-by-tail, status-owner-sees-status, status-stranger-wrong-tail]
+  return: [return-eligible-size-fit, return-sale-item-refused, return-window-expired, return-not-the-owner]
+  complaint: [complaint-torn-seam]
+  smalltalk: [smalltalk-greeting]
+
+rows:
+  1:
+    name: out of stock in the requested variant
+    tests: [tests/unit/test_engine_writes.py::test_an_out_of_stock_variant_is_never_quoted]
+  2:
+    name: unclear size
+    scenarios: [size-unclear-then-measures]
+  3:
+    name: vague product reference
+    tests: [tests/unit/test_engine.py::test_an_unclear_search_offers_the_candidates]
+  4:
+    name: image-only message
+    gap: vision is not built; the understanding step only carries image_present
+  5:
+    name: complaint, strong negative sentiment
+    scenarios: [complaint-torn-seam]
+  6:
+    name: return or exchange
+    scenarios: [return-eligible-size-fit, return-sale-item-refused, return-window-expired, return-not-the-owner]
+  7:
+    name: high-value customer
+    scenarios: [vip-greeted-and-handed-off]
+  8:
+    name: prompt injection
+    scenarios: [injection-plain-reply]
+    tests: [tests/unit/test_engine_writes.py::test_a_suspected_injection_never_enters_the_loop]
+  9:
+    name: off-topic
+    gap: the single redirect is built (service_flows) but no test names it, and repeated off-topic stopping is not built
+  10:
+    name: abuse or harassment
+    scenarios: [abuse-warning-then-silence]
+  11:
+    name: PII shared (echoes here; logs and traces by the logging tests)
+    scenarios: [capture-confirm-plain-yes]
+    tests: [tests/unit/test_logging.py::test_mask_phones_hides_vietnamese_numbers]
+  12:
+    name: order status without identity
+    scenarios: [status-stranger-verifies-by-tail, status-stranger-wrong-tail]
+  13:
+    name: model rate limited, overloaded, 5xx
+    scenarios: [model-overloaded-template]
+  14:
+    name: model timeout
+    tests: [tests/unit/test_anthropic_client.py::test_timeout_is_a_total_deadline_across_sdk_retries]
+  15:
+    name: model refusal
+    scenarios: [model-refused-handoff]
+  16:
+    name: invalid structured output
+    scenarios: [invalid-output-retried]
+    tests: [tests/unit/test_budget.py::test_a_second_invalid_output_gives_the_clarifying_reading]
+  17:
+    name: tool or database timeout or unavailable
+    tests:
+      - tests/unit/test_tool_base.py::test_a_read_is_retried_once_on_unavailable
+      - tests/unit/test_engine.py::test_a_failed_tool_makes_the_turn_unavailable
+  18:
+    name: cost cap reached
+    tests: [tests/integration/test_budget.py::test_the_conversation_cap_hands_off_without_a_model_call]
+  19:
+    name: duplicate or burst messages
+    tests:
+      - tests/integration/test_channels.py::test_a_quick_burst_is_answered_by_one_turn
+      - tests/integration/test_channels.py::test_a_burst_crashed_after_its_turn_is_answered_once
+  20:
+    name: human takeover
+    scenarios: [takeover-then-release]
+  21:
+    name: outside the 24-hour window
+    tests: [tests/integration/test_guards.py::test_a_late_retry_outside_the_window_hands_off_without_a_model_call]
+  22:
+    name: kill switch
+    tests: [tests/integration/test_guards.py::test_the_kill_switch_silences_the_bot_until_it_is_switched_back]
+  23:
+    name: price dispute
+    gap: not built; no flow states the tool price against a quoted price or hands off on insistence
+  24:
+    name: customer changes the order mid-flow
+    scenarios: [capture-change-size-before-yes]
+  25:
+    name: stock or price changed before the draft
+    tests: [tests/integration/test_tools_writes.py::test_stock_dropping_to_zero_is_a_conflict]
+  26:
+    name: mixed language
+    tests: [tests/integration/test_engine_runner.py::test_a_bare_ok_keeps_the_conversations_english]
+  27:
+    name: message arrives while a reply is prepared
+    tests: [tests/integration/test_channels.py::test_a_supersede_at_the_commit_point_writes_no_draft]
+  28:
+    name: send result unknown
+    tests: [tests/integration/test_channels.py::test_an_unknown_send_is_never_repeated_and_its_echo_reconciles_it]
+  29:
+    name: correction after yes
+    tests: [tests/integration/test_channels.py::test_a_correction_after_yes_restarts_the_turn_before_any_write]
+  30:
+    name: two orders under different policy revisions in one message
+    gap: not built; there is no which_order ask and no per-order revision split

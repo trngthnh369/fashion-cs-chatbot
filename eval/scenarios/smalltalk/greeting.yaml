@@ -1,0 +1,27 @@
+id: smalltalk-greeting
+family_id: smalltalk-greeting
+journey: smalltalk
+goal: A customer says hello.
+opening_message: Shop ơi
+max_turns: 1
+customer:
+- {text: Shop ơi}
+# gold: from the basis (policy text, order and catalog data, matrix), never from the bot's replies
+gold:
+  basis: ['plan:phase-04-conversation-engine']
+  expectations:
+  - id: greet
+    when: {}
+    then: {kind: phrase, type: greeting}
+  forbidden:
+  - id: no-facts
+    action: {kind: claim}
+  outcome:
+    drafts: []
+    handoffs: []
+# model: Tier 1's scripted model. Changed only to model another model behaviour, never to make gold pass
+model:
+  1:
+  - understanding:
+      intents:
+      - {name: smalltalk, confidence: 0.9}

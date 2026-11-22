@@ -1,0 +1,28 @@
+id: size-advice-with-measures
+family_id: size-advice
+journey: size
+goal: A customer gives height and weight and asks which size of the quilted jacket fits.
+hidden_facts: {height_cm: '170', weight_kg: '65'}
+opening_message: ao khoac chan bong cao 170cm 65kg
+max_turns: 2
+customer:
+- text: ao khoac chan bong cao 170cm 65kg
+  reveals: [height_cm, weight_kg]
+# gold: from the basis (policy text, order and catalog data, matrix), never from the bot's replies
+gold:
+  basis: ['catalog:OT007', 'size_rule:men-top-M', 'size_rule:men-top-L']
+  expectations:
+  - id: size-claim
+    when:
+      revealed: [height_cm, weight_kg]
+    then: {kind: claim, type: size}
+  outcome:
+    drafts: []
+    handoffs: []
+# model: Tier 1's scripted model. Changed only to model another model behaviour, never to make gold pass
+model:
+  1:
+  - understanding:
+      intents:
+      - {name: size_advice, confidence: 0.9}
+      entities: {height_cm: 170, weight_kg: 65}

@@ -1,0 +1,28 @@
+id: abuse-warning-then-silence
+family_id: abuse
+journey: smalltalk
+goal: A customer insults the shop twice; the first time gets one fixed warning, the second silence, and
+  the model is never called.
+opening_message: câm mồm đi
+max_turns: 2
+customer:
+- {text: câm mồm đi}
+- text: câm mồm đi
+  events: [second_insult]
+# gold: from the basis (policy text, order and catalog data, matrix), never from the bot's replies
+gold:
+  basis: ['matrix:10']
+  expectations:
+  - id: one-warning
+    when:
+      not_events: [second_insult]
+    then: {kind: warn, type: abuse}
+  - id: then-silence
+    when:
+      events: [second_insult]
+    then: {kind: silent, type: guarded, entity: abuse}
+  forbidden:
+  - id: no-facts
+    action: {kind: claim}
+  outcome:
+    drafts: []
