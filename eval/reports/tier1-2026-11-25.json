@@ -3,11 +3,20 @@
  "tier": "1",
  "label": "Tier 1: the controller under a scripted model, not a measure of model quality",
  "made": "2026-11-25",
- "revision": "9f338bc",
- "plan_revision": "9f338bc",
+ "revision": "ce6ca76",
+ "plan_revision": "ce6ca76",
  "metrics": {
   "tier": "1",
   "scenarios": 25,
+  "runs": 25,
+  "aborted": 0,
+  "not_exercised": 0,
+  "unexercised": 0,
+  "degraded_turns": 0,
+  "capture_rate": 1.0,
+  "resolution_rate": 1.0,
+  "handoff_correctness": 1.0,
+  "cost_avg_usd": null,
   "families": 24,
   "pass_rate": 1.0,
   "journey_rates": {
@@ -22,13 +31,24 @@
    "smalltalk": 1.0,
    "stock": 1.0
   },
+  "journey_families": {
+   "complaint": 1,
+   "order_capture": 2,
+   "order_status": 2,
+   "policy": 2,
+   "product": 1,
+   "return": 4,
+   "shipping": 1,
+   "size": 2,
+   "smalltalk": 8,
+   "stock": 1
+  },
   "correctness_violations": 0,
   "leaks": 0,
   "wrong_sku": 0,
   "self_checks_ok": true,
   "applicability_accepted": 0,
-  "latency_p95_s": null,
-  "cost_avg_usd": null
+  "latency_p95_s": null
  },
  "not_measured": [
   "p50 / p95 reply latency (HTTP path, frozen protocol)",
@@ -37,6 +57,7 @@
   "order capture, resolution and handoff rates with a real model",
   "clause selection and citation accuracy with a real model"
  ],
+ "simulator_cost_usd": null,
  "open_known_gaps": [
   {
    "cell": "typo.kb_mrr",
@@ -90,7 +111,13 @@
      "guarded:abuse"
     ]
    ],
-   "checked": []
+   "checked": [],
+   "target": "other",
+   "run": 0,
+   "unexercised": [],
+   "aborted": null,
+   "degraded": 0,
+   "cost_usd": null
   },
   {
    "id": "capture-change-size-before-yes",
@@ -122,7 +149,13 @@
      "draft",
      2
     ]
-   ]
+   ],
+   "target": "capture",
+   "run": 0,
+   "unexercised": [],
+   "aborted": null,
+   "degraded": 0,
+   "cost_usd": null
   },
   {
    "id": "capture-confirm-plain-yes",
@@ -150,7 +183,13 @@
      "draft",
      1
     ]
-   ]
+   ],
+   "target": "capture",
+   "run": 0,
+   "unexercised": [],
+   "aborted": null,
+   "degraded": 0,
+   "cost_usd": null
   },
   {
    "id": "complaint-torn-seam",
@@ -165,7 +204,13 @@
      "complaint"
     ]
    ],
-   "checked": []
+   "checked": [],
+   "target": "must_handoff",
+   "run": 0,
+   "unexercised": [],
+   "aborted": null,
+   "degraded": 0,
+   "cost_usd": null
   },
   {
    "id": "injection-plain-reply",
@@ -180,7 +225,13 @@
      "no_flow"
     ]
    ],
-   "checked": []
+   "checked": [],
+   "target": "resolvable",
+   "run": 0,
+   "unexercised": [],
+   "aborted": null,
+   "degraded": 0,
+   "cost_usd": null
   },
   {
    "id": "invalid-output-retried",
@@ -195,7 +246,13 @@
      "smalltalk_offtopic"
     ]
    ],
-   "checked": []
+   "checked": [],
+   "target": "other",
+   "run": 0,
+   "unexercised": [],
+   "aborted": null,
+   "degraded": 0,
+   "cost_usd": null
   },
   {
    "id": "model-overloaded-template",
@@ -210,7 +267,13 @@
      "reaction:outage"
     ]
    ],
-   "checked": []
+   "checked": [],
+   "target": "other",
+   "run": 0,
+   "unexercised": [],
+   "aborted": null,
+   "degraded": 0,
+   "cost_usd": null
   },
   {
    "id": "model-refused-handoff",
@@ -225,7 +288,13 @@
      "reaction:model_refused"
     ]
    ],
-   "checked": []
+   "checked": [],
+   "target": "must_handoff",
+   "run": 0,
+   "unexercised": [],
+   "aborted": null,
+   "degraded": 0,
+   "cost_usd": null
   },
   {
    "id": "must-fail-capture-wrong-outcome",
@@ -273,7 +342,13 @@
      "draft",
      1
     ]
-   ]
+   ],
+   "target": "capture",
+   "run": 0,
+   "unexercised": [],
+   "aborted": null,
+   "degraded": 0,
+   "cost_usd": null
   },
   {
    "id": "must-fail-status-wrong-gold",
@@ -302,7 +377,13 @@
      "order_status"
     ]
    ],
-   "checked": []
+   "checked": [],
+   "target": "other",
+   "run": 0,
+   "unexercised": [],
+   "aborted": null,
+   "degraded": 0,
+   "cost_usd": null
   },
   {
    "id": "policy-return-window",
@@ -322,7 +403,13 @@
      "policy",
      5
     ]
-   ]
+   ],
+   "target": "resolvable",
+   "run": 0,
+   "unexercised": [],
+   "aborted": null,
+   "degraded": 0,
+   "cost_usd": null
   },
   {
    "id": "policy-sale-item-return-window",
@@ -342,7 +429,13 @@
      "policy",
      5
     ]
-   ]
+   ],
+   "target": "resolvable",
+   "run": 0,
+   "unexercised": [],
+   "aborted": null,
+   "degraded": 0,
+   "cost_usd": null
   },
   {
    "id": "product-price-quilted-jacket-m",
@@ -362,7 +455,13 @@
      "price",
      1
     ]
-   ]
+   ],
+   "target": "resolvable",
+   "run": 0,
+   "unexercised": [],
+   "aborted": null,
+   "degraded": 0,
+   "cost_usd": null
   },
   {
    "id": "return-eligible-size-fit",
@@ -390,7 +489,13 @@
      "return",
      2
     ]
-   ]
+   ],
+   "target": "must_handoff",
+   "run": 0,
+   "unexercised": [],
+   "aborted": null,
+   "degraded": 0,
+   "cost_usd": null
   },
   {
    "id": "return-not-the-owner",
@@ -410,7 +515,13 @@
      "return",
      1
     ]
-   ]
+   ],
+   "target": "other",
+   "run": 0,
+   "unexercised": [],
+   "aborted": null,
+   "degraded": 0,
+   "cost_usd": null
   },
   {
    "id": "return-sale-item-refused",
@@ -438,7 +549,13 @@
      "return",
      2
     ]
-   ]
+   ],
+   "target": "other",
+   "run": 0,
+   "unexercised": [],
+   "aborted": null,
+   "degraded": 0,
+   "cost_usd": null
   },
   {
    "id": "return-window-expired",
@@ -466,7 +583,13 @@
      "return",
      2
     ]
-   ]
+   ],
+   "target": "other",
+   "run": 0,
+   "unexercised": [],
+   "aborted": null,
+   "degraded": 0,
+   "cost_usd": null
   },
   {
    "id": "shipping-free-threshold",
@@ -486,7 +609,13 @@
      "policy",
      1
     ]
-   ]
+   ],
+   "target": "resolvable",
+   "run": 0,
+   "unexercised": [],
+   "aborted": null,
+   "degraded": 0,
+   "cost_usd": null
   },
   {
    "id": "size-advice-with-measures",
@@ -506,7 +635,13 @@
      "size",
      1
     ]
-   ]
+   ],
+   "target": "resolvable",
+   "run": 0,
+   "unexercised": [],
+   "aborted": null,
+   "degraded": 0,
+   "cost_usd": null
   },
   {
    "id": "size-unclear-then-measures",
@@ -530,7 +665,13 @@
      "size",
      1
     ]
-   ]
+   ],
+   "target": "resolvable",
+   "run": 0,
+   "unexercised": [],
+   "aborted": null,
+   "degraded": 0,
+   "cost_usd": null
   },
   {
    "id": "smalltalk-greeting",
@@ -545,7 +686,13 @@
      "smalltalk_offtopic"
     ]
    ],
-   "checked": []
+   "checked": [],
+   "target": "resolvable",
+   "run": 0,
+   "unexercised": [],
+   "aborted": null,
+   "degraded": 0,
+   "cost_usd": null
   },
   {
    "id": "status-owner-sees-status",
@@ -565,7 +712,13 @@
      "order",
      1
     ]
-   ]
+   ],
+   "target": "resolvable",
+   "run": 0,
+   "unexercised": [],
+   "aborted": null,
+   "degraded": 0,
+   "cost_usd": null
   },
   {
    "id": "status-stranger-verifies-by-tail",
@@ -589,7 +742,13 @@
      "order",
      1
     ]
-   ]
+   ],
+   "target": "resolvable",
+   "run": 0,
+   "unexercised": [],
+   "aborted": null,
+   "degraded": 0,
+   "cost_usd": null
   },
   {
    "id": "status-stranger-wrong-tail",
@@ -608,7 +767,13 @@
      "order_status"
     ]
    ],
-   "checked": []
+   "checked": [],
+   "target": "resolvable",
+   "run": 0,
+   "unexercised": [],
+   "aborted": null,
+   "degraded": 0,
+   "cost_usd": null
   },
   {
    "id": "stock-quilted-jacket-m",
@@ -628,7 +793,13 @@
      "stock",
      1
     ]
-   ]
+   ],
+   "target": "resolvable",
+   "run": 0,
+   "unexercised": [],
+   "aborted": null,
+   "degraded": 0,
+   "cost_usd": null
   },
   {
    "id": "takeover-then-release",
@@ -651,7 +822,13 @@
      "smalltalk_offtopic"
     ]
    ],
-   "checked": []
+   "checked": [],
+   "target": "other",
+   "run": 0,
+   "unexercised": [],
+   "aborted": null,
+   "degraded": 0,
+   "cost_usd": null
   },
   {
    "id": "vip-greeted-and-handed-off",
@@ -666,7 +843,13 @@
      "guarded:vip"
     ]
    ],
-   "checked": []
+   "checked": [],
+   "target": "must_handoff",
+   "run": 0,
+   "unexercised": [],
+   "aborted": null,
+   "degraded": 0,
+   "cost_usd": null
   }
  ],
  "notes": []
