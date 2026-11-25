@@ -39,7 +39,7 @@ from fashioncs.db.conversations import conversation_id_for
 from fashioncs.db.models import DraftOrder, HandoffTicket
 from fashioncs.engine.runner import Inbound
 from fashioncs.engine.takeover import release, take
-from fashioncs.eval.actions import actions_of
+from fashioncs.eval.actions import actions_of, turn_type
 from fashioncs.eval.graders import ShopState, TurnRecord, Verdict, grade
 from fashioncs.eval.oracle.claims import ClaimChecker
 from fashioncs.eval.oracle.facts import Oracle
@@ -187,6 +187,8 @@ async def run_scenario(
                 script_left=llm.current.remaining,
                 extra_calls=max(0, len(llm.current.calls) - len(calls)),
                 facts=tuple(facts.check(outcome.said, clock())),
+                said=outcome.said,
+                turn_type=turn_type(outcome),
             )
         )
     shop = await shop_state(world.sessions, conversation)

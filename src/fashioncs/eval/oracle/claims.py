@@ -73,6 +73,11 @@ VALUE_KINDS: dict[type, str] = {
     ReturnStaffReview: "return",
     ReturnOwnerOnly: "return",
 }
+# Kinds no scenario reaches yet, and why (reported, never silent; a test holds
+# every kind reached or named here, ``tests/integration/test_scenarios.py``).
+VALUE_GAPS: dict[str, str] = {
+    "variant_out": "no scenario orders an out-of-stock variant (row 1 is a unit test)",
+}
 DEFECT = "defect"  # the return reason a staff review answers
 NUMBER = re.compile(r"\d[\d.,]*\d|\d")
 

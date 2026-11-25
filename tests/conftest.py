@@ -77,3 +77,9 @@ def _raw_logs_are_clean(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
 def settings() -> Settings:
     """Default settings with no .env file and no API key."""
     return Settings(_env_file=None)
+
+
+def pytest_addoption(parser: pytest.Parser) -> None:
+    # ``fashioncs eval report``: each Tier 1 scenario run appends its record
+    # (ids and failure ids only, ``eval.report.ScenarioRecord``) to this file.
+    parser.addoption("--eval-records", default=None, help="JSON lines path")

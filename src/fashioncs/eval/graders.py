@@ -6,7 +6,8 @@ each with a stable id (``expect:<id>``, ``never:<id>``, ``forbid:<id>``,
 ``pii:<fact>``, ``param:<name>``, ``drafts``, ``draft_prices``, ``handoffs``,
 ``priority:<reason>``,
 ``script``,
-``fact:<kind>`` for a rendered value the oracle contradicts),
+``fact:<kind>`` for a rendered value the oracle contradicts,
+``render:<problem>`` and ``leak:<category>`` from the reply text, ``eval.rendering``),
 so a test can name the failures a deliberately wrong scenario must produce.
 
 Nothing passes vacuously: an expectation whose state never holds during the
@@ -20,7 +21,9 @@ from collections import Counter
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 
+from fashioncs.engine.render import Segment
 from fashioncs.eval.actions import Action
+from fashioncs.eval.rendering import check_reply
 from fashioncs.eval.scenarios import ActionPattern, Expectation, Scenario, mentions
 
 
@@ -38,6 +41,9 @@ class TurnRecord:
     extra_calls: int = 0  # Tier 1: model calls this turn made beyond its script
     # Rendered values the oracle contradicts: (kind, detail), ``eval.oracle.claims``.
     facts: tuple[tuple[str, str], ...] = ()
+    # What the reply rendered (customer data: kept out of repr, never reported).
+    said: tuple[Segment, ...] = field(default=(), repr=False)
+    turn_type: str = ""  # ``eval.actions.turn_type``
 
 
 @dataclass(frozen=True, slots=True)
@@ -88,6 +94,11 @@ def grade(scenario: Scenario, turns: Sequence[TurnRecord], shop: ShopState) -> V
     failures: list[Failure] = []
     failures += _script(turns)
     failures += [Failure(f"fact:{k}", t.n, d) for t in turns for k, d in t.facts]
+    failures += [
+        Failure(i.id, t.n, i.detail)
+        for t in turns
+        for i in check_reply(t.said, t.reply)
+    ]
     for e in scenario.gold.expectations:
         failures += _expectation(e, turns)
     failures += _forbidden(scenario, turns)

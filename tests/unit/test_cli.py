@@ -10,6 +10,7 @@ from fashioncs import cli
 from fashioncs.data.dataset import Dataset
 from fashioncs.data.load import LoadResult, SeedRefused
 from fashioncs.data.validate import Issue
+from fashioncs.eval.scenarios import load_scenarios
 from fashioncs.knowledge.sources import SourceError
 
 runner = CliRunner()
@@ -332,3 +333,154 @@ def test_eval_retrieval_stays_strict_on_a_known_gap(
 
     assert result.exit_code == 1
     assert "gate failed:\n  typo.kb_mrr" in result.output
+
+
+# --- eval gate and digest (Phase 7.4) ------------------------------------------------
+
+
+def _report_file(
+    tmp_path: Path,
+    name: str,
+    leak: bool = False,
+    tier: str = "1",
+    **changes: Any,
+) -> Path:
+    """A report pair's JSON whose metrics follow from its one record."""
+    import json
+
+    from fashioncs.eval.report import ScenarioRecord, record_metrics
+
+    failures = [["leak:amount", 1, "Phrase (segment 1)"]] if leak else []
+    record = {
+        "id": "policy-x",
+        "family": "policy-x",
+        "journey": "policy",
+        "style": "plain",
+        "must_fail": [],
+        "failures": failures,
+        "turns": [[1, "policy_faq"]],
+        "checked": [],
+    }
+    metrics = {
+        "tier": tier,
+        **record_metrics([ScenarioRecord.from_json(record)]),
+        "applicability_accepted": 0,
+        "latency_p95_s": None,
+        "cost_avg_usd": None,
+    } | changes
+    path = tmp_path / name
+    path.write_text(json.dumps({"metrics": metrics, "records": [record]}), "utf-8")
+    return path
+
+
+def test_the_gate_does_not_run_without_a_baseline(tmp_path: Path) -> None:
+    run = _report_file(tmp_path, "run.json")
+
+    result = runner.invoke(
+        cli.app, ["eval", "gate", "--run", str(run), "--baseline", str(tmp_path / "no")]
+    )
+
+    assert result.exit_code == 2
+    assert "owner checklist" in result.output
+
+
+def test_the_gate_exits_1_on_a_leak_and_names_what_it_did_not_measure(
+    tmp_path: Path,
+) -> None:
+    base = _report_file(tmp_path, "base.json")
+    leaky = _report_file(tmp_path, "run.json", leak=True)
+
+    args = ["eval", "gate", "--run", str(leaky), "--baseline", str(base)]
+    failed = runner.invoke(cli.app, args)
+    passed = runner.invoke(cli.app, [*args[:3], str(base), *args[4:]])
+
+    assert failed.exit_code == 1
+    assert "leaks: 1" in failed.output
+    assert passed.exit_code == 0
+    assert "not measured: latency_p95_s" in passed.output
+
+
+def test_the_gate_refuses_to_compare_tiers(tmp_path: Path) -> None:
+    base = _report_file(tmp_path, "base.json", tier="2")
+    run = _report_file(tmp_path, "run.json")
+
+    result = runner.invoke(
+        cli.app, ["eval", "gate", "--run", str(run), "--baseline", str(base)]
+    )
+
+    assert result.exit_code == 2
+
+
+def test_the_digest_groups_a_reports_failures(tmp_path: Path) -> None:
+    report = _report_file(tmp_path, "run.json", leak=True)
+
+    result = runner.invoke(cli.app, ["eval", "digest", "--report", str(report)])
+
+    assert result.exit_code == 0
+    assert "- leak:amount x1 (policy-x)" in result.output
+
+
+def test_the_gate_refuses_metrics_that_disagree_with_their_records(
+    tmp_path: Path,
+) -> None:
+    base = _report_file(tmp_path, "base.json")
+    forged = _report_file(tmp_path, "run.json", leak=True, leaks=0)
+
+    result = runner.invoke(
+        cli.app, ["eval", "gate", "--run", str(forged), "--baseline", str(base)]
+    )
+
+    assert result.exit_code == 2
+    assert "disagree with its records: ['leaks']" in result.output
+
+
+def test_the_report_is_written_with_its_failing_scenarios(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    import json
+
+    def failing_run(argv: list[str], **_kwargs: object) -> FakeRun:
+        path = Path(next(a for a in argv if a.startswith("--eval-records="))[15:])
+        lines = []
+        for s in load_scenarios(cli.PROJECT_ROOT / "eval" / "scenarios"):
+            failures = [list(f) for f in [(m, 1, "") for m in s.must_fail]]
+            if s.id == "policy-return-window":
+                failures = [["expect:window", 1, ""]]
+            lines.append(
+                json.dumps(
+                    {
+                        "id": s.id,
+                        "family": s.family_id,
+                        "journey": s.journey,
+                        "style": "plain",
+                        "must_fail": list(s.must_fail),
+                        "failures": failures,
+                        "turns": [[1, "policy_faq"]],
+                        "checked": [],
+                    }
+                )
+            )
+        path.write_text("\n".join(lines), "utf-8")
+        return FakeRun(returncode=1)  # pytest: a scenario failed
+
+    monkeypatch.setattr(cli.subprocess, "run", failing_run)
+    monkeypatch.setattr(cli, "_revision", lambda: "abc1234")
+    monkeypatch.setattr(cli, "_git", lambda *_a: "def5678")
+
+    result = runner.invoke(cli.app, ["eval", "report", "--out-dir", str(tmp_path)])
+
+    assert result.exit_code == 1
+    assert "failing scenarios: policy-return-window" in result.output
+    (md,) = tmp_path.glob("tier1-*.md")
+    assert "- `policy-return-window`: expect:window" in md.read_text("utf-8")
+
+
+def test_the_report_refuses_a_broken_scenario_run(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.setattr(cli.subprocess, "run", FakeRun(returncode=4))
+
+    result = runner.invoke(cli.app, ["eval", "report", "--out-dir", str(tmp_path)])
+
+    assert result.exit_code == 4
+    assert not list(tmp_path.glob("tier1-*"))

@@ -407,11 +407,19 @@ def _closed(text: str) -> str:
     return stripped if stripped.endswith(SENTENCE_ENDS) else stripped + "."
 
 
-def render(segments: tuple[Segment, ...], reg: Register, language: Language) -> str:
-    """One message: Vietnamese opens with "Dạ", every later sentence capitalised."""
+def sentences(
+    segments: tuple[Segment, ...], reg: Register, language: Language
+) -> tuple[str, ...]:
+    """One sentence per segment, as the message shows it: Vietnamese opens with
+    "Dạ", every later sentence capitalised (the evaluation maps them back)."""
     if not segments:
         raise ValueError("nothing to render")
-    sentences = [_closed(_sentence(s, reg, language)) for s in segments]
+    closed = [_closed(_sentence(s, reg, language)) for s in segments]
     if language == "vi":
-        return " ".join(["Dạ " + sentences[0], *map(_capital, sentences[1:])])
-    return " ".join(map(_capital, sentences))
+        return ("Dạ " + closed[0], *map(_capital, closed[1:]))
+    return tuple(map(_capital, closed))
+
+
+def render(segments: tuple[Segment, ...], reg: Register, language: Language) -> str:
+    """One message: the segments' sentences, in order."""
+    return " ".join(sentences(segments, reg, language))

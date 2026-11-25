@@ -7,6 +7,7 @@ from typing import Any
 import pytest
 from pydantic import ValidationError
 
+from fashioncs.eval import graders
 from fashioncs.eval.actions import Action, known
 from fashioncs.eval.graders import ShopState, TurnRecord, grade
 from fashioncs.eval.scenarios import Scenario, mentions, states
@@ -17,6 +18,14 @@ NO_SHOP = ShopState(draft_lines=(), handoff_reasons=())
 
 
 GOLD_KEYS = {"basis", "expectations", "forbidden", "pii", "outcome", "params"}
+
+
+@pytest.fixture(autouse=True)
+def _no_reply_side_graders(monkeypatch: pytest.MonkeyPatch) -> None:
+    # These replies are bare text, not renderings of segments: the reply-side
+    # graders (``eval.rendering``) are tested in test_rendering.py, and wired
+    # into ``grade`` for real runs (tests/integration/test_eval_gate.py).
+    monkeypatch.setattr(graders, "check_reply", lambda said, reply: [])
 
 
 def _scenario(**over: Any) -> Scenario:

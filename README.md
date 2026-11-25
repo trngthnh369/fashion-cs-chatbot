@@ -51,7 +51,10 @@ Taking a page live, including the ASGI server for the webhook, is a decision for
 ## Evaluation
 
 ```sh
-uv run fashioncs eval ci     # Tier 1, keyless: the suite with CI=1, then the retrieval gate
+uv run fashioncs eval ci       # Tier 1, keyless: the suite with CI=1, then the retrieval gate
+uv run fashioncs eval report   # Tier 1 report: eval/reports/tier1-<date>.md and .json
+uv run fashioncs eval digest --report eval/reports/tier1-<date>.json   # failures grouped, with proposals
+uv run fashioncs eval gate --run <report.json>   # Tier 3 gate against eval/baselines/baseline.json
 ```
 
 Tier 1 tests the controller under a scripted model: the model's answers are written into each scenario, so it says nothing about the model's quality.
@@ -59,6 +62,22 @@ A scenario keeps three parts apart: what the customer types, the gold, and the s
 The gold comes from the policy text, the order and catalog data or the exception matrix, and each scenario names its sources.
 A script changes only to model a different model behaviour, never to make a failing expectation pass.
 Every price, stock level, size, order status, draft total and return decision a reply shows is checked against a second implementation of the shop's rules, the code oracle in `src/fashioncs/eval/oracle/`, which shares no code with the tools.
+
+The graders also read the reply the customer got, not only the typed parts it was built from, because a template change can break the text while the parts stay right.
+The reply must be exactly the rendering of its parts, and each claim's values must appear in its own sentence: a template that drops a policy exception's text fails.
+A keyless lexicon looks for amounts, durations, dates, ids, sizes, bare numbers and stock or price wording in every sentence (`src/fashioncs/eval/rendering.py`).
+A span that the sentence's own claim does not carry is a leak, and the target is 0.
+Every template, in every register and both languages, is checked once in the unit tests, and two constants in templates are lexicon entries held to the code value they repeat: the 4 digits of a phone tail and the at least 2 body measures.
+
+The report gives pass rates by journey, writing style and turn type, with 95% intervals from a bootstrap over scenario families.
+Every group has fewer than 40 families, so every interval is marked indicative, and the 25 scripted scenarios use one writing style until the simulator arrives.
+The two deliberately wrong scenarios are listed as grader self-checks and kept out of every rate.
+Latency, cost, tone and every rate with a real model are listed as not measured; they are on the owner checklist.
+`eval report` writes the report even when a scenario fails, then exits 1 and names it, so the digest has something to read.
+The Tier 3 gate compares a report with a committed baseline at the plan's tolerances and refuses to compare two tiers.
+It recomputes a report's metrics from its records and refuses a report whose numbers disagree with them, and it fails a run that covers fewer scenarios or families than the baseline.
+The baseline is the owner's first Tier 2 run, so until it exists the gate exits 2 and says so.
+Its tests show it failing on the two regressions the plan names: a template that states a fact outside its claim, and one that drops a policy exception.
 
 The retrieval gate has one open known gap: typo kb MRR is 0.7449 against a threshold of 0.75.
 `eval ci` names it on every run and fails if it drops below 0.7449 or if any other cell fails.

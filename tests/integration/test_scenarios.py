@@ -8,16 +8,15 @@ graders must report exactly those failures, so no grader passes by accident.
 
 from __future__ import annotations
 
+import json
 from dataclasses import replace
+from pathlib import Path
 
 import pytest
-from sqlalchemy.ext.asyncio import AsyncEngine
 
-from fashioncs.config import PROJECT_ROOT, Settings
-from fashioncs.data.dataset import Dataset
-from fashioncs.db.engine import create_session_factory
-from fashioncs.eval.oracle.claims import VALUE_KINDS
-from fashioncs.eval.oracle.facts import Oracle
+from fashioncs.config import PROJECT_ROOT
+from fashioncs.eval.oracle.claims import VALUE_GAPS, VALUE_KINDS
+from fashioncs.eval.report import ScenarioRecord
 from fashioncs.eval.scenario_run import (
     EvalWorld,
     ScenarioResult,
@@ -25,8 +24,6 @@ from fashioncs.eval.scenario_run import (
     run_scenario,
 )
 from fashioncs.eval.scenarios import Scenario, load_scenarios
-from fashioncs.knowledge.normalize import load_teencode
-from fashioncs.knowledge.sources import KnowledgeBase
 
 pytestmark = pytest.mark.integration
 
@@ -42,23 +39,6 @@ REACHES = {
     "draft": "capture-confirm-plain-yes",
     "return": "return-window-expired",
 }
-# Kinds no scenario reaches yet, and why (reported, never silent).
-VALUE_GAPS = {
-    "variant_out": "no scenario orders an out-of-stock variant (row 1 is a unit test)",
-}
-
-
-@pytest.fixture
-def world(
-    seeded_engine: AsyncEngine,
-    settings: Settings,
-    knowledge: KnowledgeBase,
-    dataset: Dataset,
-) -> EvalWorld:
-    teencode = load_teencode(settings.knowledge_dir / "teencode.yaml")
-    sessions = create_session_factory(seeded_engine)
-    oracle = Oracle(dataset.tables, knowledge, settings.stock_low_max)
-    return EvalWorld(settings, sessions, knowledge, dataset, teencode, oracle)
 
 
 def _report(result: ScenarioResult) -> str:
@@ -76,9 +56,18 @@ def _report(result: ScenarioResult) -> str:
     return "\n".join(lines)
 
 
+def _append(path: Path, record: ScenarioRecord) -> None:
+    with path.open("a", encoding="utf-8") as out:
+        out.write(json.dumps(record.to_json()) + "\n")
+
+
 @pytest.mark.parametrize("scenario", SCENARIOS, ids=lambda s: s.id)
-async def test_scenario(world: EvalWorld, scenario: Scenario) -> None:
+async def test_scenario(
+    world: EvalWorld, scenario: Scenario, request: pytest.FixtureRequest
+) -> None:
     result = await run_scenario(world, scenario)
+    if (records := request.config.getoption("--eval-records")) is not None:
+        _append(Path(records), ScenarioRecord.of(result))
 
     if scenario.must_fail:
         assert result.verdict.ids == set(scenario.must_fail), _report(result)

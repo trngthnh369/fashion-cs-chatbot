@@ -15,12 +15,14 @@ import subprocess  # fixed argv lists only, never a shell string
 import sys
 from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime
+from pathlib import Path
 from typing import TYPE_CHECKING, Annotated, Any, Literal, NoReturn
 
 import typer
 from sqlalchemy.exc import DBAPIError
 
 from fashioncs.config import PROJECT_ROOT, Settings, get_settings
+from fashioncs.eval.labels import TIER1_LABEL
 
 # The data commands pull in the generator, validator and ORM models; importing them
 # lazily keeps `up`, `lint` and `test` start-up fast.
@@ -48,9 +50,6 @@ app.add_typer(eval_app, name="eval")
 app.add_typer(embed_cache_app, name="embed-cache")
 # Owner-approved retrieval gaps (eval ci's ratchet), and what Tier 1 measures.
 KNOWN_GAPS = PROJECT_ROOT / "eval" / "known_gaps.yaml"
-TIER1_LABEL = (
-    "Tier 1: the controller under a scripted model, not a measure of model quality"
-)
 
 
 @app.callback()
@@ -645,6 +644,158 @@ def eval_ci() -> None:
         raise typer.Exit(1)
     named = ", ".join(gap.cell for gap, _ in result.open) or "none"
     typer.echo(f"eval ci passed ({TIER1_LABEL}); open known gaps: {named}")
+
+
+PLAN_DIR = "plans/261119-k7q2-fashion-cs-chatbot"
+BASELINE = PROJECT_ROOT / "eval" / "baselines" / "baseline.json"
+
+
+def _git(*args: str) -> str:
+    out = subprocess.run(  # noqa: S603 - a fixed argv list
+        ["git", *args],  # noqa: S607 - git from PATH, as every other git call
+        cwd=PROJECT_ROOT,
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    return out.stdout.strip()
+
+
+def _revision() -> str:
+    """The commit measured; ``+dirty`` when the working tree has changes."""
+    dirty = "+dirty" if _git("status", "--porcelain") else ""
+    return _git("rev-parse", "--short", "HEAD") + dirty
+
+
+@eval_app.command("report")
+def eval_report(
+    out_dir: Annotated[
+        Path, typer.Option("--out-dir", help="Where the report pair is written")
+    ] = PROJECT_ROOT / "eval" / "reports",
+) -> None:
+    """Tier 1 report (``tier1-<date>.md`` plus JSON): every scenario on the
+    test database (``CI=1``), breakdowns by journey, writing style and turn
+    type, the applicability bound, the open known gaps. Keyless."""
+    import json
+    import tempfile
+
+    from fashioncs.data.dataset import vn_date
+    from fashioncs.eval.applicability_eval import measure
+    from fashioncs.eval.known_gaps import load_known_gaps
+    from fashioncs.eval.oracle.claims import VALUE_KINDS
+    from fashioncs.eval.report import Report, ScenarioRecord, dump
+    from fashioncs.eval.scenarios import load_scenarios
+    from fashioncs.knowledge.sources import load_knowledge
+
+    expected = {s.id for s in load_scenarios(PROJECT_ROOT / "eval" / "scenarios")}
+    with tempfile.TemporaryDirectory() as tmp:
+        records_path = Path(tmp) / "records.jsonl"
+        argv = _python_module(
+            "pytest",
+            "-q",
+            "-p",
+            "no:cacheprovider",
+            "tests/integration/test_scenarios.py::test_scenario",
+            f"--eval-records={records_path}",
+        )
+        typer.echo("$ " + " ".join(argv), err=True)
+        # Exit 1 is a failing scenario: the report is written with it (the
+        # digest reads it). Any other non-zero exit is a broken run.
+        code = subprocess.run(  # noqa: S603 - a fixed argv list
+            argv, cwd=PROJECT_ROOT, env={**os.environ, "CI": "1"}, check=False
+        ).returncode
+        if code not in (0, 1) or not records_path.is_file():
+            typer.echo(f"report: the scenario run broke (pytest exit {code})", err=True)
+            raise typer.Exit(code or 1)
+        lines = records_path.read_text(encoding="utf-8").splitlines()
+    records = tuple(ScenarioRecord.from_json(json.loads(line)) for line in lines)
+    if {r.id for r in records} != expected or len(records) != len(expected):
+        typer.echo("report: the run did not record every scenario once", err=True)
+        raise typer.Exit(1)
+    report = Report(
+        made=vn_date(datetime.now(UTC)),
+        revision=_revision(),
+        plan_revision=_git("log", "-1", "--format=%h", "--", PLAN_DIR),
+        records=tuple(sorted(records, key=lambda r: r.id)),
+        applicability=measure(load_knowledge(PROJECT_ROOT / "knowledge")),
+        gaps=tuple(load_known_gaps(KNOWN_GAPS).values()),
+        value_kinds=tuple(sorted(set(VALUE_KINDS.values()))),
+    )
+    out_dir.mkdir(parents=True, exist_ok=True)
+    stem = out_dir / f"tier1-{report.made.isoformat()}"
+    stem.with_suffix(".md").write_text(report.markdown(), encoding="utf-8")
+    stem.with_suffix(".json").write_text(dump(report), encoding="utf-8")
+    typer.echo(f"report: {stem}.md and .json ({TIER1_LABEL})")
+    if failing := [r.id for r in report.graded if not r.ok] + [
+        r.id for r in report.self_checks if not r.ok
+    ]:
+        typer.echo("report: failing scenarios: " + ", ".join(failing))
+        raise typer.Exit(1)
+
+
+def _report_metrics(path: Path) -> dict[str, Any]:
+    """A report's metrics, after checking the record-derived ones against its
+    records (a hand-edited or stale metrics block is refused, never trusted)."""
+    import json
+
+    from fashioncs.eval.gate import GateError
+    from fashioncs.eval.report import ScenarioRecord, record_metrics
+
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+        metrics: dict[str, Any] = data["metrics"]
+        records = [ScenarioRecord.from_json(r) for r in data["records"]]
+    except (OSError, ValueError, KeyError, IndexError, TypeError) as exc:
+        raise GateError(f"{path} is not a report: {type(exc).__name__}") from exc
+    derived = record_metrics(records)
+    if differ := sorted(k for k, v in derived.items() if metrics.get(k) != v):
+        raise GateError(f"{path}: metrics disagree with its records: {differ}")
+    return metrics
+
+
+@eval_app.command("gate")
+def eval_gate(
+    run: Annotated[Path, typer.Option("--run", help="A report JSON to check")],
+    baseline: Annotated[
+        Path, typer.Option("--baseline", help="The committed baseline report JSON")
+    ] = BASELINE,
+) -> None:
+    """Tier 3 regression gate: ``--run`` against the baseline, at the plan's
+    tolerances (``eval.gate``). Exit 0 passed, 1 failed, 2 not run (no
+    baseline committed: the Tier 2 baseline is on the owner checklist)."""
+    from fashioncs.eval.gate import GateError, compare
+
+    if not baseline.is_file():
+        typer.echo(f"gate not run: no baseline at {baseline} (owner checklist)")
+        raise typer.Exit(2)
+    try:
+        result = compare(_report_metrics(baseline), _report_metrics(run))
+    except GateError as exc:
+        typer.echo(f"gate not run: {exc}", err=True)
+        raise typer.Exit(2) from exc
+    for key in result.not_measured:
+        typer.echo(f"not measured: {key}")
+    if result.blocking:
+        typer.echo("gate failed:\n  " + "\n  ".join(result.blocking))
+        raise typer.Exit(1)
+    typer.echo("gate passed (every measured metric within tolerance)")
+
+
+@eval_app.command("digest")
+def eval_digest(
+    report: Annotated[Path, typer.Option("--report", help="A report JSON")],
+) -> None:
+    """Failures of a report grouped by category, with a proposal per group
+    (new scenarios, lexicon entries or claim types). Writes nothing."""
+    import json
+
+    from fashioncs.eval.digest import digest, lines
+    from fashioncs.eval.report import ScenarioRecord
+
+    data = json.loads(report.read_text(encoding="utf-8"))
+    records = [ScenarioRecord.from_json(r) for r in data["records"]]
+    for line in lines(digest(records)):
+        typer.echo(line)
 
 
 @eval_app.command("local")

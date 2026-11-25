@@ -193,3 +193,17 @@ def actions_of(outcome: RunOutcome) -> tuple[Action, ...]:
         if (action.kind, action.type) not in VOCABULARY:
             raise UnknownAction(f"{action.kind}:{action.type} is not in VOCABULARY")
     return out
+
+
+def turn_type(outcome: RunOutcome) -> str:
+    """The turn's type, defined once (report breakdowns, 7.5 latency weights):
+    the first routed flow when the controller ran, else what stopped the turn
+    first (``guarded:<guard>``, ``reaction:<reaction>``, the run kind)."""
+    turn = outcome.turn
+    if turn is not None and turn.decision.flows:
+        return turn.decision.flows[0].value
+    if outcome.guard is not None:
+        return f"guarded:{outcome.guard.value}"
+    if outcome.reaction is not None and outcome.reaction != "none":
+        return f"reaction:{outcome.reaction}"
+    return "no_flow" if turn is not None else outcome.kind

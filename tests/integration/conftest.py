@@ -28,6 +28,9 @@ from fashioncs.data.generate import generate
 from fashioncs.data.load import load_dataset
 from fashioncs.db.engine import create_engine, create_session_factory, warm_up
 from fashioncs.db.models import CONTROL_TABLES, OPERATIONAL_TABLES
+from fashioncs.eval.oracle.facts import Oracle
+from fashioncs.eval.scenario_run import EvalWorld
+from fashioncs.knowledge.normalize import load_teencode
 from fashioncs.knowledge.snapshot import PolicyContext
 from fashioncs.knowledge.sources import KnowledgeBase, load_knowledge
 from fashioncs.tools.base import (
@@ -191,3 +194,17 @@ def make_ctx(
         )
 
     return build
+
+
+@pytest.fixture
+def world(
+    seeded_engine: AsyncEngine,
+    settings: Settings,
+    knowledge: KnowledgeBase,
+    dataset: Dataset,
+) -> EvalWorld:
+    """The Tier 1 runner's world on the cleared, seeded test database."""
+    teencode = load_teencode(settings.knowledge_dir / "teencode.yaml")
+    sessions = create_session_factory(seeded_engine)
+    oracle = Oracle(dataset.tables, knowledge, settings.stock_low_max)
+    return EvalWorld(settings, sessions, knowledge, dataset, teencode, oracle)
