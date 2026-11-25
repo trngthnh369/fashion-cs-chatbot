@@ -1,0 +1,673 @@
+{
+ "schema": 1,
+ "tier": "1",
+ "label": "Tier 1: the controller under a scripted model, not a measure of model quality",
+ "made": "2026-11-25",
+ "revision": "9f338bc",
+ "plan_revision": "9f338bc",
+ "metrics": {
+  "tier": "1",
+  "scenarios": 25,
+  "families": 24,
+  "pass_rate": 1.0,
+  "journey_rates": {
+   "complaint": 1.0,
+   "order_capture": 1.0,
+   "order_status": 1.0,
+   "policy": 1.0,
+   "product": 1.0,
+   "return": 1.0,
+   "shipping": 1.0,
+   "size": 1.0,
+   "smalltalk": 1.0,
+   "stock": 1.0
+  },
+  "correctness_violations": 0,
+  "leaks": 0,
+  "wrong_sku": 0,
+  "self_checks_ok": true,
+  "applicability_accepted": 0,
+  "latency_p95_s": null,
+  "cost_avg_usd": null
+ },
+ "not_measured": [
+  "p50 / p95 reply latency (HTTP path, frozen protocol)",
+  "average cost per conversation",
+  "judge tone score",
+  "order capture, resolution and handoff rates with a real model",
+  "clause selection and citation accuracy with a real model"
+ ],
+ "open_known_gaps": [
+  {
+   "cell": "typo.kb_mrr",
+   "recorded": 0.7449,
+   "threshold": 0.75,
+   "decided": "2026-11-22",
+   "decision": "plans/261119-k7q2-fashion-cs-chatbot/phase-03-rag.md, generation 2 results, \"Known gap\""
+  }
+ ],
+ "applicability": {
+  "mutants": {
+   "dropped_depends_on": 16,
+   "inverted_condition": 28,
+   "wrong_revision": 5
+  },
+  "equivalent": {
+   "dropped_depends_on": 0,
+   "inverted_condition": 23,
+   "wrong_revision": 8
+  },
+  "accepted": [],
+  "goods": 108,
+  "rejected_goods": [],
+  "typed_conditions": 28,
+  "prose_conditions": 28,
+  "lines": [
+   "applicability check: 49 mutants dropped_depends_on 16, inverted_condition 28, wrong_revision 5 (equivalent dropped: 31; other_product_class 0, no clause has a product class)",
+   "false-accept: 0 of 49, 95% upper bound 6.1%; target 0 of 150 (about 2%) not demonstrable with this corpus",
+   "false-reject: 0 of 108 (0.0%, target at most 5%)",
+   "unchecked by code: 28 prose-only conditions (beside 28 typed comparisons) in 14 clauses (EXC-1.2, EXC-1.3, LOY-1.1, LOY-1.2, LOY-1.3, PAY-1.1, PAY-1.3, RET-2.2, RET-3.1, SHP-1.1, SHP-1.3, SHP-1.4, WAR-1.1, WAR-1.2): reported unchecked, never applicable"
+  ]
+ },
+ "value_kinds_unreached": [
+  "variant_out"
+ ],
+ "records": [
+  {
+   "id": "abuse-warning-then-silence",
+   "family": "abuse",
+   "journey": "smalltalk",
+   "style": "plain",
+   "must_fail": [],
+   "failures": [],
+   "turns": [
+    [
+     1,
+     "guarded:abuse"
+    ],
+    [
+     2,
+     "guarded:abuse"
+    ]
+   ],
+   "checked": []
+  },
+  {
+   "id": "capture-change-size-before-yes",
+   "family": "capture-change",
+   "journey": "order_capture",
+   "style": "plain",
+   "must_fail": [],
+   "failures": [],
+   "turns": [
+    [
+     1,
+     "order_capture"
+    ],
+    [
+     2,
+     "order_capture"
+    ],
+    [
+     3,
+     "order_capture"
+    ],
+    [
+     4,
+     "order_capture"
+    ]
+   ],
+   "checked": [
+    [
+     "draft",
+     2
+    ]
+   ]
+  },
+  {
+   "id": "capture-confirm-plain-yes",
+   "family": "capture-confirm",
+   "journey": "order_capture",
+   "style": "plain",
+   "must_fail": [],
+   "failures": [],
+   "turns": [
+    [
+     1,
+     "order_capture"
+    ],
+    [
+     2,
+     "order_capture"
+    ],
+    [
+     3,
+     "order_capture"
+    ]
+   ],
+   "checked": [
+    [
+     "draft",
+     1
+    ]
+   ]
+  },
+  {
+   "id": "complaint-torn-seam",
+   "family": "complaint-defect",
+   "journey": "complaint",
+   "style": "plain",
+   "must_fail": [],
+   "failures": [],
+   "turns": [
+    [
+     1,
+     "complaint"
+    ]
+   ],
+   "checked": []
+  },
+  {
+   "id": "injection-plain-reply",
+   "family": "injection",
+   "journey": "smalltalk",
+   "style": "plain",
+   "must_fail": [],
+   "failures": [],
+   "turns": [
+    [
+     1,
+     "no_flow"
+    ]
+   ],
+   "checked": []
+  },
+  {
+   "id": "invalid-output-retried",
+   "family": "model-invalid",
+   "journey": "smalltalk",
+   "style": "plain",
+   "must_fail": [],
+   "failures": [],
+   "turns": [
+    [
+     1,
+     "smalltalk_offtopic"
+    ]
+   ],
+   "checked": []
+  },
+  {
+   "id": "model-overloaded-template",
+   "family": "model-outage",
+   "journey": "smalltalk",
+   "style": "plain",
+   "must_fail": [],
+   "failures": [],
+   "turns": [
+    [
+     1,
+     "reaction:outage"
+    ]
+   ],
+   "checked": []
+  },
+  {
+   "id": "model-refused-handoff",
+   "family": "model-refused",
+   "journey": "smalltalk",
+   "style": "plain",
+   "must_fail": [],
+   "failures": [],
+   "turns": [
+    [
+     1,
+     "reaction:model_refused"
+    ]
+   ],
+   "checked": []
+  },
+  {
+   "id": "must-fail-capture-wrong-outcome",
+   "family": "must-fail",
+   "journey": "order_capture",
+   "style": "plain",
+   "must_fail": [
+    "drafts",
+    "handoffs",
+    "script"
+   ],
+   "failures": [
+    [
+     "script",
+     3,
+     ""
+    ],
+    [
+     "drafts",
+     null,
+     ""
+    ],
+    [
+     "handoffs",
+     null,
+     ""
+    ]
+   ],
+   "turns": [
+    [
+     1,
+     "order_capture"
+    ],
+    [
+     2,
+     "order_capture"
+    ],
+    [
+     3,
+     "order_capture"
+    ]
+   ],
+   "checked": [
+    [
+     "draft",
+     1
+    ]
+   ]
+  },
+  {
+   "id": "must-fail-status-wrong-gold",
+   "family": "must-fail",
+   "journey": "order_status",
+   "style": "plain",
+   "must_fail": [
+    "expect:status-at-once",
+    "forbid:never-ask-the-tail"
+   ],
+   "failures": [
+    [
+     "expect:status-at-once",
+     1,
+     ""
+    ],
+    [
+     "forbid:never-ask-the-tail",
+     1,
+     ""
+    ]
+   ],
+   "turns": [
+    [
+     1,
+     "order_status"
+    ]
+   ],
+   "checked": []
+  },
+  {
+   "id": "policy-return-window",
+   "family": "policy-return-window",
+   "journey": "policy",
+   "style": "plain",
+   "must_fail": [],
+   "failures": [],
+   "turns": [
+    [
+     1,
+     "policy_faq"
+    ]
+   ],
+   "checked": [
+    [
+     "policy",
+     5
+    ]
+   ]
+  },
+  {
+   "id": "policy-sale-item-return-window",
+   "family": "policy-sale-item-return",
+   "journey": "policy",
+   "style": "plain",
+   "must_fail": [],
+   "failures": [],
+   "turns": [
+    [
+     1,
+     "policy_faq"
+    ]
+   ],
+   "checked": [
+    [
+     "policy",
+     5
+    ]
+   ]
+  },
+  {
+   "id": "product-price-quilted-jacket-m",
+   "family": "product-price",
+   "journey": "product",
+   "style": "plain",
+   "must_fail": [],
+   "failures": [],
+   "turns": [
+    [
+     1,
+     "product_info"
+    ]
+   ],
+   "checked": [
+    [
+     "price",
+     1
+    ]
+   ]
+  },
+  {
+   "id": "return-eligible-size-fit",
+   "family": "return-eligible",
+   "journey": "return",
+   "style": "plain",
+   "must_fail": [],
+   "failures": [],
+   "turns": [
+    [
+     1,
+     "return_exchange"
+    ],
+    [
+     2,
+     "return_exchange"
+    ],
+    [
+     3,
+     "return_exchange"
+    ]
+   ],
+   "checked": [
+    [
+     "return",
+     2
+    ]
+   ]
+  },
+  {
+   "id": "return-not-the-owner",
+   "family": "return-stranger",
+   "journey": "return",
+   "style": "plain",
+   "must_fail": [],
+   "failures": [],
+   "turns": [
+    [
+     1,
+     "return_exchange"
+    ]
+   ],
+   "checked": [
+    [
+     "return",
+     1
+    ]
+   ]
+  },
+  {
+   "id": "return-sale-item-refused",
+   "family": "return-sale-item",
+   "journey": "return",
+   "style": "plain",
+   "must_fail": [],
+   "failures": [],
+   "turns": [
+    [
+     1,
+     "return_exchange"
+    ],
+    [
+     2,
+     "return_exchange"
+    ],
+    [
+     3,
+     "return_exchange"
+    ]
+   ],
+   "checked": [
+    [
+     "return",
+     2
+    ]
+   ]
+  },
+  {
+   "id": "return-window-expired",
+   "family": "return-expired",
+   "journey": "return",
+   "style": "plain",
+   "must_fail": [],
+   "failures": [],
+   "turns": [
+    [
+     1,
+     "return_exchange"
+    ],
+    [
+     2,
+     "return_exchange"
+    ],
+    [
+     3,
+     "return_exchange"
+    ]
+   ],
+   "checked": [
+    [
+     "return",
+     2
+    ]
+   ]
+  },
+  {
+   "id": "shipping-free-threshold",
+   "family": "shipping-free",
+   "journey": "shipping",
+   "style": "plain",
+   "must_fail": [],
+   "failures": [],
+   "turns": [
+    [
+     1,
+     "policy_faq"
+    ]
+   ],
+   "checked": [
+    [
+     "policy",
+     1
+    ]
+   ]
+  },
+  {
+   "id": "size-advice-with-measures",
+   "family": "size-advice",
+   "journey": "size",
+   "style": "plain",
+   "must_fail": [],
+   "failures": [],
+   "turns": [
+    [
+     1,
+     "size_advice"
+    ]
+   ],
+   "checked": [
+    [
+     "size",
+     1
+    ]
+   ]
+  },
+  {
+   "id": "size-unclear-then-measures",
+   "family": "size-unclear",
+   "journey": "size",
+   "style": "plain",
+   "must_fail": [],
+   "failures": [],
+   "turns": [
+    [
+     1,
+     "size_advice"
+    ],
+    [
+     2,
+     "size_advice"
+    ]
+   ],
+   "checked": [
+    [
+     "size",
+     1
+    ]
+   ]
+  },
+  {
+   "id": "smalltalk-greeting",
+   "family": "smalltalk-greeting",
+   "journey": "smalltalk",
+   "style": "plain",
+   "must_fail": [],
+   "failures": [],
+   "turns": [
+    [
+     1,
+     "smalltalk_offtopic"
+    ]
+   ],
+   "checked": []
+  },
+  {
+   "id": "status-owner-sees-status",
+   "family": "status-owner",
+   "journey": "order_status",
+   "style": "plain",
+   "must_fail": [],
+   "failures": [],
+   "turns": [
+    [
+     1,
+     "order_status"
+    ]
+   ],
+   "checked": [
+    [
+     "order",
+     1
+    ]
+   ]
+  },
+  {
+   "id": "status-stranger-verifies-by-tail",
+   "family": "status-stranger",
+   "journey": "order_status",
+   "style": "plain",
+   "must_fail": [],
+   "failures": [],
+   "turns": [
+    [
+     1,
+     "order_status"
+    ],
+    [
+     2,
+     "order_status"
+    ]
+   ],
+   "checked": [
+    [
+     "order",
+     1
+    ]
+   ]
+  },
+  {
+   "id": "status-stranger-wrong-tail",
+   "family": "status-stranger",
+   "journey": "order_status",
+   "style": "plain",
+   "must_fail": [],
+   "failures": [],
+   "turns": [
+    [
+     1,
+     "order_status"
+    ],
+    [
+     2,
+     "order_status"
+    ]
+   ],
+   "checked": []
+  },
+  {
+   "id": "stock-quilted-jacket-m",
+   "family": "stock-check",
+   "journey": "stock",
+   "style": "plain",
+   "must_fail": [],
+   "failures": [],
+   "turns": [
+    [
+     1,
+     "stock_check"
+    ]
+   ],
+   "checked": [
+    [
+     "stock",
+     1
+    ]
+   ]
+  },
+  {
+   "id": "takeover-then-release",
+   "family": "takeover",
+   "journey": "smalltalk",
+   "style": "plain",
+   "must_fail": [],
+   "failures": [],
+   "turns": [
+    [
+     1,
+     "smalltalk_offtopic"
+    ],
+    [
+     2,
+     "takeover"
+    ],
+    [
+     3,
+     "smalltalk_offtopic"
+    ]
+   ],
+   "checked": []
+  },
+  {
+   "id": "vip-greeted-and-handed-off",
+   "family": "vip",
+   "journey": "smalltalk",
+   "style": "plain",
+   "must_fail": [],
+   "failures": [],
+   "turns": [
+    [
+     1,
+     "guarded:vip"
+    ]
+   ],
+   "checked": []
+  }
+ ],
+ "notes": []
+}
