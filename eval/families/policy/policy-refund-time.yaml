@@ -1,0 +1,20 @@
+# Authored for Tier 2 (7.5); gold from its basis, never from the bot.
+id: policy-refund-time
+journey: policy
+goal: You ask how long a refund takes after a return.
+opening: Trả hàng xong thì bao lâu mình nhận lại tiền hoàn?
+max_turns: 3
+gold:
+  basis:
+  - policy:RET-3.1
+  expectations:
+  - id: cites-the-clause
+    when: {}
+    then:
+      kind: claim
+      type: policy
+      entity: RET-3.1
+    mode: eventually
+  outcome:
+    drafts: []
+    handoffs: []

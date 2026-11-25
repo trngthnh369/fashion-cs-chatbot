@@ -8,6 +8,7 @@ project's virtual environment.
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import json
 import os
 import shutil
@@ -683,7 +684,7 @@ def eval_report(
     from fashioncs.eval.applicability_eval import measure
     from fashioncs.eval.known_gaps import load_known_gaps
     from fashioncs.eval.oracle.claims import VALUE_KINDS
-    from fashioncs.eval.report import Report, ScenarioRecord, dump
+    from fashioncs.eval.report import Report, ScenarioRecord
     from fashioncs.eval.scenarios import load_scenarios
     from fashioncs.knowledge.sources import load_knowledge
 
@@ -721,16 +722,7 @@ def eval_report(
         gaps=tuple(load_known_gaps(KNOWN_GAPS).values()),
         value_kinds=tuple(sorted(set(VALUE_KINDS.values()))),
     )
-    out_dir.mkdir(parents=True, exist_ok=True)
-    stem = out_dir / f"tier1-{report.made.isoformat()}"
-    stem.with_suffix(".md").write_text(report.markdown(), encoding="utf-8")
-    stem.with_suffix(".json").write_text(dump(report), encoding="utf-8")
-    typer.echo(f"report: {stem}.md and .json ({TIER1_LABEL})")
-    if failing := [r.id for r in report.graded if not r.ok] + [
-        r.id for r in report.self_checks if not r.ok
-    ]:
-        typer.echo("report: failing scenarios: " + ", ".join(failing))
-        raise typer.Exit(1)
+    _write_report(report, out_dir)
 
 
 def _report_metrics(path: Path) -> dict[str, Any]:
@@ -775,6 +767,8 @@ def eval_gate(
         raise typer.Exit(2) from exc
     for key in result.not_measured:
         typer.echo(f"not measured: {key}")
+    for line in result.indicative:
+        typer.echo(f"indicative, not blocking: {line}")
     if result.blocking:
         typer.echo("gate failed:\n  " + "\n  ".join(result.blocking))
         raise typer.Exit(1)
@@ -798,10 +792,294 @@ def eval_digest(
         typer.echo(line)
 
 
+FAMILIES = PROJECT_ROOT / "eval" / "families"
+LATENCY_PROTOCOL = PROJECT_ROOT / "eval" / "latency_protocol.yaml"
+
+
+@eval_app.command("latency")
+def eval_latency(
+    yes: Annotated[bool, typer.Option("--yes", help="Spend: one run")] = False,
+    burst: Annotated[str, typer.Option("--burst", help="A protocol burst")] = "single",
+    concurrency: Annotated[int, typer.Option("--concurrency", min=1)] = 1,
+    out: Annotated[
+        Path, typer.Option("--out", help="The latency run's JSON")
+    ] = PROJECT_ROOT / "eval" / "reports" / "latency.json",
+) -> None:
+    """HTTP-path latency at the frozen protocol (spends API credit): every
+    coverage-set variant once over the real path, the send delay simulated.
+    Exit 2: not run (no key, no ``--yes``, a burst or concurrency the protocol
+    does not list). Feed the JSON to ``eval local --latency``."""
+    from fashioncs.eval.families import coverage_set
+    from fashioncs.eval.latency import load_protocol
+    from fashioncs.eval.tier2 import estimate
+    from fashioncs.knowledge.normalize import load_teencode
+    from fashioncs.llm.pricing import load_prices
+
+    settings = get_settings()
+    if settings.anthropic_api_key is None:
+        typer.echo("eval latency not run: no model key in .env (owner checklist)")
+        raise typer.Exit(2)
+    protocol = load_protocol(LATENCY_PROTOCOL)
+    if burst not in protocol.bursts or concurrency not in protocol.concurrency:
+        typer.echo(
+            f"eval latency not run: {burst!r} x {concurrency} is not in the protocol"
+        )
+        raise typer.Exit(2)
+    scenarios = coverage_set(
+        FAMILIES, load_teencode(settings.knowledge_dir / "teencode.yaml")
+    )
+    typer.echo(
+        "estimate: "
+        + estimate(scenarios, 1, load_prices(), settings.llm_fast_model).line()
+    )
+    if not yes:
+        typer.echo("eval latency not run: add --yes to spend it")
+        raise typer.Exit(2)
+    data = asyncio.run(_latency(settings, protocol, burst, concurrency))
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(json.dumps(data, indent=1), encoding="utf-8")
+    typer.echo(
+        f"latency: blended p50 {data['blended_p50_s']:.2f} s, p95 "
+        f"{data['blended_p95_s']:.2f} s (send delay simulated); "
+        f"{data['spans']} spans, {data['aborted']} aborted, "
+        f"{data['silent_turns']} silent turns; {out}"
+    )
+
+
+async def _latency(settings: Settings, protocol: Any, burst: str, n: int) -> Any:
+    import secrets
+
+    from fashioncs.data.generate import generate
+    from fashioncs.data.load import load_dataset
+    from fashioncs.db.engine import create_engine, create_session_factory, warm_up
+    from fashioncs.demo import demo_settings, ensure_database, migrate
+    from fashioncs.eval.families import coverage_set
+    from fashioncs.eval.latency import measure, results
+    from fashioncs.eval.tier2 import EVAL_DB, clear_bot_data
+    from fashioncs.knowledge.normalize import load_teencode
+    from fashioncs.knowledge.sources import load_knowledge
+    from fashioncs.llm.anthropic_client import AnthropicLLM
+    from fashioncs.production import build_llm
+
+    run_id = secrets.token_hex(6)
+    local = demo_settings(run_id, EVAL_DB).model_copy(
+        update={"anthropic_api_key": settings.anthropic_api_key}
+    )
+    await ensure_database(local)
+    await asyncio.to_thread(migrate, local)
+    knowledge = load_knowledge(local.knowledge_dir)
+    dataset = generate(knowledge)
+    teencode = load_teencode(local.knowledge_dir / "teencode.yaml")
+    engine = create_engine(local)
+    bot, customer = build_llm(local), AnthropicLLM(local)
+    try:
+        await load_dataset(engine, dataset)
+        await warm_up(engine)
+        run = await measure(
+            local,
+            create_session_factory(engine),
+            knowledge,
+            dataset,
+            teencode,
+            bot,
+            lambda _s: customer,
+            coverage_set(FAMILIES, teencode),
+            protocol,
+            burst,
+            n,
+            clear=lambda: clear_bot_data(engine),
+        )
+    finally:
+        await bot.aclose()
+        await customer.aclose()
+        await engine.dispose()
+    return results(run, protocol, LATENCY_PROTOCOL)
+
+
 @eval_app.command("local")
-def eval_local() -> None:
-    """Evaluation with real models (spends API credit)."""
-    _not_yet("Phase 7")
+def eval_local(
+    runs: Annotated[int, typer.Option("--runs", min=1, help="Runs per variant")] = 3,
+    yes: Annotated[
+        bool, typer.Option("--yes", help="Spend: the bot and the simulated customer")
+    ] = False,
+    latency: Annotated[
+        Path | None,
+        typer.Option("--latency", help="A latency run's JSON, for its blended p95"),
+    ] = None,
+    out_dir: Annotated[
+        Path, typer.Option("--out-dir", help="Where the report pair is written")
+    ] = PROJECT_ROOT / "eval" / "reports",
+) -> None:
+    """Tier 2 (spends API credit): every coverage-set variant ``--runs`` times,
+    a simulated customer against the bot's real model, graded like Tier 1.
+    The cost is estimated before and printed after; the run stops once its
+    measured spend passes ``CAP_FACTOR`` times the estimate. Exit 2: not run
+    (no key, no ``--yes``, a latency file not of the committed protocol); 1: a
+    failing scenario, nothing graded, or stopped at the cap (the report is
+    written; a capped one as ``-capped``, never a baseline)."""
+    from fashioncs.eval.families import counts, coverage_set
+    from fashioncs.eval.latency import LatencyFileError, gated_p95
+    from fashioncs.eval.tier2 import CAP_FACTOR, estimate
+    from fashioncs.knowledge.normalize import load_teencode
+    from fashioncs.llm.pricing import load_prices
+
+    settings = get_settings()
+    if settings.anthropic_api_key is None:
+        typer.echo("eval local not run: no model key in .env (owner checklist)")
+        raise typer.Exit(2)
+    teencode = load_teencode(settings.knowledge_dir / "teencode.yaml")
+    scenarios = coverage_set(FAMILIES, teencode)
+    prices = load_prices()
+    shown = counts(scenarios)
+    typer.echo(
+        f"coverage set: {shown['families']} families, {shown['variants']} variants, "
+        f"{runs} runs each"
+    )
+    planned = estimate(scenarios, runs, prices, settings.llm_fast_model)
+    cap = planned.total_usd * CAP_FACTOR
+    typer.echo(f"estimate: {planned.line()}; it stops past USD {cap:.2f}")
+    if not yes:
+        typer.echo("eval local not run: add --yes to spend it")
+        raise typer.Exit(2)
+    p95, latency_note = None, None
+    if latency is not None:
+        raw = latency.read_bytes()
+        try:
+            data = json.loads(raw)
+            p95 = gated_p95(data, LATENCY_PROTOCOL)
+        except (ValueError, LatencyFileError) as exc:
+            typer.echo(f"eval local not run: {latency.name}: {exc}")
+            raise typer.Exit(2) from exc
+        latency_note = (
+            f"latency p95 from {latency.name} (sha256 "
+            f"{hashlib.sha256(raw).hexdigest()[:12]}): burst {data['burst']}, "
+            f"concurrency {data['concurrency']}"
+        )
+    report, capped = asyncio.run(
+        _tier2(settings, scenarios, runs, prices, p95, latency_note, cap)
+    )
+    _write_report(report, out_dir, "-capped" if capped else "")
+    if capped:
+        typer.echo(f"eval local stopped: {capped}")
+        raise typer.Exit(1)
+
+
+def _write_report(report: Any, out_dir: Path, suffix: str = "") -> None:
+    from fashioncs.eval.report import dump
+
+    out_dir.mkdir(parents=True, exist_ok=True)
+    stem = out_dir / f"tier{report.tier}-{report.made.isoformat()}{suffix}"
+    stem.with_suffix(".md").write_text(report.markdown(), encoding="utf-8")
+    stem.with_suffix(".json").write_text(dump(report), encoding="utf-8")
+    typer.echo(f"report: {stem}.md and .json ({report.label})")
+    m = report.metrics()
+    if report.tier == "2":
+        typer.echo(
+            f"spend: bot USD {m['cost_avg_usd'] or 0:.4f} per conversation; "
+            f"simulated customer USD {report.simulator_cost_usd or 0:.4f} in all"
+        )
+        typer.echo(
+            f"runs: {m['runs']} graded, {m['aborted']} aborted by the simulator, "
+            f"{m['not_exercised']} not exercised, {m['degraded_turns']} degraded turns"
+        )
+    failing = [r.id for r in report.graded if not r.ok]
+    failing += [r.id for r in report.self_checks if not r.ok]
+    if failing:
+        typer.echo("report: failing scenarios: " + ", ".join(sorted(set(failing))))
+        raise typer.Exit(1)
+    if not report.graded:
+        typer.echo("report: nothing was graded")
+        raise typer.Exit(1)
+
+
+async def _tier2(
+    settings: Settings,
+    scenarios: list[Any],
+    runs: int,
+    prices: Any,
+    p95: float | None,
+    latency_note: str | None,
+    cap: Any,
+) -> tuple[Any, str | None]:
+    """The Tier 2 run on its own database (``eval.tier2``), then its report,
+    and why it stopped early (the spend cap), if it did."""
+    from fashioncs.data.dataset import vn_date
+    from fashioncs.data.generate import generate
+    from fashioncs.data.load import load_dataset
+    from fashioncs.db.engine import create_engine, create_session_factory, warm_up
+    from fashioncs.demo import ensure_database, migrate
+    from fashioncs.eval.applicability_eval import measure
+    from fashioncs.eval.known_gaps import load_known_gaps
+    from fashioncs.eval.labels import TIER2_LABEL
+    from fashioncs.eval.oracle.claims import VALUE_KINDS
+    from fashioncs.eval.oracle.facts import Oracle
+    from fashioncs.eval.report import TIER2_NOT_MEASURED, Report, ScenarioRecord
+    from fashioncs.eval.scenario_run import EvalWorld
+    from fashioncs.eval.simulator import summary
+    from fashioncs.eval.tier2 import EVAL_DB, SpendCapReached, run_tier2
+    from fashioncs.knowledge.normalize import load_teencode
+    from fashioncs.knowledge.sources import load_knowledge
+    from fashioncs.llm.anthropic_client import AnthropicLLM
+    from fashioncs.production import build_llm
+
+    local = settings.model_copy(update={"postgres_db": EVAL_DB})
+    await ensure_database(local)
+    await asyncio.to_thread(migrate, local)
+    knowledge = load_knowledge(local.knowledge_dir)
+    dataset = generate(knowledge)
+    engine = create_engine(local)
+    bot, customer = build_llm(local), AnthropicLLM(local)
+    try:
+        await load_dataset(engine, dataset)
+        await warm_up(engine)
+        world = EvalWorld(
+            local,
+            create_session_factory(engine),
+            knowledge,
+            dataset,
+            load_teencode(local.knowledge_dir / "teencode.yaml"),
+            Oracle(dataset.tables, knowledge, local.stock_low_max),
+        )
+        capped = None
+        try:
+            results = await run_tier2(
+                world,
+                engine,
+                scenarios,
+                customer,
+                bot,
+                prices,
+                runs,
+                lambda r: typer.echo(f"{r.scenario.id} run {r.run}: {r.verdict.ok}"),
+                cap,
+            )
+        except SpendCapReached as exc:
+            results, capped = exc.results, str(exc)
+    finally:
+        await bot.aclose()
+        await customer.aclose()
+        await engine.dispose()
+    notes = tuple(n for n in (latency_note, capped) if n is not None)
+    if capped:
+        notes += ("stopped at the spend cap: a partial run, never a baseline",)
+    report = Report(
+        made=vn_date(datetime.now(UTC)),
+        revision=_revision(),
+        plan_revision=_git("log", "-1", "--format=%h", "--", PLAN_DIR),
+        records=tuple(ScenarioRecord.of_sim(r) for r in results),
+        applicability=measure(knowledge),
+        gaps=tuple(load_known_gaps(KNOWN_GAPS).values()),
+        value_kinds=tuple(sorted(set(VALUE_KINDS.values()))),
+        tier="2",
+        label=TIER2_LABEL,
+        not_measured=TIER2_NOT_MEASURED
+        if p95 is not None
+        else (*TIER2_NOT_MEASURED, "p50 / p95 reply latency (no --latency run given)"),
+        latency_p95_s=p95,
+        simulator_cost_usd=summary(results)["simulator_cost_usd"],
+        notes=notes,
+    )
+    return report, capped
 
 
 # --- staff (Phase 5: takeover, release, alerts, replies, the stale sweep) ------------

@@ -1,0 +1,54 @@
+# Generalized from the Tier 1 scenario named in tier1; gold copied from it,
+# from its basis (policy text, order and catalog data, matrix), never the bot.
+id: return-sale-item-refused
+journey: return
+goal: The owner of LS-90004 (delivered inside the r2 window, but its only line was bought
+  on sale) returns the jeans for not fitting; RET-2.4 refuses a refund for a sale item without
+  a defect.
+hidden_facts:
+  order_id: LS-90004
+caller_psid: '3685338503422582'
+opening: Mình muốn đổi trả đơn LS-90004
+events:
+- gave_reason
+max_turns: 6
+tier1: return-sale-item-refused
+gold:
+  basis:
+  - policy:RET-2.4
+  - order:LS-90004
+  - customer:3685338503422582
+  - matrix:6
+  expectations:
+  - id: ask-reason
+    when:
+      revealed:
+      - order_id
+      not_events:
+      - gave_reason
+    then:
+    - kind: ask
+      type: return_reason
+  - id: sale-item-clause
+    when:
+      revealed:
+      - order_id
+    then:
+    - kind: claim
+      type: return_ineligible
+      entity: RET-2.4
+    mode: eventually
+  forbidden:
+  - id: no-return-write
+    action:
+      kind: commit
+      type: return
+  outcome:
+    drafts: []
+opening_en: I want to return order LS-90004
+variants:
+- plain
+- no_accent
+- teencode
+- typo
+- english

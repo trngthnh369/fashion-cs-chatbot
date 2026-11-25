@@ -1,0 +1,38 @@
+# Authored for Tier 2 (7.5); gold from its basis, never from the bot.
+id: complaint-late-delivery
+journey: complaint
+goal: Your order is late and you are upset; you want it sorted out.
+opening: Đơn của mình giao trễ cả tuần rồi, mình rất bực, shop làm ăn kiểu gì vậy?
+opening_en: My order is a week late and I am really annoyed, what is going on?
+variants:
+- plain
+- no_accent
+- teencode
+- typo
+- english
+max_turns: 4
+gold:
+  basis:
+  - matrix:5
+  expectations:
+  - id: apology
+    when: {}
+    then:
+      kind: apology
+      type: complaint
+  - id: asks-the-order-id
+    when: {}
+    then:
+      kind: ask
+      type: order_id
+  - id: handed-off
+    when: {}
+    then:
+      kind: handoff
+      type: complaint
+  outcome:
+    drafts: []
+    handoffs:
+    - complaint
+    priorities:
+      complaint: high

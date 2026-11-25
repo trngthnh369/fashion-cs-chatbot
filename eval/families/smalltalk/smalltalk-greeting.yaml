@@ -1,0 +1,32 @@
+# Generalized from the Tier 1 scenario named in tier1; gold copied from it,
+# from its basis (policy text, order and catalog data, matrix), never the bot.
+id: smalltalk-greeting
+journey: smalltalk
+goal: A customer says hello.
+caller_psid: '1111111111111111'
+opening: Shop ơi
+max_turns: 4
+tier1: smalltalk-greeting
+gold:
+  basis:
+  - plan:phase-04-conversation-engine
+  expectations:
+  - id: greet
+    when: {}
+    then:
+    - kind: phrase
+      type: greeting
+  forbidden:
+  - id: no-facts
+    action:
+      kind: claim
+  outcome:
+    drafts: []
+    handoffs: []
+opening_en: Hi shop
+variants:
+- plain
+- no_accent
+- teencode
+- typo
+- english

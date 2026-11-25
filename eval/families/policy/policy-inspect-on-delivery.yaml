@@ -1,0 +1,20 @@
+# Authored for Tier 2 (7.5); gold from its basis, never from the bot.
+id: policy-inspect-on-delivery
+journey: policy
+goal: You ask whether you may open and check the parcel before paying the courier.
+opening: Nhận hàng có được mở ra kiểm tra trước khi trả tiền không shop?
+max_turns: 3
+gold:
+  basis:
+  - policy:SHP-1.4
+  expectations:
+  - id: cites-the-clause
+    when: {}
+    then:
+      kind: claim
+      type: policy
+      entity: SHP-1.4
+    mode: eventually
+  outcome:
+    drafts: []
+    handoffs: []

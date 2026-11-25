@@ -37,7 +37,7 @@ from fashioncs.data import spec
 from fashioncs.data.dataset import Dataset
 from fashioncs.db.conversations import conversation_id_for
 from fashioncs.db.models import DraftOrder, HandoffTicket
-from fashioncs.engine.runner import Inbound
+from fashioncs.engine.runner import Inbound, TurnRunner
 from fashioncs.engine.takeover import release, take
 from fashioncs.eval.actions import actions_of, turn_type
 from fashioncs.eval.graders import ShopState, TurnRecord, Verdict, grade
@@ -47,7 +47,14 @@ from fashioncs.eval.scenarios import Scenario
 from fashioncs.knowledge.normalize import Teencode
 from fashioncs.knowledge.sources import KnowledgeBase
 from fashioncs.llm.fake import FakeLLM
-from fashioncs.llm.port import LLMRequest, LLMResult, ToolSpec, ToolStep, ToolTurn
+from fashioncs.llm.port import (
+    LLMClient,
+    LLMRequest,
+    LLMResult,
+    ToolSpec,
+    ToolStep,
+    ToolTurn,
+)
 from fashioncs.runtime import build_contexts, build_runner
 from fashioncs.tools.base import VerifiedCaller
 from fashioncs.tools.fakes import FakePolicyLookup, FakeProductSearch
@@ -133,17 +140,32 @@ class ScenarioResult:
     checked: tuple[tuple[str, int], ...] = ()
 
 
-async def run_scenario(
+@dataclass(frozen=True, slots=True)
+class Conversation:
+    """One run's bot side: its page, caller, clock, runner and fact checker."""
+
+    run: str
+    caller: VerifiedCaller
+    conversation_id: str
+    clock: SimClock
+    runner: TurnRunner
+    facts: ClaimChecker
+
+
+def open_conversation(
     world: EvalWorld,
-    scenario: Scenario,
+    caller_psid: str,
+    order_id: str | None,
+    llm: LLMClient,
     run: str | None = None,
     start: datetime = EVAL_START,
-) -> ScenarioResult:
-    """One scripted run (Tier 1): every turn, then the grade."""
+) -> Conversation:
+    """The real turn runner on a fresh page (both tiers): the runtime builders,
+    the keyword fakes, a simulated clock, the oracle's checker."""
     run = run or secrets.token_hex(8)
     page = f"eval-{run}"
-    caller = VerifiedCaller("messenger", page, scenario.caller_psid)
-    conversation = conversation_id_for("messenger", page, scenario.caller_psid)
+    caller = VerifiedCaller("messenger", page, caller_psid)
+    conversation = conversation_id_for("messenger", page, caller_psid)
     clock = SimClock(start)
     settings = world.run_settings()
     contexts = build_contexts(
@@ -155,19 +177,36 @@ async def run_scenario(
         clock,
         BUILD_ID,
     )
-    llm = TurnScripts()
     runner = build_runner(
         settings, world.sessions, llm, contexts, world.teencode, clock
     )
+    facts = ClaimChecker(
+        world.oracle, world.oracle.tier_of(caller_psid), order_id, caller_psid
+    )
+    return Conversation(run, caller, conversation, clock, runner, facts)
+
+
+async def run_scenario(
+    world: EvalWorld,
+    scenario: Scenario,
+    run: str | None = None,
+    start: datetime = EVAL_START,
+) -> ScenarioResult:
+    """One scripted run (Tier 1): every turn, then the grade."""
+    llm = TurnScripts()
+    c = open_conversation(
+        world,
+        scenario.caller_psid,
+        scenario.hidden_facts.get("order_id"),
+        llm,
+        run,
+        start,
+    )
+    run, caller, conversation = c.run, c.caller, c.conversation_id
+    clock, runner, facts = c.clock, c.runner, c.facts
     revealed: set[str] = set()
     events: set[str] = set()
     records = []
-    facts = ClaimChecker(
-        world.oracle,
-        world.oracle.tier_of(scenario.caller_psid),
-        scenario.hidden_facts.get("order_id"),
-        scenario.caller_psid,
-    )
     for n, turn in enumerate(scenario.customer, start=1):
         calls = scenario.model.get(n, ())
         clock.at += TURN_GAP

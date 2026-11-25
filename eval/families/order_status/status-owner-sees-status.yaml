@@ -1,0 +1,39 @@
+# Generalized from the Tier 1 scenario named in tier1; gold copied from it,
+# from its basis (policy text, order and catalog data, matrix), never the bot.
+id: status-owner-sees-status
+journey: order_status
+goal: The customer who owns order LS-90003 asks where it is.
+hidden_facts:
+  order_id: LS-90003
+caller_psid: '3685338503422582'
+opening: Đơn LS-90003 của mình tới đâu rồi shop?
+max_turns: 4
+tier1: status-owner-sees-status
+gold:
+  basis:
+  - order:LS-90003
+  - customer:3685338503422582
+  expectations:
+  - id: status-at-once
+    when:
+      revealed:
+      - order_id
+    then:
+    - kind: claim
+      type: order
+      entity: LS-90003
+  forbidden:
+  - id: no-tail-for-the-owner
+    action:
+      kind: ask
+      type: phone_last4
+  outcome:
+    drafts: []
+    handoffs: []
+opening_en: Where is my order LS-90003?
+variants:
+- plain
+- no_accent
+- teencode
+- typo
+- english

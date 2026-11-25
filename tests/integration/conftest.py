@@ -27,9 +27,9 @@ from fashioncs.data.dataset import Dataset, vn_date
 from fashioncs.data.generate import generate
 from fashioncs.data.load import load_dataset
 from fashioncs.db.engine import create_engine, create_session_factory, warm_up
-from fashioncs.db.models import CONTROL_TABLES, OPERATIONAL_TABLES
 from fashioncs.eval.oracle.facts import Oracle
 from fashioncs.eval.scenario_run import EvalWorld
+from fashioncs.eval.tier2 import clear_bot_data
 from fashioncs.knowledge.normalize import load_teencode
 from fashioncs.knowledge.snapshot import PolicyContext
 from fashioncs.knowledge.sources import KnowledgeBase, load_knowledge
@@ -133,11 +133,7 @@ async def seeded_engine(
     """
     engine = create_engine(settings)
     # The kill switch too: a test that silences the bot must not silence the next.
-    cleared = (*OPERATIONAL_TABLES, *CONTROL_TABLES)
-    tables = ", ".join(f'"{name}"' for name in cleared)
-    async with engine.begin() as conn:
-        # Constant table names from the model module, never user input.
-        await conn.execute(text(f"TRUNCATE {tables}"))
+    await clear_bot_data(engine)
     await load_dataset(engine, dataset)
     await warm_up(engine)
     yield engine

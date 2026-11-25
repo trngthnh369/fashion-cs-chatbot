@@ -1,0 +1,20 @@
+# Authored for Tier 2 (7.5); gold from its basis, never from the bot.
+id: policy-bank-transfer-hold
+journey: policy
+goal: You ask how long an order paid by bank transfer is held.
+opening: Mình chọn chuyển khoản thì shop giữ đơn trong bao lâu?
+max_turns: 3
+gold:
+  basis:
+  - policy:PAY-1.3
+  expectations:
+  - id: cites-the-clause
+    when: {}
+    then:
+      kind: claim
+      type: policy
+      entity: PAY-1.3
+    mode: eventually
+  outcome:
+    drafts: []
+    handoffs: []

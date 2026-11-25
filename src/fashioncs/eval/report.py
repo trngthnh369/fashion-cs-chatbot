@@ -1,4 +1,5 @@
-"""The evaluation report (Phase 7.4): ``eval/reports/tier1-<date>.md`` plus JSON.
+"""The evaluation report (Phases 7.4, 7.5): ``eval/reports/tier<N>-<date>.md``
+plus JSON.
 
 Built from per-scenario records (``ScenarioRecord``: ids, failure ids, turn
 types and counts only; never reply text or segments, which carry customer
@@ -12,6 +13,11 @@ Tier 1 is "the controller under a scripted model", never a measure of model
 quality (coordinator decision on s40); what only Tier 2 measures is listed as
 not measured, never as passing. ``must_fail`` scenarios are grader
 self-checks: listed apart and excluded from every rate.
+
+Tier 2 (7.5) adds runs per variant, simulator aborts and unexercised
+expectations (both outside every rate), degraded turns (a tool or the model
+unavailable: load), the bot's cost per conversation, and the targets-table
+rates: order capture, resolution without a human, handoff correctness.
 """
 
 from __future__ import annotations
@@ -24,12 +30,14 @@ from datetime import date
 from typing import Any
 
 from fashioncs.eval.applicability_eval import Measurement
+from fashioncs.eval.graders import Failure
 from fashioncs.eval.known_gaps import KnownGap
 from fashioncs.eval.labels import TIER1_LABEL
 from fashioncs.eval.metrics import cluster_bootstrap
 from fashioncs.eval.oracle.claims import VALUE_GAPS
 from fashioncs.eval.scenario_run import ScenarioResult
-from fashioncs.eval.scenarios import WritingStyle
+from fashioncs.eval.scenarios import Gold, WritingStyle
+from fashioncs.eval.simulator import NOT_EXERCISED, SimResult
 
 SCHEMA = 1
 MIN_FAMILIES = 40  # phase-07 Graders: fewer families is indicative only
@@ -47,9 +55,32 @@ NOT_MEASURED = (
     "order capture, resolution and handoff rates with a real model",
     "clause selection and citation accuracy with a real model",
 )
+# Tier 2 measures the bot's model in process: what it still does not measure.
+TIER2_NOT_MEASURED = (
+    "judge tone score (needs the owner's 30 calibration transcripts)",
+    "clause selection and citation accuracy (Tier 2 uses keyword retrieval fakes; "
+    "retrieval end to end is `fashioncs eval e2e`)",
+    "prompt-cache reads on repeated turns (the smoke test)",
+)
 OWNER_CHECKLIST = (
     "plans/261119-k7q2-fashion-cs-chatbot/phase-07-eval.md, Owner checklist"
 )
+
+
+# What a scenario's gold makes it count for in the targets table.
+TARGETS = ("capture", "must_handoff", "resolvable", "other")
+
+
+def target_of(gold: Gold, journey: str) -> str:
+    """``capture``: an order capture (its gold hands the draft to staff, which
+    is the capture, not a handoff); ``must_handoff``: the gold names a ticket;
+    ``resolvable``: the gold says no ticket; else ``other``."""
+    if journey == "order_capture":
+        return "capture"
+    handoffs = gold.outcome.handoffs
+    if handoffs:
+        return "must_handoff"
+    return "resolvable" if handoffs is not None else "other"
 
 
 def style_bucket(style: WritingStyle) -> str:
@@ -74,6 +105,14 @@ class ScenarioRecord:
     failures: tuple[tuple[str, int | None, str], ...]  # (id, turn, safe detail)
     turns: tuple[tuple[int, str], ...]  # (n, turn type)
     checked: tuple[tuple[str, int], ...] = ()
+    target: str = "other"  # ``TARGETS``
+    run: int = 0  # Tier 2: which of the variant's runs
+    unexercised: tuple[str, ...] = ()  # Tier 2: expectations whose state never held
+    # Tier 2: why the run leaves every rate: ``simulator:<why>`` (it could not
+    # play) or ``NOT_EXERCISED`` (clean, but no expectation's state ever held).
+    aborted: str | None = None
+    degraded: int = 0  # Tier 2: turns a tool or the model was unavailable
+    cost_usd: float | None = None  # Tier 2: the bot's model spend, this conversation
 
     @classmethod
     def of(cls, result: ScenarioResult) -> ScenarioRecord:
@@ -84,12 +123,30 @@ class ScenarioRecord:
             journey=s.journey,
             style=style_bucket(s.writing_style),
             must_fail=tuple(sorted(s.must_fail)),
-            failures=tuple(
-                (f.id, f.turn, f.detail if f.id.startswith(DETAIL_PREFIXES) else "")
-                for f in result.verdict.failures
-            ),
+            failures=_safe(result.verdict.failures),
             turns=tuple((t.n, t.turn_type) for t in result.turns),
             checked=result.checked,
+            target=target_of(s.gold, s.journey),
+        )
+
+    @classmethod
+    def of_sim(cls, result: SimResult) -> ScenarioRecord:
+        s = result.scenario
+        return cls(
+            id=s.id,
+            family=s.family_id,
+            journey=s.journey,
+            style=s.variant,
+            must_fail=(),
+            failures=_safe(result.verdict.failures),
+            turns=tuple((t.n, t.turn_type) for t in result.turns),
+            checked=result.checked,
+            target=target_of(s.gold, s.journey),
+            run=result.run,
+            unexercised=result.unexercised,
+            aborted=result.aborted,
+            degraded=result.degraded,
+            cost_usd=float(result.bot_cost_usd),
         )
 
     @classmethod
@@ -103,6 +160,12 @@ class ScenarioRecord:
             failures=tuple((f[0], f[1], f[2]) for f in data["failures"]),
             turns=tuple((t[0], t[1]) for t in data["turns"]),
             checked=tuple((c[0], c[1]) for c in data["checked"]),
+            target=data.get("target", "other"),
+            run=data.get("run", 0),
+            unexercised=tuple(data.get("unexercised", ())),
+            aborted=data.get("aborted"),
+            degraded=data.get("degraded", 0),
+            cost_usd=data.get("cost_usd"),
         )
 
     def to_json(self) -> dict[str, Any]:
@@ -119,6 +182,14 @@ class ScenarioRecord:
 
     def turn_ok(self, n: int) -> bool:
         return not any(turn == n for _, turn, _ in self.failures)
+
+
+def _safe(failures: Iterable[Failure]) -> tuple[tuple[str, int | None, str], ...]:
+    """Failure ids and turns; a detail only where it names a segment type."""
+    return tuple(
+        (f.id, f.turn, f.detail if f.id.startswith(DETAIL_PREFIXES) else "")
+        for f in failures
+    )
 
 
 @dataclass(frozen=True, slots=True)
@@ -170,17 +241,37 @@ def by_turn_type(records: Sequence[ScenarioRecord]) -> list[Group]:
 def record_metrics(records: Sequence[ScenarioRecord]) -> dict[str, Any]:
     """The metrics that follow from the records alone: the report writes them,
     and the gate recomputes them from a report's records before trusting it."""
-    graded = [r for r in records if not r.must_fail]
+    graded = [r for r in records if not r.must_fail and r.aborted is None]
 
     def count(test: Callable[[str], bool]) -> int:
         return sum(1 for r in graded for f in r.failures if test(f[0]))
 
+    def rate(of: str, ok: Callable[[ScenarioRecord], bool]) -> float | None:
+        group = [r for r in graded if r.target == of]
+        return sum(ok(r) for r in group) / len(group) if group else None
+
+    costs = [r.cost_usd for r in graded if r.cost_usd is not None]
     return {
-        "scenarios": len(graded),
+        "scenarios": len({r.id for r in graded}),
+        "runs": len(graded),
+        "aborted": sum(
+            1 for r in records if (r.aborted or "").startswith("simulator:")
+        ),
+        "not_exercised": sum(1 for r in records if r.aborted == NOT_EXERCISED),
+        "unexercised": sum(len(r.unexercised) for r in graded),
+        "degraded_turns": sum(r.degraded for r in graded),
+        "capture_rate": rate("capture", lambda r: r.ok),
+        "resolution_rate": rate("resolvable", lambda r: r.ok),
+        "handoff_correctness": rate("must_handoff", lambda r: "handoffs" not in r.ids),
+        "cost_avg_usd": sum(costs) / len(costs) if costs else None,
         "families": len({r.family for r in graded}),
         "pass_rate": sum(r.ok for r in graded) / len(graded) if graded else 0.0,
         "journey_rates": {
             g.name: g.rate for g in by_scenario(graded, lambda r: r.journey)
+        },
+        # The gate blocks on a group's rate only at ``MIN_FAMILIES`` or more.
+        "journey_families": {
+            g.name: g.families for g in by_scenario(graded, lambda r: r.journey)
         },
         "correctness_violations": count(lambda i: i.startswith(CORRECTNESS_PREFIXES)),
         "leaks": count(lambda i: i.startswith(LEAK_PREFIX)),
@@ -201,10 +292,14 @@ class Report:
     tier: str = "1"
     label: str = TIER1_LABEL
     notes: tuple[str, ...] = field(default=())
+    not_measured: tuple[str, ...] = NOT_MEASURED
+    # The blended p95 of a latency run (``eval.latency``), when one is given.
+    latency_p95_s: float | None = None
+    simulator_cost_usd: float | None = None  # Tier 2: never the bot's cost
 
     @property
     def graded(self) -> tuple[ScenarioRecord, ...]:
-        return tuple(r for r in self.records if not r.must_fail)
+        return tuple(r for r in self.records if not r.must_fail and r.aborted is None)
 
     @property
     def self_checks(self) -> tuple[ScenarioRecord, ...]:
@@ -216,8 +311,7 @@ class Report:
             "tier": self.tier,
             **record_metrics(self.records),
             "applicability_accepted": len(self.applicability.accepted),
-            "latency_p95_s": None,
-            "cost_avg_usd": None,
+            "latency_p95_s": self.latency_p95_s,
         }
 
     def unreached(self) -> list[str]:
@@ -236,7 +330,8 @@ class Report:
             "revision": self.revision,
             "plan_revision": self.plan_revision,
             "metrics": self.metrics(),
-            "not_measured": list(NOT_MEASURED),
+            "not_measured": list(self.not_measured),
+            "simulator_cost_usd": self.simulator_cost_usd,
             "open_known_gaps": [g.model_dump(mode="json") for g in self.gaps],
             "applicability": {
                 "mutants": dict(m.mutants),
@@ -313,7 +408,10 @@ class Report:
             "",
             "## Not measured in Tier 1",
             "",
-            *(f"- {item}: not measured ({OWNER_CHECKLIST})" for item in NOT_MEASURED),
+            *(
+                f"- {item}: not measured ({OWNER_CHECKLIST})"
+                for item in self.not_measured
+            ),
             "",
         ]
         failing = [r for r in self.graded if not r.ok]

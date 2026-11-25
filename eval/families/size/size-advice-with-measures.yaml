@@ -1,0 +1,29 @@
+# Generalized from the Tier 1 scenario named in tier1; gold copied from it,
+# from its basis (policy text, order and catalog data, matrix), never the bot.
+id: size-advice-with-measures
+journey: size
+goal: A customer gives height and weight and asks which size of the quilted jacket fits.
+hidden_facts:
+  height_cm: '170'
+  weight_kg: '65'
+caller_psid: '1111111111111111'
+opening: ao khoac chan bong cao 170cm 65kg
+max_turns: 4
+tier1: size-advice-with-measures
+gold:
+  basis:
+  - catalog:OT007
+  - size_rule:men-top-M
+  - size_rule:men-top-L
+  expectations:
+  - id: size-claim
+    when:
+      revealed:
+      - height_cm
+      - weight_kg
+    then:
+    - kind: claim
+      type: size
+  outcome:
+    drafts: []
+    handoffs: []

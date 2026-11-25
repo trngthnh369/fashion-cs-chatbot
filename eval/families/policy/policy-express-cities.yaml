@@ -1,0 +1,20 @@
+# Authored for Tier 2 (7.5); gold from its basis, never from the bot.
+id: policy-express-cities
+journey: policy
+goal: You ask where express delivery is available.
+opening: Giao nhanh áp dụng ở những thành phố nào vậy shop?
+max_turns: 3
+gold:
+  basis:
+  - policy:SHP-1.1
+  expectations:
+  - id: cites-the-clause
+    when: {}
+    then:
+      kind: claim
+      type: policy
+      entity: SHP-1.1
+    mode: eventually
+  outcome:
+    drafts: []
+    handoffs: []

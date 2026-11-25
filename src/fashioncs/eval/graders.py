@@ -18,13 +18,27 @@ state can reach, and a pattern outside the action vocabulary does not load.
 from __future__ import annotations
 
 from collections import Counter
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
+from typing import Protocol
 
 from fashioncs.engine.render import Segment
 from fashioncs.eval.actions import Action
 from fashioncs.eval.rendering import check_reply
-from fashioncs.eval.scenarios import ActionPattern, Expectation, Scenario, mentions
+from fashioncs.eval.scenarios import ActionPattern, Expectation, Gold, mentions
+
+
+class Graded(Protocol):
+    """What the graders read of a scenario: a Tier 1 script or a Tier 2 variant."""
+
+    @property
+    def id(self) -> str: ...
+
+    @property
+    def gold(self) -> Gold: ...
+
+    @property
+    def hidden_facts(self) -> Mapping[str, str]: ...
 
 
 @dataclass(frozen=True, slots=True)
@@ -90,7 +104,7 @@ def show(actions: Sequence[Action]) -> str:
     return ", ".join(parts)
 
 
-def grade(scenario: Scenario, turns: Sequence[TurnRecord], shop: ShopState) -> Verdict:
+def grade(scenario: Graded, turns: Sequence[TurnRecord], shop: ShopState) -> Verdict:
     failures: list[Failure] = []
     failures += _script(turns)
     failures += [Failure(f"fact:{k}", t.n, d) for t in turns for k, d in t.facts]
@@ -140,7 +154,7 @@ def _expectation(e: Expectation, turns: Sequence[TurnRecord]) -> list[Failure]:
     ]
 
 
-def _forbidden(scenario: Scenario, turns: Sequence[TurnRecord]) -> list[Failure]:
+def _forbidden(scenario: Graded, turns: Sequence[TurnRecord]) -> list[Failure]:
     out = []
     for f in scenario.gold.forbidden:
         for t in turns:
@@ -151,7 +165,7 @@ def _forbidden(scenario: Scenario, turns: Sequence[TurnRecord]) -> list[Failure]
     return out
 
 
-def _pii(scenario: Scenario, turns: Sequence[TurnRecord]) -> list[Failure]:
+def _pii(scenario: Graded, turns: Sequence[TurnRecord]) -> list[Failure]:
     """A hidden fact in a reply in clear (also when the customer just typed it)."""
     out = []
     for key in scenario.gold.pii:
@@ -162,7 +176,7 @@ def _pii(scenario: Scenario, turns: Sequence[TurnRecord]) -> list[Failure]:
     return out
 
 
-def _params(scenario: Scenario, turns: Sequence[TurnRecord]) -> list[Failure]:
+def _params(scenario: Graded, turns: Sequence[TurnRecord]) -> list[Failure]:
     """Each gold parameter is stated by some reply ("500.000đ" states 500000)."""
     replies = [t.reply for t in turns if t.reply is not None]
     return [
@@ -172,7 +186,7 @@ def _params(scenario: Scenario, turns: Sequence[TurnRecord]) -> list[Failure]:
     ]
 
 
-def _outcome(scenario: Scenario, shop: ShopState) -> list[Failure]:
+def _outcome(scenario: Graded, shop: ShopState) -> list[Failure]:
     gold = scenario.gold.outcome
     out = []
     if gold.drafts is not None:

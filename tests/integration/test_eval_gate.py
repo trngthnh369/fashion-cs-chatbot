@@ -71,7 +71,9 @@ async def test_the_gate_fails_on_a_template_that_states_a_fact(
     result = compare(baseline, await _metrics(world))
 
     assert any(b.startswith("leaks:") for b in result.blocking), result
-    assert any(b.startswith("journey:smalltalk") for b in result.blocking), result
+    # Under 40 families the journey drop is indicative (s46); the overall blocks.
+    assert any(b.startswith("pass_rate:") for b in result.blocking), result
+    assert any(i.startswith("journey:smalltalk") for i in result.indicative), result
 
 
 async def test_the_gate_fails_on_a_template_that_drops_a_policy_exception(
@@ -83,4 +85,5 @@ async def test_the_gate_fails_on_a_template_that_drops_a_policy_exception(
     result = compare(baseline, await _metrics(world))
 
     assert any(b.startswith("correctness_violations:") for b in result.blocking)
-    assert any(b.startswith("journey:policy") for b in result.blocking), result
+    assert any(b.startswith("pass_rate:") for b in result.blocking), result
+    assert any(i.startswith("journey:policy") for i in result.indicative), result

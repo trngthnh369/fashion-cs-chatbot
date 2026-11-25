@@ -4,8 +4,13 @@ A pure comparator over the ``metrics`` block of two reports (``eval.report``).
 Tolerances are the plan's (``phase-07-eval.md`` Tiers), unchanged and kept here
 only: 0 for correctness violations, wrong-SKU drafts and fact leaks; 3 points
 for rates; 10% for p95 latency and average cost. It refuses to compare across
-tiers. A metric either side did not measure (Tier 1 has no latency or cost) is
-listed as not measured, never as passing.
+tiers. A group's rate (a journey) blocks only when both runs have at least
+``MIN_FAMILIES`` families in it (phase-07 Graders, Statistics: a smaller group
+is indicative only, coordinator decision on s46); below that its drop is
+listed as indicative. The overall and targets-table rates, and every
+zero-tolerance count (summed over all groups), always block. A metric either
+side did not measure (Tier 1 has no latency or cost) is listed as not
+measured, never as passing.
 
 The committed baseline, ``eval/baselines/baseline.json``, is the owner's Tier 2
 baseline (Owner checklist); until it exists the gate does not run (exit 2).
@@ -17,6 +22,8 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any
 
+from fashioncs.eval.report import MIN_FAMILIES
+
 ZERO_TOLERANCE = (
     "correctness_violations",
     "wrong_sku",
@@ -25,7 +32,9 @@ ZERO_TOLERANCE = (
 )
 RATE_POINTS = 0.03  # a rate may drop by at most 3 points
 RELATIVE = 0.10  # p95 latency and average cost may grow by at most 10%
-RATES = ("pass_rate",)
+# Rates the gate holds to 3 points; a targets-table rate with no scenario of its
+# class is None on both sides and skipped, lost on one side it blocks.
+RATES = ("pass_rate", "capture_rate", "resolution_rate", "handoff_correctness")
 RELATIVE_METRICS = ("latency_p95_s", "cost_avg_usd")
 # The run must cover at least what the baseline covered (a shrinking set hides
 # failures behind an unchanged rate).
@@ -41,6 +50,7 @@ class GateError(ValueError):
 class GateResult:
     blocking: tuple[str, ...]
     not_measured: tuple[str, ...]
+    indicative: tuple[str, ...] = ()  # drops in groups under ``MIN_FAMILIES``
 
     @property
     def ok(self) -> bool:
@@ -67,6 +77,7 @@ def compare(baseline: Mapping[str, Any], run: Mapping[str, Any]) -> GateResult:
         raise GateError(f"baseline is tier {tiers[0]}, run is tier {tiers[1]}")
     blocking: list[str] = []
     not_measured: list[str] = []
+    indicative: list[str] = []
     for key in ZERO_TOLERANCE:
         value = _number(run, key, "run")
         if value > 0:
@@ -77,23 +88,34 @@ def compare(baseline: Mapping[str, Any], run: Mapping[str, Any]) -> GateResult:
             blocking.append(f"{key}: {now:g} in the run, {before:g} in the baseline")
     if not _need(run, "self_checks_ok", "run"):
         blocking.append("self_checks_ok: a must_fail scenario was not rejected")
-    base_rates = {k: _need(baseline, k, "baseline") for k in RATES}
+    base_rates = {
+        k: v for k in RATES if (v := _need(baseline, k, "baseline")) is not None
+    }
     base_rates |= {
         f"journey:{k}": v
         for k, v in _need(baseline, "journey_rates", "baseline").items()
     }
-    run_rates = {k: _need(run, k, "run") for k in RATES}
+    run_rates = {k: v for k in RATES if (v := _need(run, k, "run")) is not None}
     run_rates |= {
         f"journey:{k}": v for k, v in _need(run, "journey_rates", "run").items()
     }
+    families = {
+        f"journey:{k}": min(v, _need(run, "journey_families", "run").get(k, 0))
+        for k, v in _need(baseline, "journey_families", "baseline").items()
+    }
     for key, before in sorted(base_rates.items()):
+        small = key in families and families[key] < MIN_FAMILIES
         if key not in run_rates:
-            blocking.append(f"{key}: missing from the run")
+            (indicative if small else blocking).append(f"{key}: missing from the run")
         elif run_rates[key] < before - RATE_POINTS - EPS:
-            blocking.append(
+            line = (
                 f"{key}: {run_rates[key]:.1%} below baseline {before:.1%} "
                 f"(tolerance {RATE_POINTS:.0%} points)"
             )
+            if small:
+                indicative.append(f"{line}; {families[key]} families, indicative")
+            else:
+                blocking.append(line)
     for key in RELATIVE_METRICS:
         was, got = baseline.get(key), run.get(key)
         if was is None and got is None:
@@ -107,4 +129,4 @@ def compare(baseline: Mapping[str, Any], run: Mapping[str, Any]) -> GateResult:
             > _number(baseline, key, "baseline") * (1 + RELATIVE) + EPS
         ):
             blocking.append(f"{key}: {got} above baseline {was} (tolerance 10%)")
-    return GateResult(tuple(blocking), tuple(not_measured))
+    return GateResult(tuple(blocking), tuple(not_measured), tuple(indicative))

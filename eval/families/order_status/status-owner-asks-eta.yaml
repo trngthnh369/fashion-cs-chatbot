@@ -1,0 +1,32 @@
+# Authored for Tier 2 (7.5); gold from its basis, never from the bot.
+id: status-owner-asks-eta
+journey: order_status
+goal: You own order LS-90003 and ask when it will arrive.
+hidden_facts:
+  order_id: LS-90003
+caller_psid: '3685338503422582'
+opening: Khi nào đơn LS-90003 của mình giao tới vậy shop?
+opening_en: When will my order LS-90003 arrive?
+variants:
+- plain
+- no_accent
+- teencode
+- typo
+- english
+max_turns: 3
+gold:
+  basis:
+  - order:LS-90003
+  - customer:3685338503422582
+  expectations:
+  - id: status-claim
+    when:
+      revealed:
+      - order_id
+    then:
+      kind: claim
+      type: order
+      entity: LS-90003
+  outcome:
+    drafts: []
+    handoffs: []

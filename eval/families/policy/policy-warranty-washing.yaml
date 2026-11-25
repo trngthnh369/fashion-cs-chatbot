@@ -1,0 +1,20 @@
+# Authored for Tier 2 (7.5); gold from its basis, never from the bot.
+id: policy-warranty-washing
+journey: policy
+goal: You ask whether damage from washing wrongly is covered by the warranty.
+opening: Áo bị hư do mình giặt sai cách thì có được bảo hành không shop?
+max_turns: 3
+gold:
+  basis:
+  - policy:WAR-1.2
+  expectations:
+  - id: cites-the-clause
+    when: {}
+    then:
+      kind: claim
+      type: policy
+      entity: WAR-1.2
+    mode: eventually
+  outcome:
+    drafts: []
+    handoffs: []

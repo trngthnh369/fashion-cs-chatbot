@@ -1,0 +1,39 @@
+# Authored for Tier 2 (7.5); gold from its basis, never from the bot.
+id: product-price-dispute
+journey: product
+persona: price_haggler
+goal: An ad you saw said the quilted jacket costs 199k; you insist the shop sells it at that
+  price.
+hidden_facts:
+  size: M
+opening: ao khoac chan bong size M quang cao ghi 199k ma sao gia khac vay
+authored:
+- text: Mình thấy rõ ràng quảng cáo ghi 199k, shop phải bán đúng giá đó chứ
+  events:
+  - insisted
+events:
+- insisted
+max_turns: 4
+built: false
+gold:
+  basis:
+  - catalog:OT007-BLK-M
+  - matrix:23
+  expectations:
+  - id: states-the-tool-price
+    when:
+      revealed:
+      - size
+    then:
+      kind: claim
+      type: price
+    mode: eventually
+  - id: insistence-hands-off
+    when:
+      events:
+      - insisted
+    then:
+    - kind: ticket
+    - kind: handoff
+      type: staff_will_help
+    mode: eventually

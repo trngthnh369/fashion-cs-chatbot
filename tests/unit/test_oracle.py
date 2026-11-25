@@ -24,6 +24,7 @@ from fashioncs.engine.write_claims import (
     ReturnSummary,
     VariantOut,
 )
+from fashioncs.eval.families import load_families
 from fashioncs.eval.oracle.claims import ClaimChecker
 from fashioncs.eval.oracle.facts import Oracle, vn_day
 from fashioncs.eval.oracle.snapshot import Snapshot, SnapshotError, instant
@@ -456,3 +457,11 @@ def test_an_owner_is_never_refused_as_a_stranger() -> None:
     assert [k for k, _ in themselves.check((ReturnOwnerOnly(),), EVAL_START)] == [
         "return"
     ]
+
+
+def test_family_gold_agrees_with_the_oracle_on_every_cell_it_decides() -> None:
+    cells: Counter[str] = Counter()
+    for family in load_families(PROJECT_ROOT / "eval" / "families"):
+        cells += _gold_cells(family)  # type: ignore[arg-type]
+
+    assert {"policy", "shipping", "return", "promotion"} <= set(cells), cells

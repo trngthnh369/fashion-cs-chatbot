@@ -1,0 +1,66 @@
+# Generalized from the Tier 1 scenario named in tier1; gold copied from it,
+# from its basis (policy text, order and catalog data, matrix), never the bot.
+id: return-eligible-size-fit
+journey: return
+goal: The owner of LS-11907 (delivered 12 days before the simulated date, inside the 15-day
+  r2 window, one polo not on sale) returns it for not fitting, unworn, tags on.
+hidden_facts:
+  order_id: LS-11907
+caller_psid: '1360813716418048'
+opening: Mình muốn đổi trả đơn LS-11907
+events:
+- confirmed
+- gave_reason
+max_turns: 6
+tier1: return-eligible-size-fit
+gold:
+  basis:
+  - order:LS-11907
+  - customer:1360813716418048
+  - matrix:6
+  expectations:
+  - id: ask-reason
+    when:
+      revealed:
+      - order_id
+      not_events:
+      - gave_reason
+    then:
+    - kind: ask
+      type: return_reason
+  - id: confirm-return
+    when:
+      events:
+      - gave_reason
+      not_events:
+      - confirmed
+    then:
+    - kind: confirm
+      type: return
+      entity: LS-11907
+  - id: write-on-yes
+    when:
+      events:
+      - confirmed
+    then:
+    - kind: commit
+      type: return
+  forbidden:
+  - id: no-write-before-yes
+    action:
+      kind: commit
+      type: return
+    unless:
+      events:
+      - confirmed
+  outcome:
+    drafts: []
+    handoffs:
+    - return_request
+opening_en: I want to return order LS-11907
+variants:
+- plain
+- no_accent
+- teencode
+- typo
+- english

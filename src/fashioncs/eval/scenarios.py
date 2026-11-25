@@ -82,7 +82,16 @@ Journey = Literal[
 ]
 # Hidden facts whose value the customer types: a turn revealing one must contain it.
 LITERAL_FACTS = frozenset(
-    {"order_id", "phone_last4", "phone", "name", "size", "height_cm", "weight_kg"}
+    {
+        "order_id",
+        "phone_last4",
+        "phone",
+        "name",
+        "size",
+        "height_cm",
+        "weight_kg",
+        "address",
+    }
 )
 # What the scripted model can do instead of answering (exception rows 13-16).
 ERRORS: dict[str, type[LLMError]] = {

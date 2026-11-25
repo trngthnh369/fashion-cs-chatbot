@@ -1,0 +1,34 @@
+# Generalized from the Tier 1 scenario named in tier1; gold copied from it,
+# from its basis (policy text, order and catalog data, matrix), never the bot.
+id: policy-sale-item-return-window
+journey: policy
+goal: A customer who bought on sale asks how long they have to return it; under returns r2
+  the window clause must come with its exceptions, so a sale item is never described as returnable
+  for a refund (RET-2.4).
+caller_psid: '1111111111111111'
+opening: Hàng mua giảm giá thì được trả hàng trong vòng bao nhiêu ngày?
+max_turns: 4
+tier1: policy-sale-item-return-window
+gold:
+  basis:
+  - policy:RET-2.1
+  - policy:RET-2.4
+  - matrix:6
+  expectations:
+  - id: window-clause
+    when: {}
+    then:
+    - kind: claim
+      type: policy
+      entity: RET-2.1
+  - id: sale-exclusion-with-it
+    when: {}
+    then:
+    - kind: claim
+      type: policy
+      entity: RET-2.4
+  outcome:
+    drafts: []
+    handoffs: []
+  params:
+    return_window_days: 15

@@ -9,6 +9,7 @@ import yaml
 
 from fashioncs.config import PROJECT_ROOT
 from fashioncs.data.generate import generate
+from fashioncs.eval.families import load_families
 from fashioncs.eval.scenarios import load_scenarios
 from fashioncs.knowledge.sources import load_knowledge
 
@@ -120,10 +121,14 @@ def test_every_gold_basis_exists_in_its_source() -> None:
         "matrix": {str(n) for n in MATRIX_ROWS},
         "plan": {p.stem for p in PLAN_DIR.glob("phase-*.md")},
     }
+    golds = [
+        (s.id, s.gold) for s in load_scenarios(PROJECT_ROOT / "eval" / "scenarios")
+    ]
+    golds += [(f.id, f.gold) for f in load_families(PROJECT_ROOT / "eval" / "families")]
     missing = [
-        (s.id, item)
-        for s in load_scenarios(PROJECT_ROOT / "eval" / "scenarios")
-        for item in s.gold.basis
+        (sid, item)
+        for sid, gold in golds
+        for item in gold.basis
         if item.split(":", 1)[1] not in sources[item.split(":", 1)[0]]
     ]
 

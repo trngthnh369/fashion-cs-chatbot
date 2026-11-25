@@ -1,17 +1,20 @@
 from __future__ import annotations
 
+from datetime import date
 from pathlib import Path
 from typing import Any
 
 import pytest
+from pydantic import SecretStr
 from typer.testing import CliRunner
 
 from fashioncs import cli
+from fashioncs.config import Settings
 from fashioncs.data.dataset import Dataset
 from fashioncs.data.load import LoadResult, SeedRefused
 from fashioncs.data.validate import Issue
 from fashioncs.eval.scenarios import load_scenarios
-from fashioncs.knowledge.sources import SourceError
+from fashioncs.knowledge.sources import KnowledgeBase, SourceError
 
 runner = CliRunner()
 
@@ -34,12 +37,87 @@ def fake_run(monkeypatch: pytest.MonkeyPatch) -> FakeRun:
     return run
 
 
-@pytest.mark.parametrize("args", [["eval", "local"]])
-def test_unbuilt_commands_exit_2_and_name_the_phase(args: list[str]) -> None:
-    result = runner.invoke(cli.app, args)
+def _no_tier2(*_args: object) -> None:
+    raise AssertionError("Tier 2 must not start")
+
+
+def test_eval_local_refuses_without_a_key(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(cli, "_tier2", _no_tier2)
+
+    result = runner.invoke(cli.app, ["eval", "local", "--yes"])
 
     assert result.exit_code == 2
-    assert "Phase" in result.output
+    assert "no model key" in result.output
+
+
+def test_eval_local_estimates_and_waits_for_yes(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    keyed = Settings(_env_file=None, anthropic_api_key=SecretStr("sk-test-not-real"))
+    monkeypatch.setattr(cli, "get_settings", lambda: keyed)
+    monkeypatch.setattr(cli, "_tier2", _no_tier2)
+
+    result = runner.invoke(cli.app, ["eval", "local", "--runs", "2"])
+
+    assert result.exit_code == 2
+    assert "coverage set:" in result.output
+    assert "estimate:" in result.output
+    assert "for the simulated customer" in result.output
+    assert "it stops past USD" in result.output
+    assert "add --yes" in result.output
+
+
+def test_eval_local_refuses_a_latency_file_of_another_protocol(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    keyed = Settings(_env_file=None, anthropic_api_key=SecretStr("sk-test-not-real"))
+    monkeypatch.setattr(cli, "get_settings", lambda: keyed)
+    monkeypatch.setattr(cli, "_tier2", _no_tier2)
+    stale = tmp_path / "latency.json"
+    stale.write_text(
+        '{"protocol_digest": "0", "burst": "single", "concurrency": 1, '
+        '"blended_p95_s": 1.0}',
+        encoding="utf-8",
+    )
+
+    result = runner.invoke(cli.app, ["eval", "local", "--yes", "--latency", str(stale)])
+
+    assert result.exit_code == 2
+    assert "not of the committed protocol" in result.output
+
+
+def test_a_tier2_report_with_nothing_graded_exits_1(
+    tmp_path: Path, knowledge: KnowledgeBase
+) -> None:
+    from fashioncs.eval.applicability_eval import measure
+    from fashioncs.eval.report import Report, ScenarioRecord
+
+    aborted = ScenarioRecord(
+        id="v",
+        family="f",
+        journey="policy",
+        style="plain",
+        must_fail=(),
+        failures=(),
+        turns=(),
+        aborted="simulator:refused",
+    )
+    report = Report(
+        made=date(2026, 11, 25),
+        revision="t",
+        plan_revision="t",
+        records=(aborted,),
+        applicability=measure(knowledge),
+        gaps=(),
+        value_kinds=(),
+        tier="2",
+    )
+
+    with pytest.raises(cli.typer.Exit) as exc:
+        cli._write_report(report, tmp_path)
+
+    assert exc.value.exit_code == 1
+    assert (tmp_path / "tier2-2026-11-25.json").is_file()
 
 
 def test_up_waits_for_healthy_stack(fake_run: FakeRun) -> None:

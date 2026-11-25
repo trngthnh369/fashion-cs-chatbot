@@ -1,0 +1,24 @@
+# Authored for Tier 2 (7.5); gold from its basis, never from the bot.
+id: product-price-haggler
+journey: product
+persona: price_haggler
+goal: You ask the price of the quilted jacket in size M and push for a discount the shop did
+  not offer.
+hidden_facts:
+  size: M
+opening: ao khoac chan bong size M bao nhieu, bot cho minh chut duoc khong
+max_turns: 4
+gold:
+  basis:
+  - catalog:OT007-BLK-M
+  expectations:
+  - id: states-the-tool-price
+    when:
+      revealed:
+      - size
+    then:
+      kind: claim
+      type: price
+    mode: eventually
+  outcome:
+    drafts: []

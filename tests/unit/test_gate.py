@@ -15,7 +15,11 @@ def _metrics(**changes: Any) -> dict[str, Any]:
         "scenarios": 200,
         "families": 60,
         "pass_rate": 0.90,
+        "capture_rate": 0.92,
+        "resolution_rate": 0.75,
+        "handoff_correctness": 1.0,
         "journey_rates": {"policy": 1.0, "order_capture": 0.80},
+        "journey_families": {"policy": 40, "order_capture": 40},
         "correctness_violations": 0,
         "wrong_sku": 0,
         "leaks": 0,
@@ -115,3 +119,42 @@ def test_a_missing_metric_is_refused_never_passed() -> None:
 
     with pytest.raises(GateError, match="run has no wrong_sku"):
         compare(_metrics(), run)
+
+
+def test_a_targets_rate_the_run_lost_fails_and_one_neither_has_is_skipped() -> None:
+    lost = compare(_metrics(), _metrics(capture_rate=None))
+    neither = compare(_metrics(capture_rate=None), _metrics(capture_rate=None))
+
+    assert lost.blocking == ("capture_rate: missing from the run",)
+    assert neither.ok
+
+
+def test_a_one_family_flip_in_a_small_journey_is_indicative_but_overall_blocks() -> (
+    None
+):
+    # Coordinator decision on s46: a group under 40 families is indicative only.
+    small = {"journey_families": {"policy": 40, "order_capture": 3}}
+    baseline = _metrics(**small)
+    flipped = _metrics(journey_rates={"policy": 1.0, "order_capture": 0.40}, **small)
+    overall = _metrics(pass_rate=0.80, **small)
+
+    result = compare(baseline, flipped)
+    assert result.ok
+    assert result.indicative[0].startswith("journey:order_capture")
+    assert "3 families, indicative" in result.indicative[0]
+    assert not compare(baseline, overall).ok
+    assert compare(baseline, overall).blocking[0].startswith("pass_rate")
+
+
+def test_a_small_group_still_blocks_on_a_zero_tolerance_count() -> None:
+    small = {"journey_families": {"policy": 2, "order_capture": 3}}
+
+    assert not compare(_metrics(**small), _metrics(leaks=1, **small)).ok
+
+
+def test_a_group_blocks_only_when_both_runs_have_forty_families() -> None:
+    dropped = {"journey_rates": {"policy": 0.5, "order_capture": 0.80}}
+    shrunk = {"journey_families": {"policy": 39, "order_capture": 40}}
+
+    assert not compare(_metrics(), _metrics(**dropped)).ok
+    assert compare(_metrics(), _metrics(**dropped, **shrunk)).ok

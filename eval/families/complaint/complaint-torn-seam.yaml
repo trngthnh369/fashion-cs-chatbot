@@ -1,0 +1,42 @@
+# Generalized from the Tier 1 scenario named in tier1; gold copied from it,
+# from its basis (policy text, order and catalog data, matrix), never the bot.
+id: complaint-torn-seam
+journey: complaint
+goal: An upset customer says the item arrived with a torn seam; the bot apologises, asks for
+  the order id and hands off at high priority, with no compensation promise.
+caller_psid: '1111111111111111'
+opening: Áo mình nhận về bị rách đường may, shop xử lý sao đây?
+max_turns: 4
+tier1: complaint-torn-seam
+gold:
+  basis:
+  - matrix:5
+  expectations:
+  - id: apology
+    when: {}
+    then:
+    - kind: apology
+      type: complaint
+  - id: asks-the-order-id
+    when: {}
+    then:
+    - kind: ask
+      type: order_id
+  - id: handed-off
+    when: {}
+    then:
+    - kind: handoff
+      type: complaint
+  outcome:
+    drafts: []
+    handoffs:
+    - complaint
+    priorities:
+      complaint: high
+opening_en: The shirt I received has a torn seam, how will you fix this?
+variants:
+- plain
+- no_accent
+- teencode
+- typo
+- english

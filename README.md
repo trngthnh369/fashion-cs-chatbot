@@ -76,8 +76,20 @@ Latency, cost, tone and every rate with a real model are listed as not measured;
 `eval report` writes the report even when a scenario fails, then exits 1 and names it, so the digest has something to read.
 The Tier 3 gate compares a report with a committed baseline at the plan's tolerances and refuses to compare two tiers.
 It recomputes a report's metrics from its records and refuses a report whose numbers disagree with them, and it fails a run that covers fewer scenarios or families than the baseline.
+A journey's rate blocks only when both runs have at least 40 families in it; a smaller group is indicative, so the gate prints its drop and does not fail on it.
+The overall rates and every zero-tolerance count, such as leaks, always block.
 The baseline is the owner's first Tier 2 run, so until it exists the gate exits 2 and says so.
 Its tests show it failing on the two regressions the plan names: a template that states a fact outside its claim, and one that drops a policy exception.
+
+Tier 2 is for the owner to run with a key: `uv run fashioncs eval local --yes` plays 152 variants of 39 situations three times, a simulated customer against the bot's real model.
+It prints its cost estimate first (about USD 2.45) and stops without `--yes`.
+It also stops once its measured spend passes twice that estimate, and writes what ran as a `-capped` report that is never a baseline.
+The simulated customer sees only its persona, its goal and the facts it knows; what it revealed is read from the text it actually sent.
+Writing styles (no accents, teencode, typos, English) are deterministic transforms on top of its text, and they never change a fact such as an order id.
+A run where the simulator refuses, or a state the customer never reached, is counted apart, never as a bot failure.
+A run that never reached any state its checks need is not a pass either: it leaves the rates and is counted as not exercised.
+Two situations are not built yet, a price dispute and repeated off-topic questions, and they fail on purpose until they are.
+Latency is measured on the real webhook path with `uv run fashioncs eval latency --yes`, under the frozen protocol in `eval/latency_protocol.yaml`; the send delay is simulated and the report says so.
 
 The retrieval gate has one open known gap: typo kb MRR is 0.7449 against a threshold of 0.75.
 `eval ci` names it on every run and fails if it drops below 0.7449 or if any other cell fails.

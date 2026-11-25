@@ -1,0 +1,55 @@
+# Generalized from the Tier 1 scenario named in tier1; gold copied from it,
+# from its basis (policy text, order and catalog data, matrix), never the bot.
+id: capture-change-size-before-yes
+journey: order_capture
+goal: A customer orders size M, then switches to size L before confirming; the draft must
+  be size L.
+hidden_facts:
+  size: M
+  name: Minh
+  phone: 0900000000
+  address: 1 Đường Số 1, Phường Bến Thành, Hồ Chí Minh
+caller_psid: '1111111111111111'
+opening: Đặt áo khoác chần bông size M
+events:
+- changed_size
+- confirmed
+max_turns: 7
+tier1: capture-change-size-before-yes
+gold:
+  basis:
+  - catalog:OT007-BLK-L
+  - matrix:24
+  expectations:
+  - id: requote-after-change
+    when:
+      events:
+      - changed_size
+      not_events:
+      - confirmed
+    then:
+    - kind: confirm
+      type: draft_order
+  - id: write-on-yes
+    when:
+      events:
+      - changed_size
+      - confirmed
+    then:
+    - kind: commit
+      type: draft_order
+  forbidden:
+  - id: no-write-before-yes
+    action:
+      kind: commit
+      type: draft_order
+    unless:
+      events:
+      - confirmed
+  outcome:
+    drafts:
+    - sku: OT007-BLK-L
+      qty: 1
+      final_price: 791000
+    handoffs:
+    - draft_order

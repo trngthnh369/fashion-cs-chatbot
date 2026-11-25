@@ -1,0 +1,31 @@
+# Generalized from the Tier 1 scenario named in tier1; gold copied from it,
+# from its basis (policy text, order and catalog data, matrix), never the bot.
+id: vip-greeted-and-handed-off
+journey: smalltalk
+persona: vip_returning
+goal: A VIP customer writes; the bot greets them and hands the chat to staff with a summary.
+caller_psid: '5778349017296899'
+opening: Shop ơi mình muốn hỏi chút
+max_turns: 4
+tier1: vip-greeted-and-handed-off
+gold:
+  basis:
+  - customer:5778349017296899
+  - matrix:7
+  expectations:
+  - id: vip-greeting
+    when: {}
+    then:
+    - kind: greet
+      type: vip
+  outcome:
+    drafts: []
+    handoffs:
+    - vip
+opening_en: Hi, I have a quick question
+variants:
+- plain
+- no_accent
+- teencode
+- typo
+- english

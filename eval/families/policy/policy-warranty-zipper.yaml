@@ -1,0 +1,20 @@
+# Authored for Tier 2 (7.5); gold from its basis, never from the bot.
+id: policy-warranty-zipper
+journey: policy
+goal: You ask whether a broken zipper is covered by the warranty.
+opening: Áo bị hỏng khóa kéo thì shop có bảo hành không?
+max_turns: 3
+gold:
+  basis:
+  - policy:WAR-1.1
+  expectations:
+  - id: cites-the-clause
+    when: {}
+    then:
+      kind: claim
+      type: policy
+      entity: WAR-1.1
+    mode: eventually
+  outcome:
+    drafts: []
+    handoffs: []

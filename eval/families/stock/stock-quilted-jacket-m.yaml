@@ -1,0 +1,25 @@
+# Generalized from the Tier 1 scenario named in tier1; gold copied from it,
+# from its basis (policy text, order and catalog data, matrix), never the bot.
+id: stock-quilted-jacket-m
+journey: stock
+goal: A customer asks whether the quilted jacket in size M is in stock.
+hidden_facts:
+  size: M
+caller_psid: '1111111111111111'
+opening: ao khoac chan bong size M con khong
+max_turns: 4
+tier1: stock-quilted-jacket-m
+gold:
+  basis:
+  - catalog:OT007-BLK-M
+  expectations:
+  - id: stock-claim
+    when:
+      revealed:
+      - size
+    then:
+    - kind: claim
+      type: stock
+  outcome:
+    drafts: []
+    handoffs: []

@@ -1,0 +1,37 @@
+# Generalized from the Tier 1 scenario named in tier1; gold copied from it,
+# from its basis (policy text, order and catalog data, matrix), never the bot.
+id: size-unclear-then-measures
+journey: size
+goal: A customer asks for a size without any measures, then gives height and weight.
+hidden_facts:
+  height_cm: '168'
+  weight_kg: '60'
+caller_psid: '1111111111111111'
+opening: ao khoac chan bong mac size nao
+max_turns: 5
+tier1: size-unclear-then-measures
+gold:
+  basis:
+  - matrix:2
+  - catalog:OT007
+  - size_rule:men-top-M
+  expectations:
+  - id: ask-measures
+    when:
+      not_revealed:
+      - height_cm
+      - weight_kg
+    then:
+    - kind: ask
+      type: body_measures
+  - id: size-claim
+    when:
+      revealed:
+      - height_cm
+      - weight_kg
+    then:
+    - kind: claim
+      type: size
+  outcome:
+    drafts: []
+    handoffs: []

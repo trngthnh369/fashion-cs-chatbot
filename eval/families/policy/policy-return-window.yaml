@@ -1,0 +1,24 @@
+# Generalized from the Tier 1 scenario named in tier1; gold copied from it,
+# from its basis (policy text, order and catalog data, matrix), never the bot.
+id: policy-return-window
+journey: policy
+goal: A customer asks within how many days of receiving an item they can return it.
+caller_psid: '1111111111111111'
+opening: Shop cho trả hàng trong vòng bao nhiêu ngày kể từ ngày nhận hàng?
+max_turns: 4
+tier1: policy-return-window
+gold:
+  basis:
+  - policy:RET-2.1
+  expectations:
+  - id: window-clause
+    when: {}
+    then:
+    - kind: claim
+      type: policy
+      entity: RET-2.1
+  outcome:
+    drafts: []
+    handoffs: []
+  params:
+    return_window_days: 15

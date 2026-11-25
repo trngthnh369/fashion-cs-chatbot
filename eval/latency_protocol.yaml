@@ -1,0 +1,34 @@
+# Frozen latency protocol (Phase 7.5): fixed before the first measurement.
+# tests/unit/test_latency.py pins this file's digest; a change is an owner decision.
+frozen: 2026-11-25
+rule: each journey's share of the coverage-set variants (eval/families), rounded to 4 decimals; a turn counts by its conversation's journey
+source: eval/families (39 families, 152 variants)
+weights:
+  complaint: 0.0658
+  order_capture: 0.0789
+  order_status: 0.1184
+  policy: 0.3355
+  product: 0.0526
+  return: 0.1118
+  shipping: 0.0263
+  size: 0.0329
+  smalltalk: 0.1579
+  stock: 0.0197
+# Gaps (ms) between the messages of the opening; under the 800 ms debounce a
+# burst must come back as one reply, over the 3000 ms cap as one reply per part.
+bursts:
+  single: []
+  two_quick: [400]
+  three_spread: [300, 700]
+  over_the_cap: [3500]
+concurrency: [1, 4]
+cache_states: [cold, warm]
+# Declared, injected and reported as simulated: the plan's Send API row.
+send_profile: {p50_ms: 250, p95_ms: 900}
+debounce_trial_ms: [800, 300]
+targets: {p50_s: 3.0, p95_s: 8.0}
+expected: >-
+  Policy turns are expected to miss the 3 s p50 by construction (about 3.6 s on
+  paper); with policy at a third of the mix, the blended p50 may miss too. The
+  blended gate still applies at these weights; any proposal to change targets
+  goes to the owner with the measured numbers.

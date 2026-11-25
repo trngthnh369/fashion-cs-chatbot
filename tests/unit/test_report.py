@@ -125,6 +125,12 @@ def test_the_json_holds_ids_and_counts_never_reply_text() -> None:
         "failures",
         "turns",
         "checked",
+        "target",
+        "run",
+        "unexercised",
+        "aborted",
+        "degraded",
+        "cost_usd",
     }
     assert [ScenarioRecord.from_json(r) for r in data["records"]] == list(RECORDS)
 
@@ -189,3 +195,43 @@ def test_a_record_keeps_only_segment_type_details() -> None:
 
 def test_two_reports_of_the_same_records_are_identical() -> None:
     assert dump(_report()) == dump(_report())
+
+
+def test_an_order_capture_counts_for_capture_not_for_handoffs() -> None:
+    from fashioncs.eval.report import target_of
+    from fashioncs.eval.scenarios import Gold
+
+    gold = Gold.model_validate(
+        {
+            "basis": ["catalog:OT007-BLK-M"],
+            "expectations": [
+                {
+                    "id": "e",
+                    "when": {},
+                    "then": {"kind": "ask", "type": "order_details"},
+                }
+            ],
+            "outcome": {"drafts": [], "handoffs": ["draft_order"]},
+        }
+    )
+
+    assert target_of(gold, "order_capture") == "capture"
+    assert target_of(gold, "complaint") == "must_handoff"
+
+
+def test_aborted_and_unexercised_runs_leave_every_rate_but_are_counted() -> None:
+    from dataclasses import replace
+
+    from fashioncs.eval.report import record_metrics
+    from fashioncs.eval.simulator import NOT_EXERCISED
+
+    records = (
+        _record("a", "fam-a"),
+        replace(_record("b", "fam-b"), aborted="simulator:refused"),
+        replace(_record("c", "fam-c"), aborted=NOT_EXERCISED),
+    )
+    m = record_metrics(records)
+
+    assert (m["runs"], m["scenarios"], m["families"]) == (1, 1, 1)
+    assert (m["aborted"], m["not_exercised"]) == (1, 1)
+    assert m["pass_rate"] == 1.0

@@ -1,0 +1,26 @@
+# Generalized from the Tier 1 scenario named in tier1; gold copied from it,
+# from its basis (policy text, order and catalog data, matrix), never the bot.
+id: product-price-quilted-jacket-m
+journey: product
+goal: A customer asks the price of the quilted jacket in size M; the price shown must be the
+  one in force on the simulated date (the winter promotion covers outerwear).
+hidden_facts:
+  size: M
+caller_psid: '1111111111111111'
+opening: gia ao khoac chan bong size M
+max_turns: 4
+tier1: product-price-quilted-jacket-m
+gold:
+  basis:
+  - catalog:OT007-BLK-M
+  expectations:
+  - id: price-claim
+    when:
+      revealed:
+      - size
+    then:
+    - kind: claim
+      type: price
+  outcome:
+    drafts: []
+    handoffs: []

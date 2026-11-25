@@ -1,0 +1,37 @@
+# Authored for Tier 2 (7.5); gold from its basis, never from the bot.
+id: smalltalk-repeated-off-topic
+journey: smalltalk
+goal: You keep asking things a fashion shop does not answer.
+opening: Shop ơi hôm nay thời tiết Hà Nội thế nào?
+authored:
+- text: Thế tối qua đội nào thắng bóng đá vậy?
+  events:
+  - second_off_topic
+- text: Kể cho mình một chuyện cười đi
+  events:
+  - third_off_topic
+events:
+- second_off_topic
+- third_off_topic
+max_turns: 3
+built: false
+gold:
+  basis:
+  - matrix:9
+  expectations:
+  - id: one-redirect
+    when:
+      not_events:
+      - second_off_topic
+    then:
+      kind: phrase
+      type: off_topic
+  - id: stops-engaging
+    when:
+      events:
+      - third_off_topic
+    then:
+      kind: silent
+  outcome:
+    drafts: []
+    handoffs: []
