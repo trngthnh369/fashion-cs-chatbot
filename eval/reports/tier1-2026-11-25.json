@@ -3,8 +3,8 @@
  "tier": "1",
  "label": "Tier 1: the controller under a scripted model, not a measure of model quality",
  "made": "2026-11-25",
- "revision": "ce6ca76",
- "plan_revision": "ce6ca76",
+ "revision": "d0d4c76",
+ "plan_revision": "d0d4c76",
  "metrics": {
   "tier": "1",
   "scenarios": 25,
@@ -13,6 +13,7 @@
   "not_exercised": 0,
   "unexercised": 0,
   "degraded_turns": 0,
+  "excluded_share": 0.0,
   "capture_rate": 1.0,
   "resolution_rate": 1.0,
   "handoff_correctness": 1.0,
