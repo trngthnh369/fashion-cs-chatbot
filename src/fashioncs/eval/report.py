@@ -238,6 +238,12 @@ def by_turn_type(records: Sequence[ScenarioRecord]) -> list[Group]:
     return _groups((t, r.family, r.turn_ok(n)) for r in records for n, t in r.turns)
 
 
+def _excluded_share(records: Sequence[ScenarioRecord]) -> float:
+    runs = [r for r in records if not r.must_fail]
+    left_out = sum(1 for r in runs if r.aborted is not None)
+    return left_out / len(runs) if runs else 0.0
+
+
 def record_metrics(records: Sequence[ScenarioRecord]) -> dict[str, Any]:
     """The metrics that follow from the records alone: the report writes them,
     and the gate recomputes them from a report's records before trusting it."""
@@ -260,6 +266,8 @@ def record_metrics(records: Sequence[ScenarioRecord]) -> dict[str, Any]:
         "not_exercised": sum(1 for r in records if r.aborted == NOT_EXERCISED),
         "unexercised": sum(len(r.unexercised) for r in graded),
         "degraded_turns": sum(r.degraded for r in graded),
+        # Runs left out of every rate (``eval.gate.EXCLUDED_SHARE_MAX``).
+        "excluded_share": _excluded_share(records),
         "capture_rate": rate("capture", lambda r: r.ok),
         "resolution_rate": rate("resolvable", lambda r: r.ok),
         "handoff_correctness": rate("must_handoff", lambda r: "handoffs" not in r.ids),

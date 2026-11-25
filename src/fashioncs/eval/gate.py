@@ -31,6 +31,13 @@ ZERO_TOLERANCE = (
     "applicability_accepted",
 )
 RATE_POINTS = 0.03  # a rate may drop by at most 3 points
+# Pre-registered on s47 (2026-11-25), before any Tier 2 run existed: the share
+# of runs left out of every rate (aborted by the simulator, or not exercised)
+# may be at most 5%, and may rise by at most ``RATE_POINTS`` over the baseline.
+EXCLUDED_SHARE_MAX = 0.05
+# Coordinator decision on s47: the gated p95 comes from this latency run only
+# (burst, concurrency); any other run is reported, never gated.
+GATED_LATENCY = ("single", 1)
 RELATIVE = 0.10  # p95 latency and average cost may grow by at most 10%
 # Rates the gate holds to 3 points; a targets-table rate with no scenario of its
 # class is None on both sides and skipped, lost on one side it blocks.
@@ -86,6 +93,20 @@ def compare(baseline: Mapping[str, Any], run: Mapping[str, Any]) -> GateResult:
         before, now = _number(baseline, key, "baseline"), _number(run, key, "run")
         if now < before or now == 0:
             blocking.append(f"{key}: {now:g} in the run, {before:g} in the baseline")
+    left_was, left_now = (
+        _number(baseline, "excluded_share", "baseline"),
+        _number(run, "excluded_share", "run"),
+    )
+    if left_now > EXCLUDED_SHARE_MAX + EPS:
+        blocking.append(
+            f"excluded_share: {left_now:.1%} of runs aborted or not exercised "
+            f"(at most {EXCLUDED_SHARE_MAX:.0%})"
+        )
+    elif left_now > left_was + RATE_POINTS + EPS:
+        blocking.append(
+            f"excluded_share: {left_now:.1%} above baseline {left_was:.1%} "
+            f"(tolerance {RATE_POINTS:.0%} points)"
+        )
     if not _need(run, "self_checks_ok", "run"):
         blocking.append("self_checks_ok: a must_fail scenario was not rejected")
     base_rates = {

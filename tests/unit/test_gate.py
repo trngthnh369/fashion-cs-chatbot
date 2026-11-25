@@ -20,6 +20,7 @@ def _metrics(**changes: Any) -> dict[str, Any]:
         "handoff_correctness": 1.0,
         "journey_rates": {"policy": 1.0, "order_capture": 0.80},
         "journey_families": {"policy": 40, "order_capture": 40},
+        "excluded_share": 0.0,
         "correctness_violations": 0,
         "wrong_sku": 0,
         "leaks": 0,
@@ -158,3 +159,20 @@ def test_a_group_blocks_only_when_both_runs_have_forty_families() -> None:
 
     assert not compare(_metrics(), _metrics(**dropped)).ok
     assert compare(_metrics(), _metrics(**dropped, **shrunk)).ok
+
+
+def test_six_percent_left_out_blocks_and_five_passes() -> None:
+    # Pre-registered on s47: at most 5% aborted or not exercised (a baseline
+    # at 4%, so only the 5% cap decides, not the 3-point rise).
+    base = _metrics(excluded_share=0.04)
+    assert compare(base, _metrics(excluded_share=0.05)).ok
+    blocked = compare(base, _metrics(excluded_share=0.06))
+
+    assert [b.split(":")[0] for b in blocked.blocking] == ["excluded_share"]
+
+
+def test_the_left_out_share_may_not_rise_three_points_over_the_baseline() -> None:
+    base = _metrics(excluded_share=0.01)
+
+    assert compare(base, _metrics(excluded_share=0.04)).ok
+    assert not compare(base, _metrics(excluded_share=0.045)).ok

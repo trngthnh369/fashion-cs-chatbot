@@ -50,6 +50,7 @@ from fashioncs.engine.run_types import RunOutcome
 from fashioncs.engine.runner import Inbound, TurnRunner
 from fashioncs.eval.actions import turn_type
 from fashioncs.eval.families import SimScenario
+from fashioncs.eval.gate import GATED_LATENCY
 from fashioncs.eval.scenario_run import EVAL_START
 from fashioncs.eval.simulator import SimulatedCustomer, SimulatorError, customer_line
 from fashioncs.eval.styles import seeded
@@ -500,6 +501,9 @@ def results(run: LatencyRun, protocol: LatencyProtocol, path: Path) -> dict[str,
 
     return {
         "protocol": path.name,
+        "weights": protocol.weights,
+        "weights_rule": protocol.rule,
+        "weights_source": protocol.source,
         "protocol_digest": digest(path),
         "burst": run.burst,
         "concurrency": run.concurrency,
@@ -525,10 +529,11 @@ class LatencyFileError(ValueError):
     """A latency JSON that the Tier 2 report must not carry."""
 
 
-def gated_p95(data: Mapping[str, Any], protocol_path: Path) -> float:
-    """The blended p95 of a latency run's JSON, only if it ran under the frozen
-    protocol as committed now (its digest). Which burst and concurrency the
-    gated number must come from is the owner's call; the report names both."""
+def gated_p95(data: Mapping[str, Any], protocol_path: Path) -> float | None:
+    """The blended p95 of a latency run's JSON, if it is the gated run: the
+    frozen protocol as committed now (its digest), at ``GATED_LATENCY`` (a
+    single burst at concurrency 1, s47). Any other run of the protocol gives
+    None: it is reported, never gated. Not of the protocol: refused."""
     if data.get("protocol_digest") != digest(protocol_path):
         raise LatencyFileError("the latency run is not of the committed protocol")
     for key in ("burst", "concurrency", "blended_p95_s"):
@@ -537,4 +542,6 @@ def gated_p95(data: Mapping[str, Any], protocol_path: Path) -> float:
     value = data["blended_p95_s"]
     if isinstance(value, bool) or not isinstance(value, int | float) or value <= 0:
         raise LatencyFileError(f"blended_p95_s is not a positive number: {value!r}")
+    if (data["burst"], data["concurrency"]) != GATED_LATENCY:
+        return None
     return float(value)

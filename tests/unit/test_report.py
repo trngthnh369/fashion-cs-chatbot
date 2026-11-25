@@ -235,3 +235,20 @@ def test_aborted_and_unexercised_runs_leave_every_rate_but_are_counted() -> None
     assert (m["runs"], m["scenarios"], m["families"]) == (1, 1, 1)
     assert (m["aborted"], m["not_exercised"]) == (1, 1)
     assert m["pass_rate"] == 1.0
+
+
+def test_the_left_out_share_counts_aborted_and_not_exercised_runs() -> None:
+    from dataclasses import replace
+
+    from fashioncs.eval.report import record_metrics
+    from fashioncs.eval.simulator import NOT_EXERCISED
+
+    runs = [_record(f"r{n}", f"fam-{n}") for n in range(18)]
+    runs += [
+        replace(_record("x", "fam-x"), aborted="simulator:refused"),
+        replace(_record("y", "fam-y"), aborted=NOT_EXERCISED),
+    ]
+    must_fail = _record("m", "must", must_fail=("expect:x",))
+
+    assert record_metrics((*runs, must_fail))["excluded_share"] == 0.1
+    assert record_metrics(())["excluded_share"] == 0.0

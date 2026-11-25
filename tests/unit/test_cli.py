@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 from datetime import date
 from pathlib import Path
 from typing import Any
@@ -84,6 +85,43 @@ def test_eval_local_refuses_a_latency_file_of_another_protocol(
 
     assert result.exit_code == 2
     assert "not of the committed protocol" in result.output
+
+
+def test_eval_local_carries_a_non_gated_latency_run_as_reported_only(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    from fashioncs.eval.latency import digest
+
+    keyed = Settings(_env_file=None, anthropic_api_key=SecretStr("sk-test-not-real"))
+    monkeypatch.setattr(cli, "get_settings", lambda: keyed)
+    seen: list[object] = []
+
+    def stop(*args: object) -> None:
+        seen.extend(args)
+        raise RuntimeError("stop before any spend")
+
+    monkeypatch.setattr(cli, "_tier2", stop)
+    run = tmp_path / "latency.json"
+    run.write_text(
+        json.dumps(
+            {
+                "protocol_digest": digest(cli.LATENCY_PROTOCOL),
+                "burst": "two_quick",
+                "concurrency": 1,
+                "blended_p95_s": 5.0,
+                "weights_rule": "each journey's share of the coverage-set variants",
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    runner.invoke(cli.app, ["eval", "local", "--yes", "--latency", str(run)])
+
+    p95, note = seen[4], seen[5]
+    assert p95 is None  # reported, never gated
+    assert isinstance(note, str)
+    assert "reported, never gated: burst two_quick" in note
+    assert "share of the coverage-set variants" in note
 
 
 def test_a_tier2_report_with_nothing_graded_exits_1(

@@ -128,6 +128,9 @@ def test_only_a_run_of_the_committed_protocol_gives_the_gated_p95() -> None:
     }
 
     assert gated_p95(run, PROTOCOL) == 4.2
+    # Any other run of the protocol is reported, never gated (s47).
+    assert gated_p95(run | {"burst": "two_quick"}, PROTOCOL) is None
+    assert gated_p95(run | {"concurrency": 4}, PROTOCOL) is None
     with pytest.raises(LatencyFileError, match="committed protocol"):
         gated_p95(run | {"protocol_digest": "0" * 64}, PROTOCOL)
     with pytest.raises(LatencyFileError, match="no burst"):

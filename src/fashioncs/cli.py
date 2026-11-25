@@ -950,10 +950,13 @@ def eval_local(
         except (ValueError, LatencyFileError) as exc:
             typer.echo(f"eval local not run: {latency.name}: {exc}")
             raise typer.Exit(2) from exc
+        role = "gated" if p95 is not None else "reported, never gated"
         latency_note = (
-            f"latency p95 from {latency.name} (sha256 "
-            f"{hashlib.sha256(raw).hexdigest()[:12]}): burst {data['burst']}, "
-            f"concurrency {data['concurrency']}"
+            f"latency from {latency.name} (sha256 "
+            f"{hashlib.sha256(raw).hexdigest()[:12]}), {role}: burst "
+            f"{data['burst']}, concurrency {data['concurrency']}, blended p95 "
+            f"{data['blended_p95_s']:.2f} s; weights by the rule: "
+            f"{data.get('weights_rule', 'not recorded')}"
         )
     report, capped = asyncio.run(
         _tier2(settings, scenarios, runs, prices, p95, latency_note, cap)
