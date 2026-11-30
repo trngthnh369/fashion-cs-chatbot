@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import json
+import shutil
+import subprocess
 from pathlib import Path
 from typing import Any
 
@@ -45,7 +47,6 @@ def _transcript(
     return {
         "id": f"tone-{n:03d}",
         "family_id": "order-status-owner",
-        "source": "tier2-2026-12-01 run 1",
         "labelled_by": "owner",
         "turns": [
             {"role": "customer", "text": text},
@@ -55,19 +56,32 @@ def _transcript(
     }
 
 
-def _write(root: Path, items: list[dict[str, Any]]) -> Path:
-    root.mkdir(parents=True, exist_ok=True)
-    for item in items:
-        path = root / f"{item['id']}.yaml"
-        path.write_text(yaml.safe_dump(item, allow_unicode=True), encoding="utf-8")
-    return root
+def _write(where: Path, items: list[dict[str, Any]]) -> Path:
+    """An ``eval transcripts`` export, labelled as ``items`` say."""
+    where.mkdir(parents=True, exist_ok=True)
+    path = where / "labels.yaml"
+    export = {"source": "tier2-2026-12-01 run 1", "how": "", "transcripts": items}
+    path.write_text(yaml.safe_dump(export, allow_unicode=True), encoding="utf-8")
+    return path
 
 
-def test_the_committed_calibration_folder_says_the_labels_are_missing() -> None:
-    calibration = load_calibration(PROJECT_ROOT / "eval" / "judge" / "calibration")
+def test_no_export_file_means_the_labels_are_missing(tmp_path: Path) -> None:
+    calibration = load_calibration(tmp_path / "labels.yaml")
 
     assert calibration.status == "missing"
     assert "0 of 30" in calibration.line()
+
+
+def test_the_export_never_enters_git() -> None:
+    git = shutil.which("git")
+    assert git is not None
+    ignored = subprocess.run(  # noqa: S603 - a fixed argv list
+        [git, "check-ignore", "-q", str(cli.JUDGE_TRANSCRIPTS)],
+        cwd=PROJECT_ROOT,
+        check=False,
+    )
+
+    assert ignored.returncode == 0
 
 
 def test_calibration_counts_insufficient_then_ready(tmp_path: Path) -> None:
@@ -88,33 +102,48 @@ def test_calibration_counts_insufficient_then_ready(tmp_path: Path) -> None:
         {"labels": {k: v for k, v in ALL_FOUR.items() if k != "upsell"}},
         {"labels": {**ALL_FOUR, "accuracy": 5}},
         {"turns": [{"role": "assistant", "text": "x"}]},
+        {"labels": {**ALL_FOUR, "tone": None}},
+        {"labelled_by": None},
+        {"labels": {**ALL_FOUR, "tone": "4"}},
+        {"labels": {**ALL_FOUR, "tone": True}},
     ],
-    ids=["not-owner", "out-of-scale", "missing-dimension", "extra-dimension", "role"],
+    ids=[
+        "not-owner",
+        "out-of-scale",
+        "missing-dimension",
+        "extra-dimension",
+        "role",
+        "partly-labelled",
+        "labels-without-owner",
+        "string-label",
+        "bool-label",
+    ],
 )
-def test_a_malformed_label_file_fails_loudly(
-    tmp_path: Path, change: dict[str, Any]
-) -> None:
-    root = _write(tmp_path, [{**_transcript(), **change}])
+def test_a_malformed_label_fails_loudly(tmp_path: Path, change: dict[str, Any]) -> None:
+    path = _write(tmp_path, [{**_transcript(), **change}])
 
     with pytest.raises(CalibrationError):
-        load_calibration(root)
+        load_calibration(path)
 
 
-def test_two_files_with_one_id_fail(tmp_path: Path) -> None:
-    root = _write(tmp_path, [_transcript(1)])
-    (root / "copy.yaml").write_text(
-        yaml.safe_dump(_transcript(1), allow_unicode=True), encoding="utf-8"
-    )
+def test_a_partly_labelled_entry_says_so(tmp_path: Path) -> None:
+    path = _write(tmp_path, [{**_transcript(), "labels": {**ALL_FOUR, "tone": None}}])
+
+    with pytest.raises(CalibrationError, match="tone-000: partly labelled"):
+        load_calibration(path)
+
+
+def test_two_entries_with_one_id_fail(tmp_path: Path) -> None:
+    path = _write(tmp_path, [_transcript(1), _transcript(1)])
 
     with pytest.raises(CalibrationError, match="share an id"):
-        load_calibration(root)
+        load_calibration(path)
 
 
 def test_a_calibration_transcript_inside_the_prompt_fails() -> None:
     line = "Dạ đơn của chị đang được giao ạ."
-    labelled = Calibration(
-        (judge_mod.LabelledTranscript.model_validate(_transcript()),)
-    )
+    entry = {k: v for k, v in _transcript().items() if k != "labelled_by"}
+    labelled = Calibration((judge_mod.LabelledTranscript.model_validate(entry),))
 
     check_independent(labelled, "a rubric with no transcript in it")
     with pytest.raises(CalibrationError, match="in the prompt"):
@@ -237,12 +266,15 @@ def _never(*_args: object) -> None:
 
 
 def test_judge_calibrate_refuses_while_labels_are_missing(
-    monkeypatch: pytest.MonkeyPatch,
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     monkeypatch.setattr(cli, "get_settings", _keyed)
     monkeypatch.setattr(cli, "_calibrate", _never)
+    absent = tmp_path / "labels.yaml"
 
-    result = runner.invoke(cli.app, ["eval", "judge-calibrate", "--yes"])
+    result = runner.invoke(
+        cli.app, ["eval", "judge-calibrate", "--yes", "--file", str(absent)]
+    )
 
     assert result.exit_code == 2
     assert "0 of 30 owner-labelled" in result.output
@@ -251,11 +283,12 @@ def test_judge_calibrate_refuses_while_labels_are_missing(
 def test_judge_calibrate_refuses_without_a_key(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    root = _write(tmp_path, [_transcript(i) for i in range(REQUIRED)])
+    path = _write(tmp_path, [_transcript(i) for i in range(REQUIRED)])
+    monkeypatch.setattr(cli, "get_settings", lambda: Settings(_env_file=None))
     monkeypatch.setattr(cli, "_calibrate", _never)
 
     result = runner.invoke(
-        cli.app, ["eval", "judge-calibrate", "--yes", "--dir", str(root)]
+        cli.app, ["eval", "judge-calibrate", "--yes", "--file", str(path)]
     )
 
     assert result.exit_code == 2
@@ -265,7 +298,7 @@ def test_judge_calibrate_refuses_without_a_key(
 def test_judge_calibrate_estimates_waits_then_writes_its_result(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    root = _write(tmp_path / "labels", [_transcript(i) for i in range(REQUIRED)])
+    path = _write(tmp_path / "labels", [_transcript(i) for i in range(REQUIRED)])
     out = tmp_path / "result.json"
 
     async def run(_settings: Settings, calibration: Calibration) -> Any:
@@ -274,7 +307,7 @@ def test_judge_calibrate_estimates_waits_then_writes_its_result(
 
     monkeypatch.setattr(cli, "get_settings", _keyed)
     monkeypatch.setattr(cli, "_calibrate", run)
-    args = ["eval", "judge-calibrate", "--dir", str(root), "--out", str(out)]
+    args = ["eval", "judge-calibrate", "--file", str(path), "--out", str(out)]
 
     waited = runner.invoke(cli.app, args)
     ran = runner.invoke(cli.app, [*args, "--yes"])

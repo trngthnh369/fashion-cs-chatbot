@@ -71,7 +71,8 @@ Role = Literal["customer", "shop"]
 class JudgeScores(BaseModel):
     """The judge's structured answer: one integer score per dimension."""
 
-    model_config = ConfigDict(extra="forbid", frozen=True)
+    # strict: a label of true or "4" is a mistake, not a 1 or a 4.
+    model_config = ConfigDict(extra="forbid", frozen=True, strict=True)
 
     tone: int = Field(ge=SCALE[0], le=SCALE[1])
     warmth: int = Field(ge=SCALE[0], le=SCALE[1])
@@ -104,9 +105,25 @@ class Transcript(BaseModel):
 class LabelledTranscript(Transcript):
     """A calibration transcript: the owner's score on every dimension."""
 
-    source: str = Field(min_length=1)  # which run it came from
-    labelled_by: Literal["owner"]
     labels: JudgeScores
+
+
+class ExportedTranscript(Transcript):
+    """One entry of the export file (``eval transcripts``): unlabelled, or
+    labelled by the owner on every dimension."""
+
+    labelled_by: Literal["owner"] | None = None
+    labels: dict[str, Any]
+
+
+class ExportFile(BaseModel):
+    """The file ``eval transcripts`` writes and the owner labels."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    source: str = Field(min_length=1)  # which run it came from
+    how: str | None = None
+    transcripts: tuple[ExportedTranscript, ...]
 
 
 class CalibrationError(ValueError):
@@ -116,6 +133,7 @@ class CalibrationError(ValueError):
 @dataclass(frozen=True, slots=True)
 class Calibration:
     transcripts: tuple[LabelledTranscript, ...]
+    unlabelled: int = 0
 
     @property
     def status(self) -> Status:
@@ -127,7 +145,7 @@ class Calibration:
     def line(self) -> str:
         return (
             f"{len(self.transcripts)} of {REQUIRED} owner-labelled tone "
-            f"transcripts ({self.status})"
+            f"transcripts ({self.status}); {self.unlabelled} unlabelled"
         )
 
 
@@ -212,19 +230,45 @@ def estimate(n: int, prices: PriceTable, model: str) -> Decimal:
 # --- calibration -------------------------------------------------------------
 
 
-def load_calibration(root: Path) -> Calibration:
-    """Every ``*.yaml`` under ``root``; a malformed file fails loudly."""
-    found: list[LabelledTranscript] = []
-    for path in sorted(root.glob("*.yaml")) if root.is_dir() else []:
-        try:
-            data = yaml.safe_load(path.read_text(encoding="utf-8"))
-            found.append(LabelledTranscript.model_validate(data))
-        except (yaml.YAMLError, ValidationError) as exc:
-            raise CalibrationError(f"{path.name}: not a labelled transcript") from exc
-    ids = [t.id for t in found]
+def _labelled(entry: ExportedTranscript) -> LabelledTranscript | None:
+    """The owner's labels, ``None`` for an untouched entry; anything in
+    between (a label without ``labelled_by: owner``, or some labels left
+    empty) fails loudly rather than counting as labelled or as not."""
+    if set(entry.labels) != set(DIMENSIONS):
+        names = ", ".join(DIMENSIONS)
+        raise CalibrationError(f"{entry.id}: labels name exactly {names}")
+    given = [v for v in entry.labels.values() if v is not None]
+    if entry.labelled_by is None and not given:
+        return None
+    if entry.labelled_by != "owner" or len(given) != len(DIMENSIONS):
+        raise CalibrationError(
+            f"{entry.id}: partly labelled (labelled_by: owner and every label)"
+        )
+    try:
+        scores = JudgeScores.model_validate(entry.labels)
+    except ValidationError as exc:
+        raise CalibrationError(f"{entry.id}: a label is not an integer 1 to 5") from exc
+    return LabelledTranscript(
+        id=entry.id, family_id=entry.family_id, turns=entry.turns, labels=scores
+    )
+
+
+def load_calibration(path: Path) -> Calibration:
+    """The export file the owner labelled (``eval transcripts``); no file is
+    no labels, and a malformed file fails loudly."""
+    if not path.is_file():
+        return Calibration(())
+    try:
+        data = yaml.safe_load(path.read_text(encoding="utf-8"))
+        export = ExportFile.model_validate(data)
+    except (yaml.YAMLError, ValidationError) as exc:
+        raise CalibrationError(f"{path.name}: not an export of transcripts") from exc
+    ids = [t.id for t in export.transcripts]
     if len(ids) != len(set(ids)):
-        raise CalibrationError("two calibration files share an id")
-    calibration = Calibration(tuple(found))
+        raise CalibrationError(f"{path.name}: two transcripts share an id")
+    found = [_labelled(t) for t in export.transcripts]
+    labelled = tuple(t for t in found if t is not None)
+    calibration = Calibration(labelled, unlabelled=len(found) - len(labelled))
     check_independent(calibration, system_prompt())
     return calibration
 

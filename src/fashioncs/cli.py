@@ -959,7 +959,7 @@ async def _cache_smoke(settings: Settings, nodes: Any) -> Any:
         await llm.aclose()
 
 
-JUDGE_LABELS = PROJECT_ROOT / "eval" / "judge" / "calibration"
+JUDGE_TRANSCRIPTS = PROJECT_ROOT / "eval" / "judge" / "transcripts" / "labels.yaml"
 JUDGE_RESULT = PROJECT_ROOT / "eval" / "judge" / "calibration-result.json"
 
 
@@ -969,14 +969,14 @@ def eval_judge_calibrate(
         bool, typer.Option("--yes", help="Spend: one judge call per transcript")
     ] = False,
     labels: Annotated[
-        Path, typer.Option("--dir", help="The owner-labelled transcripts")
-    ] = JUDGE_LABELS,
+        Path, typer.Option("--file", help="The export the owner labelled")
+    ] = JUDGE_TRANSCRIPTS,
     out: Annotated[Path, typer.Option("--out", help="The result JSON")] = JUDGE_RESULT,
 ) -> None:
     """Judge calibration (spends API credit): the judge scores the owner's
-    labelled tone transcripts and the agreement per dimension is written,
-    stamped with the judge's digest. Exit 2: not run (labels missing or
-    malformed, no key, no ``--yes``)."""
+    labelled tone transcripts (the ``eval transcripts`` export) and the
+    agreement per dimension is written, stamped with the judge's digest.
+    Exit 2: not run (labels missing or malformed, no key, no ``--yes``)."""
     from fashioncs.eval.judge import (
         JUDGE_TIER,
         CalibrationError,
@@ -992,7 +992,10 @@ def eval_judge_calibrate(
         raise typer.Exit(2) from exc
     typer.echo(f"calibration: {calibration.line()}")
     if calibration.status != "ready":
-        typer.echo("eval judge-calibrate not run: the owner's labels come first")
+        typer.echo(
+            "eval judge-calibrate not run: the owner's labels come first "
+            "(eval/judge/README.md)"
+        )
         raise typer.Exit(2)
     settings = get_settings()
     if settings.anthropic_api_key is None:
@@ -1043,6 +1046,96 @@ async def _calibrate(settings: Settings, calibration: Any) -> Any:
         await llm.aclose()
 
 
+@eval_app.command("transcripts")
+def eval_transcripts(
+    runs: Annotated[int, typer.Option("--runs", min=1, help="Runs per variant")] = 1,
+    yes: Annotated[
+        bool, typer.Option("--yes", help="Spend: the bot and the simulated customer")
+    ] = False,
+    out: Annotated[
+        Path, typer.Option("--out", help="The export file (gitignored)")
+    ] = JUDGE_TRANSCRIPTS,
+) -> None:
+    """Transcripts for the owner's tone labels (spends API credit): the
+    coverage set played as ``eval local`` plays it, each conversation written
+    to one YAML file with an empty label column, and no report. Simulated
+    customers on synthetic data only: it refuses any database but the local
+    ``*_eval_test`` one. Exit 2: not run (the file exists, no key, no
+    ``--yes``, a refused database); 1: stopped at the spend cap (what ran is
+    written)."""
+    from fashioncs.data.dataset import vn_date
+    from fashioncs.demo import DemoRefused
+    from fashioncs.eval.families import counts, coverage_set
+    from fashioncs.eval.judge import REQUIRED
+    from fashioncs.eval.judge_tier2 import ExportRefused, write_transcripts
+    from fashioncs.eval.tier2 import CAP_FACTOR, estimate
+    from fashioncs.knowledge.normalize import load_teencode
+    from fashioncs.llm.pricing import load_prices
+
+    if out.exists():
+        typer.echo(
+            f"eval transcripts not run: {out} exists (it may hold the owner's "
+            "labels); move it first"
+        )
+        raise typer.Exit(2)
+    settings = get_settings()
+    if settings.anthropic_api_key is None:
+        typer.echo("eval transcripts not run: no model key in .env (owner checklist)")
+        raise typer.Exit(2)
+    teencode = load_teencode(settings.knowledge_dir / "teencode.yaml")
+    scenarios = coverage_set(FAMILIES, teencode)
+    prices = load_prices()
+    shown = counts(scenarios)
+    typer.echo(
+        f"coverage set: {shown['families']} families, {shown['variants']} variants, "
+        f"{runs} runs each"
+    )
+    planned = estimate(scenarios, runs, prices, settings.llm_fast_model)
+    cap = planned.total_usd * CAP_FACTOR
+    typer.echo(f"estimate: {planned.line()}; it stops past USD {cap:.2f}")
+    if not yes:
+        typer.echo("eval transcripts not run: add --yes to spend it")
+        raise typer.Exit(2)
+    try:
+        collected, capped = asyncio.run(
+            _transcripts(settings, scenarios, runs, prices, cap)
+        )
+    except (ExportRefused, DemoRefused) as exc:
+        typer.echo(f"eval transcripts not run: {exc}")
+        raise typer.Exit(2) from exc
+    source = (
+        f"tier2-{vn_date(datetime.now(UTC)).isoformat()} on {_revision()}, "
+        f"{runs} run(s) per variant{', stopped at the spend cap' if capped else ''}"
+    )
+    write_transcripts(out, collected, source)
+    typer.echo(
+        f"transcripts: {len(collected)} written to {out}, unlabelled; the owner "
+        f"labels at least {REQUIRED} (eval/judge/README.md)"
+    )
+    if capped:
+        typer.echo(f"eval transcripts stopped: {capped}")
+        raise typer.Exit(1)
+
+
+async def _transcripts(
+    settings: Settings, scenarios: list[Any], runs: int, prices: Any, cap: Any
+) -> tuple[list[Any], str | None]:
+    """The Tier 2 run with the transcript collector, which refuses before any
+    conversation unless the run's engine is the local eval database."""
+    from fashioncs.eval.judge_tier2 import TranscriptCollector
+
+    made: list[TranscriptCollector] = []
+
+    def collector(engine: Any) -> TranscriptCollector:
+        made.append(TranscriptCollector(engine))
+        return made[0]
+
+    _results, capped = await _run_tier2(
+        settings, scenarios, runs, prices, cap, collector
+    )
+    return made[0].collected, capped
+
+
 @eval_app.command("local")
 def eval_local(
     runs: Annotated[int, typer.Option("--runs", min=1, help="Runs per variant")] = 3,
@@ -1056,6 +1149,10 @@ def eval_local(
     out_dir: Annotated[
         Path, typer.Option("--out-dir", help="Where the report pair is written")
     ] = PROJECT_ROOT / "eval" / "reports",
+    judge: Annotated[
+        bool,
+        typer.Option("--judge", help="Also score each conversation with the judge"),
+    ] = False,
 ) -> None:
     """Tier 2 (spends API credit): every coverage-set variant ``--runs`` times,
     a simulated customer against the bot's real model, graded like Tier 1.
@@ -1063,7 +1160,10 @@ def eval_local(
     measured spend passes ``CAP_FACTOR`` times the estimate. Exit 2: not run
     (no key, no ``--yes``, a latency file not of the committed protocol); 1: a
     failing scenario, nothing graded, or stopped at the cap (the report is
-    written; a capped one as ``-capped``, never a baseline)."""
+    written; a capped one as ``-capped``, never a baseline). ``--judge`` needs
+    a calibration result for the current judge (``eval judge-calibrate``); its
+    scores go to their own file, never into the report's verdicts or rates,
+    and its spend counts toward the cap."""
     from fashioncs.eval.families import counts, coverage_set
     from fashioncs.eval.latency import LatencyFileError, gated_p95
     from fashioncs.eval.tier2 import CAP_FACTOR, estimate
@@ -1083,7 +1183,10 @@ def eval_local(
         f"{runs} runs each"
     )
     planned = estimate(scenarios, runs, prices, settings.llm_fast_model)
-    cap = planned.total_usd * CAP_FACTOR
+    total = planned.total_usd
+    if judge:
+        total += _judge_estimate(settings, runs * len(scenarios), prices)
+    cap = total * CAP_FACTOR
     typer.echo(f"estimate: {planned.line()}; it stops past USD {cap:.2f}")
     if not yes:
         typer.echo("eval local not run: add --yes to spend it")
@@ -1106,12 +1209,42 @@ def eval_local(
             f"{data.get('weights_rule', 'not recorded')}"
         )
     report, capped = asyncio.run(
-        _tier2(settings, scenarios, runs, prices, p95, latency_note, cap)
+        _tier2(
+            settings, scenarios, runs, prices, p95, latency_note, cap, judge, out_dir
+        )
     )
     _write_report(report, out_dir, "-capped" if capped else "")
     if capped:
         typer.echo(f"eval local stopped: {capped}")
         raise typer.Exit(1)
+
+
+def _judge_estimate(settings: Settings, conversations: int, prices: Any) -> Any:
+    """Refuses (exit 2) without a calibration result for the current judge;
+    otherwise prints and returns the judge's estimate."""
+    from fashioncs.eval.judge import JUDGE_TIER
+    from fashioncs.eval.judge import estimate as judge_estimate
+    from fashioncs.eval.judge_tier2 import refusal
+
+    model = _model_for(settings, JUDGE_TIER)
+    try:
+        result = json.loads(JUDGE_RESULT.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        result = None
+    reason = refusal(result, model)
+    if reason is not None:
+        typer.echo(f"eval local not run: --judge: {reason}")
+        raise typer.Exit(2)
+    spend = judge_estimate(conversations, prices, model)
+    typer.echo(
+        f"judge: {conversations} conversations, about USD {spend:.2f} on {model}"
+    )
+    return spend
+
+
+def _write_json(path: Path, data: Any) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(data, indent=1), encoding="utf-8")
 
 
 def _write_report(report: Any, out_dir: Path, suffix: str = "") -> None:
@@ -1150,70 +1283,54 @@ async def _tier2(
     p95: float | None,
     latency_note: str | None,
     cap: Any,
+    judge_on: bool = False,
+    out_dir: Path | None = None,
 ) -> tuple[Any, str | None]:
-    """The Tier 2 run on its own database (``eval.tier2``), then its report,
-    and why it stopped early (the spend cap), if it did."""
+    """The Tier 2 run, then its report, and why it stopped early (the spend
+    cap), if it did. With ``judge_on`` the judge scores each conversation into
+    its own file beside the report (``eval.judge_tier2``)."""
     from fashioncs.data.dataset import vn_date
-    from fashioncs.data.generate import generate
-    from fashioncs.data.load import load_dataset
-    from fashioncs.db.engine import create_engine, create_session_factory, warm_up
-    from fashioncs.demo import ensure_database, migrate
     from fashioncs.eval.applicability_eval import measure
+    from fashioncs.eval.judge import JUDGE_TIER
+    from fashioncs.eval.judge_tier2 import Tier2Judge
+    from fashioncs.eval.judge_tier2 import summary as judge_summary
     from fashioncs.eval.known_gaps import load_known_gaps
     from fashioncs.eval.labels import TIER2_LABEL
     from fashioncs.eval.oracle.claims import VALUE_KINDS
-    from fashioncs.eval.oracle.facts import Oracle
     from fashioncs.eval.report import TIER2_NOT_MEASURED, Report, ScenarioRecord
-    from fashioncs.eval.scenario_run import EvalWorld
     from fashioncs.eval.simulator import summary
-    from fashioncs.eval.tier2 import EVAL_DB, SpendCapReached, run_tier2
-    from fashioncs.knowledge.normalize import load_teencode
     from fashioncs.knowledge.sources import load_knowledge
     from fashioncs.llm.anthropic_client import AnthropicLLM
-    from fashioncs.production import build_llm
 
-    local = settings.model_copy(update={"postgres_db": EVAL_DB})
-    await ensure_database(local)
-    await asyncio.to_thread(migrate, local)
-    knowledge = load_knowledge(local.knowledge_dir)
-    dataset = generate(knowledge)
-    engine = create_engine(local)
-    bot, customer = build_llm(local), AnthropicLLM(local)
+    made = vn_date(datetime.now(UTC))
+    judge_llm = AnthropicLLM(settings) if judge_on else None
+    hook = Tier2Judge(judge_llm, prices) if judge_llm is not None else None
     try:
-        await load_dataset(engine, dataset)
-        await warm_up(engine)
-        world = EvalWorld(
-            local,
-            create_session_factory(engine),
-            knowledge,
-            dataset,
-            load_teencode(local.knowledge_dir / "teencode.yaml"),
-            Oracle(dataset.tables, knowledge, local.stock_low_max),
+        results, capped = await _run_tier2(
+            settings,
+            scenarios,
+            runs,
+            prices,
+            cap,
+            None if hook is None else (lambda _engine: hook),
         )
-        capped = None
-        try:
-            results = await run_tier2(
-                world,
-                engine,
-                scenarios,
-                customer,
-                bot,
-                prices,
-                runs,
-                lambda r: typer.echo(f"{r.scenario.id} run {r.run}: {r.verdict.ok}"),
-                cap,
-            )
-        except SpendCapReached as exc:
-            results, capped = exc.results, str(exc)
     finally:
-        await bot.aclose()
-        await customer.aclose()
-        await engine.dispose()
+        if judge_llm is not None:
+            await judge_llm.aclose()
     notes = tuple(n for n in (latency_note, capped) if n is not None)
     if capped:
         notes += ("stopped at the spend cap: a partial run, never a baseline",)
+    if hook is not None and out_dir is not None:
+        name = f"tier2-{made.isoformat()}{'-capped' if capped else ''}-judge.json"
+        data = judge_summary(hook.judged, _model_for(settings, JUDGE_TIER))
+        await asyncio.to_thread(_write_json, out_dir / name, data)
+        notes += (
+            f"judge scores in {name}: a secondary grader, reported, never gated, "
+            "never a verdict",
+        )
+    knowledge = load_knowledge(settings.knowledge_dir)
     report = Report(
-        made=vn_date(datetime.now(UTC)),
+        made=made,
         revision=_revision(),
         plan_revision=_git("log", "-1", "--format=%h", "--", PLAN_DIR),
         records=tuple(ScenarioRecord.of_sim(r) for r in results),
@@ -1230,6 +1347,72 @@ async def _tier2(
         notes=notes,
     )
     return report, capped
+
+
+async def _run_tier2(
+    settings: Settings,
+    scenarios: list[Any],
+    runs: int,
+    prices: Any,
+    cap: Any,
+    make_after: Callable[[Any], Any] | None = None,
+) -> tuple[list[Any], str | None]:
+    """The Tier 2 run on its own database (``eval.tier2``): its results and
+    why it stopped early (the spend cap), if it did. ``make_after`` is built
+    on the run's engine before any conversation (the judge, the transcript
+    collector) and runs after each one."""
+    from fashioncs.data.generate import generate
+    from fashioncs.data.load import load_dataset
+    from fashioncs.db.engine import create_engine, create_session_factory, warm_up
+    from fashioncs.demo import ensure_database, migrate
+    from fashioncs.eval.oracle.facts import Oracle
+    from fashioncs.eval.scenario_run import EvalWorld
+    from fashioncs.eval.tier2 import EVAL_DB, SpendCapReached, run_tier2
+    from fashioncs.knowledge.normalize import load_teencode
+    from fashioncs.knowledge.sources import load_knowledge
+    from fashioncs.llm.anthropic_client import AnthropicLLM
+    from fashioncs.production import build_llm
+
+    local = settings.model_copy(update={"postgres_db": EVAL_DB})
+    await ensure_database(local)
+    await asyncio.to_thread(migrate, local)
+    knowledge = load_knowledge(local.knowledge_dir)
+    dataset = generate(knowledge)
+    engine = create_engine(local)
+    bot, customer = build_llm(local), AnthropicLLM(local)
+    capped = None
+    try:
+        after = make_after(engine) if make_after is not None else None
+        await load_dataset(engine, dataset)
+        await warm_up(engine)
+        world = EvalWorld(
+            local,
+            create_session_factory(engine),
+            knowledge,
+            dataset,
+            load_teencode(local.knowledge_dir / "teencode.yaml"),
+            Oracle(dataset.tables, knowledge, local.stock_low_max),
+        )
+        try:
+            results = await run_tier2(
+                world,
+                engine,
+                scenarios,
+                customer,
+                bot,
+                prices,
+                runs,
+                lambda r: typer.echo(f"{r.scenario.id} run {r.run}: {r.verdict.ok}"),
+                cap,
+                after,
+            )
+        except SpendCapReached as exc:
+            results, capped = exc.results, str(exc)
+    finally:
+        await bot.aclose()
+        await customer.aclose()
+        await engine.dispose()
+    return results, capped
 
 
 # --- staff (Phase 5: takeover, release, alerts, replies, the stale sweep) ------------

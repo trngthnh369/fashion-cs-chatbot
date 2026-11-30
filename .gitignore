@@ -22,3 +22,4 @@ plans/**/*.html
 *.sql.gz
 node_modules/
 dist/
+eval/judge/transcripts/

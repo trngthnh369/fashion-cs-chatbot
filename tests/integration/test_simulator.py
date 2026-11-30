@@ -18,11 +18,13 @@ from fashioncs.engine.understanding import (
 )
 from fashioncs.eval.applicability_eval import measure
 from fashioncs.eval.families import SimScenario, load_family, variants
+from fashioncs.eval.judge import DIMENSIONS, JudgeScores
+from fashioncs.eval.judge_tier2 import Tier2Judge
 from fashioncs.eval.labels import TIER2_LABEL
 from fashioncs.eval.report import TIER2_NOT_MEASURED, Report, ScenarioRecord
 from fashioncs.eval.scenario_run import EvalWorld
 from fashioncs.eval.scenarios import ScriptedUnderstanding
-from fashioncs.eval.simulator import CustomerMove, run_simulated
+from fashioncs.eval.simulator import CustomerMove, SimResult, run_simulated
 from fashioncs.eval.tier2 import SpendCapReached, run_tier2
 from fashioncs.llm.fake import FakeLLM
 from fashioncs.llm.port import LLMRefused
@@ -206,3 +208,43 @@ async def test_tier2_stops_once_the_spend_passes_the_cap(
         )
 
     assert len(stopped.value.results) == 1
+
+
+async def test_tier2_counts_the_judge_spend_in_the_cap_and_keeps_verdicts(
+    world: EvalWorld, seeded_engine: AsyncEngine
+) -> None:
+    lowest = JudgeScores.model_validate(dict.fromkeys(DIMENSIONS, 1))
+    hook = Tier2Judge(FakeLLM(script=[lowest] * 3), PRICES)
+
+    async def judged(result: SimResult) -> Decimal:
+        await hook(result)
+        return Decimal("0.6")  # FakeLLM spends nothing; the judge here does
+
+    customer = FakeLLM(
+        script=[CustomerMove(message="4 số cuối là 1234", done=True)] * 3
+    )
+    bot = FakeLLM(
+        script=[
+            _status(order_id="LS-90003"),
+            _status(order_id="LS-90003", phone_last4="1234"),
+        ]
+        * 3
+    )
+
+    with pytest.raises(SpendCapReached) as stopped:
+        await run_tier2(
+            world,
+            seeded_engine,
+            [_variant(world, "plain")] * 3,
+            customer,
+            bot,
+            PRICES,
+            runs=1,
+            cap_usd=Decimal("1.0"),
+            after=judged,
+        )
+
+    # 0.6 after the first conversation, 1.2 after the second: past the cap.
+    assert len(stopped.value.results) == 2
+    assert [r.verdict.ok for r in stopped.value.results] == [True, True]
+    assert [j.scores for j in hook.judged] == [lowest, lowest]

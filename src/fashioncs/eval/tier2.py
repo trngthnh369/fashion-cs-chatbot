@@ -25,7 +25,7 @@ spend per conversation, and the simulator's apart.
 from __future__ import annotations
 
 import re
-from collections.abc import Callable, Sequence
+from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass
 from decimal import Decimal
 
@@ -133,11 +133,14 @@ async def run_tier2(
     runs: int = RUNS,
     progress: Callable[[SimResult], None] | None = None,
     cap_usd: Decimal | None = None,
+    after: Callable[[SimResult], Awaitable[Decimal]] | None = None,
 ) -> list[SimResult]:
     """Every variant ``runs`` times, one conversation at a time, each on a
     cleared database (shared limits never carry over). Past ``cap_usd`` of
     measured spend (the bot's and the simulator's) it stops with
-    ``SpendCapReached``: the estimate is a plan, the cap is the limit."""
+    ``SpendCapReached``: the estimate is a plan, the cap is the limit.
+    ``after`` runs on each result (the judge, ``eval.judge_tier2``) and
+    returns what it spent, which the cap counts too."""
     if runs < 1:
         raise ValueError("runs is at least 1")
     results: list[SimResult] = []
@@ -148,6 +151,8 @@ async def run_tier2(
             result = await run_simulated(world, scenario, customer, bot, run, prices)
             results.append(result)
             spent += result.bot_cost_usd + result.sim_cost_usd
+            if after is not None:
+                spent += await after(result)
             if progress is not None:
                 progress(result)
             if cap_usd is not None and spent > cap_usd:
