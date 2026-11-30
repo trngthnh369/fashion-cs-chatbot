@@ -181,21 +181,27 @@ def _conversation(history: Sequence[tuple[str, str]]) -> str:
     return f"<conversation>\n{body}\n</conversation>"
 
 
+def build_request(
+    scenario: SimScenario, history: Sequence[tuple[str, str]]
+) -> LLMRequest:
+    """The cached prefix (``system_prompt``), then who the customer is and
+    the conversation so far."""
+    return LLMRequest(
+        system=system_prompt(),
+        messages=(Message("user", f"{_you(scenario)}\n{_conversation(history)}"),),
+        tier=Tier.FAST,
+        max_tokens=SIM_MAX_TOKENS,
+        timeout_s=SIM_TIMEOUT_S,
+    )
+
+
 @dataclass
 class SimulatedCustomer:
     scenario: SimScenario
     llm: LLMClient
 
     async def next_move(self, history: Sequence[tuple[str, str]]) -> CustomerMove:
-        request = LLMRequest(
-            system=system_prompt(),
-            messages=(
-                Message("user", f"{_you(self.scenario)}\n{_conversation(history)}"),
-            ),
-            tier=Tier.FAST,
-            max_tokens=SIM_MAX_TOKENS,
-            timeout_s=SIM_TIMEOUT_S,
-        )
+        request = build_request(self.scenario, history)
         try:
             move = (await self.llm.structured(request, CustomerMove)).content
         except LLMRefused as exc:

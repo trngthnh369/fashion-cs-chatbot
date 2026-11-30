@@ -896,6 +896,153 @@ async def _latency(settings: Settings, protocol: Any, burst: str, n: int) -> Any
     return results(run, protocol, LATENCY_PROTOCOL)
 
 
+@eval_app.command("cache-smoke")
+def eval_cache_smoke(
+    yes: Annotated[bool, typer.Option("--yes", help="Spend: two calls a node")] = False,
+    out: Annotated[
+        Path, typer.Option("--out", help="The smoke run's JSON")
+    ] = PROJECT_ROOT / "eval" / "reports" / "cache-smoke.json",
+) -> None:
+    """Prompt-cache smoke test (spends API credit): each node whose prefix is
+    meant to cache, called twice through its own request builder with
+    different customer text; the second call must read the cache. Exit 2: not
+    run (no key, no ``--yes``); 1: a node did not read its cache."""
+    from fashioncs.eval.cache_smoke import estimate
+    from fashioncs.llm.port import Tier
+    from fashioncs.llm.pricing import load_prices
+
+    settings = get_settings()
+    if settings.anthropic_api_key is None:
+        typer.echo("eval cache-smoke not run: no model key in .env (owner checklist)")
+        raise typer.Exit(2)
+    nodes = _cache_nodes(settings)
+    models = {
+        Tier.FAST: settings.llm_fast_model,
+        Tier.STRONG: settings.llm_strong_model,
+    }
+    spend = estimate(nodes, load_prices(), models)
+    typer.echo(f"estimate: at most USD {spend:.4f} for {2 * len(nodes)} calls")
+    if not yes:
+        typer.echo("eval cache-smoke not run: add --yes to spend it")
+        raise typer.Exit(2)
+    data = asyncio.run(_cache_smoke(settings, nodes))
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(json.dumps(data, indent=1), encoding="utf-8")
+    for node in data["nodes"]:
+        typer.echo(
+            f"{node['node']}: {node['outcome']} (prefix {node['prefix_bytes']} "
+            f"bytes, cache reads {node['cache_read_tokens']}, writes "
+            f"{node['cache_write_tokens']})"
+        )
+    typer.echo(f"cache smoke: {'passed' if data['passed'] else 'failed'}; {out}")
+    if not data["passed"]:
+        raise typer.Exit(1)
+
+
+def _cache_nodes(settings: Settings) -> Any:
+    from fashioncs.eval.cache_smoke import cached_nodes
+    from fashioncs.eval.families import coverage_set
+    from fashioncs.knowledge.normalize import load_teencode
+
+    teencode = load_teencode(settings.knowledge_dir / "teencode.yaml")
+    return cached_nodes(coverage_set(FAMILIES, teencode)[0])
+
+
+async def _cache_smoke(settings: Settings, nodes: Any) -> Any:
+    from fashioncs.eval.cache_smoke import results, smoke
+    from fashioncs.llm.anthropic_client import AnthropicLLM
+
+    llm = AnthropicLLM(settings)
+    try:
+        return results(await smoke(llm, nodes))
+    finally:
+        await llm.aclose()
+
+
+JUDGE_LABELS = PROJECT_ROOT / "eval" / "judge" / "calibration"
+JUDGE_RESULT = PROJECT_ROOT / "eval" / "judge" / "calibration-result.json"
+
+
+@eval_app.command("judge-calibrate")
+def eval_judge_calibrate(
+    yes: Annotated[
+        bool, typer.Option("--yes", help="Spend: one judge call per transcript")
+    ] = False,
+    labels: Annotated[
+        Path, typer.Option("--dir", help="The owner-labelled transcripts")
+    ] = JUDGE_LABELS,
+    out: Annotated[Path, typer.Option("--out", help="The result JSON")] = JUDGE_RESULT,
+) -> None:
+    """Judge calibration (spends API credit): the judge scores the owner's
+    labelled tone transcripts and the agreement per dimension is written,
+    stamped with the judge's digest. Exit 2: not run (labels missing or
+    malformed, no key, no ``--yes``)."""
+    from fashioncs.eval.judge import (
+        JUDGE_TIER,
+        CalibrationError,
+        estimate,
+        load_calibration,
+    )
+    from fashioncs.llm.pricing import load_prices
+
+    try:
+        calibration = load_calibration(labels)
+    except CalibrationError as exc:
+        typer.echo(f"eval judge-calibrate not run: {exc}")
+        raise typer.Exit(2) from exc
+    typer.echo(f"calibration: {calibration.line()}")
+    if calibration.status != "ready":
+        typer.echo("eval judge-calibrate not run: the owner's labels come first")
+        raise typer.Exit(2)
+    settings = get_settings()
+    if settings.anthropic_api_key is None:
+        typer.echo(
+            "eval judge-calibrate not run: no model key in .env (owner checklist)"
+        )
+        raise typer.Exit(2)
+    model = _model_for(settings, JUDGE_TIER)
+    spend = estimate(len(calibration.transcripts), load_prices(), model)
+    typer.echo(f"estimate: about USD {spend:.2f} on {model}")
+    if not yes:
+        typer.echo("eval judge-calibrate not run: add --yes to spend it")
+        raise typer.Exit(2)
+    data = asyncio.run(_calibrate(settings, calibration))
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(json.dumps(data, indent=1), encoding="utf-8")
+    for name, a in data["agreement"].items():
+        typer.echo(
+            f"{name}: exact {a['exact']}, within one {a['within_one']}, "
+            f"kappa {a['quadratic_weighted_kappa']} (n {a['n']})"
+        )
+    typer.echo(
+        f"judge {data['judge_digest']}: {data['scored']} scored, "
+        f"{len(data['excluded'])} excluded; no threshold, the owner decides; {out}"
+    )
+
+
+def _model_for(settings: Settings, tier: Any) -> str:
+    from fashioncs.llm.port import Tier
+
+    return {
+        Tier.FAST: settings.llm_fast_model,
+        Tier.STRONG: settings.llm_strong_model,
+    }[tier]
+
+
+async def _calibrate(settings: Settings, calibration: Any) -> Any:
+    from fashioncs.eval.judge import JUDGE_TIER, calibrate
+    from fashioncs.llm.anthropic_client import AnthropicLLM
+    from fashioncs.llm.pricing import load_prices
+
+    llm = AnthropicLLM(settings)
+    try:
+        return await calibrate(
+            llm, calibration, _model_for(settings, JUDGE_TIER), load_prices()
+        )
+    finally:
+        await llm.aclose()
+
+
 @eval_app.command("local")
 def eval_local(
     runs: Annotated[int, typer.Option("--runs", min=1, help="Runs per variant")] = 3,

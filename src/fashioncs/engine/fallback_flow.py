@@ -167,8 +167,10 @@ async def _run(call: ToolCall, tools: ToolGateway, seen: _Seen) -> ToolOutcome:
     return ToolOutcome(call.call_id, f"<tool_result>{content}</tool_result>")
 
 
-def _request(u: Understanding, extra: str | None = None) -> LLMRequest:
-    body = f"<customer>{_escape(u.text, MAX_MESSAGE_CHARS)}</customer>"
+def build_request(text: str, extra: str | None = None) -> LLMRequest:
+    """The cached prefix (``system_prompt``) and the customer text after it;
+    ``extra`` is the final-answer turn after the tool loop."""
+    body = f"<customer>{_escape(text, MAX_MESSAGE_CHARS)}</customer>"
     messages = [Message("user", body)]
     if extra is not None:
         messages.append(Message("assistant", "Tool calls done."))
@@ -231,12 +233,15 @@ async def general_fallback(
         for _ in range(MAX_TOOL_CALLS):
             if seen.calls >= MAX_TOOL_CALLS:
                 break
-            turn = (await llm.tool_step(_request(u), TOOLS, tuple(steps))).content
+            request = build_request(u.text)
+            turn = (await llm.tool_step(request, TOOLS, tuple(steps))).content
             if not turn.calls:
                 break
             outcomes = [await _run(c, tools, seen) for c in turn.calls]
             steps.append(ToolStep(turn=turn, outcomes=tuple(outcomes)))
-        final = await llm.structured(_request(u, _findings(seen)), FallbackAnswer)
+        final = await llm.structured(
+            build_request(u.text, _findings(seen)), FallbackAnswer
+        )
     except LLMError as exc:
         log.warning("fallback_unavailable", error=type(exc).__name__)
         return FlowResult(flow, (), "unavailable")
