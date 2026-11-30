@@ -164,13 +164,26 @@ def digest(model: str) -> str:
 
 
 def transcript_block(transcript: Transcript) -> str:
-    """The conversation as inert data, each turn's role written by code."""
+    """The conversation as inert data, each turn's role written by code. Past
+    ``MAX_TRANSCRIPT_CHARS`` whole turns are dropped from the middle, never
+    part of one: the opening (the address register) and the end (the
+    resolution) stay."""
     turns = [
         f'<turn role="{t.role}">'
         f"{html.escape(t.text[:MAX_TURN_CHARS], quote=False)}</turn>"
         for t in transcript.turns
     ]
-    body = "\n".join(turns)[-MAX_TRANSCRIPT_CHARS:]
+    first, rest = turns[0], turns[1:]
+    budget = MAX_TRANSCRIPT_CHARS - len(first)
+    tail: list[str] = []
+    for turn in reversed(rest):
+        if len(turn) + 1 > budget:
+            break
+        tail.append(turn)
+        budget -= len(turn) + 1
+    cut = len(rest) - len(tail)
+    marker = [f'<cut turns="{cut}"/>'] if cut else []
+    body = "\n".join([first, *marker, *reversed(tail)])
     return f"<transcript>\n{body}\n</transcript>"
 
 
@@ -212,6 +225,15 @@ async def judge(llm: LLMClient, transcript: Transcript) -> Judged:
             transcript.id, transcript.family_id, result.content, None, result.usage
         )
     return Judged(transcript.id, transcript.family_id, None, reason, None)
+
+
+def spend(judged: Judged, prices: PriceTable, model: str) -> Decimal:
+    """What one judge call cost. A call that returned no usage (refused,
+    invalid, truncated, an error) is charged at the estimate: the model may
+    have been billed, and the spend cap must not see it as free."""
+    if judged.usage is not None:
+        return cost_usd(judged.usage, prices)
+    return estimate(1, prices, model)
 
 
 def estimate(n: int, prices: PriceTable, model: str) -> Decimal:
@@ -347,7 +369,8 @@ async def calibrate(
     llm: LLMClient, calibration: Calibration, model: str, prices: PriceTable
 ) -> dict[str, Any]:
     """Judge every calibration transcript and report agreement with the owner.
-    The result never holds transcript text or the judge's raw answer."""
+    The result never holds transcript text or the judge's raw answer; it is
+    ``ready`` only when at least ``REQUIRED`` transcripts were scored."""
     by_id = {t.id: t for t in calibration.transcripts}
     judged = [await judge(llm, t) for t in calibration.transcripts]
     scored = [j for j in judged if j.scores is not None]
@@ -361,13 +384,14 @@ async def calibrate(
         ).as_dict()
         for d in DIMENSIONS
     }
-    spent = sum(
-        (cost_usd(j.usage, prices) for j in judged if j.usage is not None), Decimal(0)
-    )
+    spent = sum((spend(j, prices, model) for j in judged), Decimal(0))
+    # Ready means the judge scored the full set: a judge that refused or broke
+    # on the labels has not been calibrated, however many labels there are.
+    ready = calibration.status == "ready" and len(scored) >= REQUIRED
     return {
         "judge_digest": digest(model),
         "model": model,
-        "status": calibration.status,
+        "status": "ready" if ready else "incomplete",
         "labelled": len(calibration.transcripts),
         "required": REQUIRED,
         "scored": len(scored),

@@ -214,7 +214,7 @@ async def test_tier2_counts_the_judge_spend_in_the_cap_and_keeps_verdicts(
     world: EvalWorld, seeded_engine: AsyncEngine
 ) -> None:
     lowest = JudgeScores.model_validate(dict.fromkeys(DIMENSIONS, 1))
-    hook = Tier2Judge(FakeLLM(script=[lowest] * 3), PRICES)
+    hook = Tier2Judge(FakeLLM(script=[lowest] * 3), PRICES, "fake-llm")
 
     async def judged(result: SimResult) -> Decimal:
         await hook(result)

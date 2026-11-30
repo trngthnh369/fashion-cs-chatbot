@@ -10,7 +10,7 @@ import pytest
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncEngine
 
-from fashioncs.config import PROJECT_ROOT
+from fashioncs.config import PROJECT_ROOT, Settings
 from fashioncs.data.dataset import Dataset
 from fashioncs.db.conversations import conversation_id_for
 from fashioncs.db.engine import create_session_factory
@@ -33,6 +33,24 @@ PROTOCOL_PATH = PROJECT_ROOT / "eval" / "latency_protocol.yaml"
 FAST_SEND = SendProfile(p50_ms=20, p95_ms=60)
 
 
+def _settings(run: str, budgets: dict[str, float], **extra: object) -> Settings:
+    """The demo's settings on the behaviour budget (conftest,
+    ``BEHAVIOUR_TIMEOUT_S``): these tests check the path, not the tool
+    budgets, and a slow shared Docker VM turned a lookup silent."""
+    return demo_settings(run, "fashioncs_test").model_copy(update={**budgets, **extra})
+
+
+def test_the_latency_tests_run_on_the_behaviour_budget(
+    behaviour_budgets: dict[str, float],
+) -> None:
+    used = _settings("budget", behaviour_budgets, ingress_debounce_ms=100)
+
+    assert used.tool_read_timeout_s == behaviour_budgets["tool_read_timeout_s"]
+    assert used.tool_write_timeout_s == behaviour_budgets["tool_write_timeout_s"]
+    assert used.ingress_debounce_ms == 100
+    assert demo_settings("budget", "fashioncs_test").tool_read_timeout_s == 0.5
+
+
 def _status(**entities: str) -> object:
     return ScriptedUnderstanding(
         intents=(IntentScore(name=Intent.ORDER_STATUS, confidence=0.9),),
@@ -41,9 +59,12 @@ def _status(**entities: str) -> object:
 
 
 async def test_a_quick_burst_is_one_reply_and_every_turn_has_a_span(
-    seeded_engine: AsyncEngine, knowledge: KnowledgeBase, dataset: Dataset
+    seeded_engine: AsyncEngine,
+    knowledge: KnowledgeBase,
+    dataset: Dataset,
+    behaviour_budgets: dict[str, float],
 ) -> None:
-    settings = demo_settings("lattest", "fashioncs_test")
+    settings = _settings("lattest", behaviour_budgets)
     teencode = load_teencode(settings.knowledge_dir / "teencode.yaml")
     family = PROJECT_ROOT / "eval/families/order_status/stranger-wrong-tail.yaml"
     (plain,) = [
@@ -109,9 +130,12 @@ def _plain(name: str, teencode: object) -> object:
 
 
 async def test_an_owner_family_runs_on_the_owners_psid(
-    seeded_engine: AsyncEngine, knowledge: KnowledgeBase, dataset: Dataset
+    seeded_engine: AsyncEngine,
+    knowledge: KnowledgeBase,
+    dataset: Dataset,
+    behaviour_budgets: dict[str, float],
 ) -> None:
-    settings = demo_settings("latowner", "fashioncs_test")
+    settings = _settings("latowner", behaviour_budgets)
     teencode = load_teencode(settings.knowledge_dir / "teencode.yaml")
     owner = replace(_plain("status-owner-sees-status", teencode), max_turns=1)  # type: ignore[type-var]
     protocol = load_protocol(PROTOCOL_PATH).model_copy(
@@ -149,17 +173,20 @@ async def test_an_owner_family_runs_on_the_owners_psid(
 
 
 async def test_a_burst_past_the_debounce_cap_is_timed_to_its_last_reply(
-    seeded_engine: AsyncEngine, knowledge: KnowledgeBase, dataset: Dataset
+    seeded_engine: AsyncEngine,
+    knowledge: KnowledgeBase,
+    dataset: Dataset,
+    behaviour_budgets: dict[str, float],
 ) -> None:
     # Shortened debounce and gap: the same shape as over_the_cap, in seconds.
     # The gap outlasts the loop's tick, so part one is answered before part two
     # arrives (a shorter one is superseded: one reply, which is right too).
-    settings = demo_settings("latcap", "fashioncs_test").model_copy(
-        update={
-            "ingress_debounce_ms": 100,
-            "ingress_debounce_greeting_ms": 100,
-            "ingress_debounce_max_ms": 200,
-        }
+    settings = _settings(
+        "latcap",
+        behaviour_budgets,
+        ingress_debounce_ms=100,
+        ingress_debounce_greeting_ms=100,
+        ingress_debounce_max_ms=200,
     )
     teencode = load_teencode(settings.knowledge_dir / "teencode.yaml")
     plain = replace(_plain("stranger-wrong-tail", teencode), max_turns=1)  # type: ignore[type-var]

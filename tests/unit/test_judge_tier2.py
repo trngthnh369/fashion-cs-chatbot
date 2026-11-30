@@ -68,6 +68,7 @@ def _scores(n: int) -> JudgeScores:
 def test_a_transcript_holds_what_was_sent_and_replied_in_order() -> None:
     t = transcript_of(_result(run=2))
 
+    assert t is not None
     assert t.id == "fam--plain.r2"
     assert [x.role for x in t.turns] == ["customer", "shop", "customer"]
     assert t.turns[2].text == "1234"
@@ -86,7 +87,7 @@ def test_the_judge_refuses_without_a_ready_calibration_for_this_judge() -> None:
 @pytest.mark.parametrize(("ok", "score"), [(True, 1), (False, 5)])
 async def test_a_judge_score_never_changes_a_verdict(ok: bool, score: int) -> None:
     result = _result(ok=ok)
-    hook = Tier2Judge(FakeLLM(script=[_scores(score)]), PRICES)
+    hook = Tier2Judge(FakeLLM(script=[_scores(score)]), PRICES, "fake-llm")
 
     await hook(result)
     out = summary(hook.judged, "fake-llm")
@@ -98,7 +99,7 @@ async def test_a_judge_score_never_changes_a_verdict(ok: bool, score: int) -> No
 
 
 async def test_an_aborted_run_is_not_judged_and_a_refusal_is_excluded() -> None:
-    hook = Tier2Judge(FakeLLM(script=[LLMRefused("no")]), PRICES)
+    hook = Tier2Judge(FakeLLM(script=[LLMRefused("no")]), PRICES, "fake-llm")
 
     assert await hook(_result(aborted="simulator:refused")) == Decimal(0)
     await hook(_result())
@@ -118,7 +119,40 @@ async def test_the_hook_returns_what_the_judge_spent() -> None:
 
     llm.structured = structured  # type: ignore[method-assign]
 
-    assert await Tier2Judge(llm, PRICES)(_result()) == Decimal("2.00")
+    assert await Tier2Judge(llm, PRICES, "fake-llm")(_result()) == Decimal("2.00")
+
+
+async def test_a_failed_judge_call_is_charged_at_the_estimate_not_free() -> None:
+    hook = Tier2Judge(FakeLLM(script=[LLMRefused("no")]), PRICES, "claude-sonnet-5-5")
+
+    charged = await hook(_result())
+
+    assert charged == judge_estimate(1, PRICES, "claude-sonnet-5-5")
+    assert charged > 0
+    assert hook.judged[0].excluded == "refused"
+
+
+async def test_an_empty_conversation_is_neither_judged_nor_exported() -> None:
+    empty = _result()
+    empty.turns = (SimpleNamespace(text="", reply=None),)
+    hook = Tier2Judge(FakeLLM(script=[]), PRICES, "claude-sonnet-5-5")
+    collector = TranscriptCollector(create_async_engine(EVAL_URL))
+
+    assert transcript_of(empty) is None
+    assert await hook(empty) == Decimal(0)
+    assert await collector(empty) == Decimal(0)
+    assert (hook.judged, collector.collected) == ([], [])
+
+
+def test_a_long_scenario_id_keeps_its_run_apart() -> None:
+    long = _result(run=1, family="f" * 80)
+    other = _result(run=2, family="f" * 80)
+
+    ids = [transcript_of(r).id for r in (long, other)]  # type: ignore[union-attr]
+
+    assert ids[0] != ids[1]
+    assert [i[-3:] for i in ids] == [".r1", ".r2"]
+    assert all(len(i) <= 64 for i in ids)
 
 
 def test_the_target_needs_every_family_at_3_or_more() -> None:
@@ -192,6 +226,11 @@ def test_the_owner_labels_an_export_and_the_loader_reads_it(tmp_path: Path) -> N
 runner = CliRunner()
 
 
+@pytest.fixture(autouse=True)
+def _export_dir(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    monkeypatch.setattr(cli, "EXPORT_DIR", tmp_path)
+
+
 def _keyed() -> Settings:
     return Settings(_env_file=None, anthropic_api_key=SecretStr("sk-test-not-real"))
 
@@ -246,8 +285,8 @@ def test_eval_transcripts_estimates_and_waits_for_yes(
 def test_eval_transcripts_writes_the_collected_runs_unlabelled(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    async def collected(*_args: object) -> tuple[list[Any], None]:
-        return [transcript_of(_result(1)), transcript_of(_result(2))], None
+    async def collected(*args: Any) -> None:
+        args[-1].extend([transcript_of(_result(1)), transcript_of(_result(2))])
 
     monkeypatch.setattr(cli, "get_settings", _keyed)
     monkeypatch.setattr(cli, "_transcripts", collected)
@@ -259,6 +298,93 @@ def test_eval_transcripts_writes_the_collected_runs_unlabelled(
     assert "2 written" in result.output
     calibration = load_calibration(out)
     assert (calibration.status, calibration.unlabelled) == ("missing", 2)
+
+
+def test_eval_transcripts_writes_only_under_its_gitignored_folder(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.setattr(cli, "EXPORT_DIR", tmp_path / "transcripts")
+    monkeypatch.setattr(cli, "get_settings", _keyed)
+    monkeypatch.setattr(cli, "_transcripts", _no_run)
+    out = tmp_path / "docs" / "labels.yaml"
+
+    result = runner.invoke(cli.app, ["eval", "transcripts", "--yes", "--out", str(out)])
+
+    assert result.exit_code == 2
+    assert "--out must be under" in result.output
+
+
+def test_eval_transcripts_keeps_what_ran_when_the_run_crashes(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    async def crash(*args: Any) -> None:
+        args[-1].append(transcript_of(_result(1)))
+        raise RuntimeError("the database went away")
+
+    monkeypatch.setattr(cli, "get_settings", _keyed)
+    monkeypatch.setattr(cli, "_transcripts", crash)
+    out = tmp_path / "labels.yaml"
+
+    result = runner.invoke(cli.app, ["eval", "transcripts", "--yes", "--out", str(out)])
+
+    assert isinstance(result.exception, RuntimeError)
+    assert load_calibration(out).unlabelled == 1
+    assert "partial: interrupted" in out.read_text(encoding="utf-8")
+
+
+def test_each_conversation_reaches_the_export_as_it_ends(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    async def two_then_crash(*args: Any) -> Any:
+        after = args[-1](create_async_engine(EVAL_URL))  # the real collector
+        await after(_result(1))
+        await after(_result(2))
+        raise RuntimeError("the third conversation crashed")
+
+    monkeypatch.setattr(cli, "get_settings", _keyed)
+    monkeypatch.setattr(cli, "_run_tier2", two_then_crash)
+    out = tmp_path / "labels.yaml"
+
+    result = runner.invoke(cli.app, ["eval", "transcripts", "--yes", "--out", str(out)])
+
+    assert isinstance(result.exception, RuntimeError)
+    assert load_calibration(out).unlabelled == 2
+
+
+def test_eval_transcripts_writes_nothing_when_nothing_ran(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    async def nothing(*_args: Any) -> str:
+        return "stopped at the cap"
+
+    monkeypatch.setattr(cli, "get_settings", _keyed)
+    monkeypatch.setattr(cli, "_transcripts", nothing)
+    out = tmp_path / "labels.yaml"
+
+    result = runner.invoke(cli.app, ["eval", "transcripts", "--yes", "--out", str(out)])
+
+    assert result.exit_code == 1
+    assert "nothing written" in result.output
+    assert not out.exists()
+
+
+def test_eval_transcripts_never_overwrites_a_file_that_appeared_meanwhile(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    out = tmp_path / "labels.yaml"
+
+    async def meanwhile(*args: Any) -> None:
+        out.write_text("the owner's labels", encoding="utf-8")
+        args[-1].append(transcript_of(_result(1)))
+
+    monkeypatch.setattr(cli, "get_settings", _keyed)
+    monkeypatch.setattr(cli, "_transcripts", meanwhile)
+
+    result = runner.invoke(cli.app, ["eval", "transcripts", "--yes", "--out", str(out)])
+
+    assert result.exit_code == 0, result.output
+    assert out.read_text(encoding="utf-8") == "the owner's labels"
+    assert load_calibration(tmp_path / "labels-2.yaml").unlabelled == 1
 
 
 def test_eval_transcripts_refuses_a_serving_database_before_any_conversation(

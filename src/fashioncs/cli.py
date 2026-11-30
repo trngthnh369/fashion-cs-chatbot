@@ -960,6 +960,7 @@ async def _cache_smoke(settings: Settings, nodes: Any) -> Any:
 
 
 JUDGE_TRANSCRIPTS = PROJECT_ROOT / "eval" / "judge" / "transcripts" / "labels.yaml"
+EXPORT_DIR = JUDGE_TRANSCRIPTS.parent  # gitignored: an export never enters git
 JUDGE_RESULT = PROJECT_ROOT / "eval" / "judge" / "calibration-result.json"
 
 
@@ -1060,9 +1061,11 @@ def eval_transcripts(
     coverage set played as ``eval local`` plays it, each conversation written
     to one YAML file with an empty label column, and no report. Simulated
     customers on synthetic data only: it refuses any database but the local
-    ``*_eval_test`` one. Exit 2: not run (the file exists, no key, no
-    ``--yes``, a refused database); 1: stopped at the spend cap (what ran is
-    written)."""
+    ``*_eval_test`` one, and writes only under the gitignored
+    ``EXPORT_DIR``. What was collected is written however the run stops (a
+    file that appeared meanwhile is never overwritten: a sibling is used).
+    Exit 2: not run (the file exists, outside ``EXPORT_DIR``, no key, no
+    ``--yes``, a refused database); 1: stopped at the spend cap."""
     from fashioncs.data.dataset import vn_date
     from fashioncs.demo import DemoRefused
     from fashioncs.eval.families import counts, coverage_set
@@ -1072,6 +1075,9 @@ def eval_transcripts(
     from fashioncs.knowledge.normalize import load_teencode
     from fashioncs.llm.pricing import load_prices
 
+    if not out.resolve().is_relative_to(EXPORT_DIR.resolve()):
+        typer.echo(f"eval transcripts not run: --out must be under {EXPORT_DIR}")
+        raise typer.Exit(2)
     if out.exists():
         typer.echo(
             f"eval transcripts not run: {out} exists (it may hold the owner's "
@@ -1096,44 +1102,66 @@ def eval_transcripts(
     if not yes:
         typer.echo("eval transcripts not run: add --yes to spend it")
         raise typer.Exit(2)
+    collected: list[Any] = []
+    capped: str | None = "interrupted before the end"  # until the run returns
     try:
-        collected, capped = asyncio.run(
-            _transcripts(settings, scenarios, runs, prices, cap)
+        capped = asyncio.run(
+            _transcripts(settings, scenarios, runs, prices, cap, collected)
         )
     except (ExportRefused, DemoRefused) as exc:
         typer.echo(f"eval transcripts not run: {exc}")
         raise typer.Exit(2) from exc
-    source = (
-        f"tier2-{vn_date(datetime.now(UTC)).isoformat()} on {_revision()}, "
-        f"{runs} run(s) per variant{', stopped at the spend cap' if capped else ''}"
-    )
-    write_transcripts(out, collected, source)
-    typer.echo(
-        f"transcripts: {len(collected)} written to {out}, unlabelled; the owner "
-        f"labels at least {REQUIRED} (eval/judge/README.md)"
-    )
+    finally:
+        # Paid for: what was collected is kept however the run stopped.
+        if collected:
+            target = _free_path(out)
+            source = (
+                f"tier2-{vn_date(datetime.now(UTC)).isoformat()} on "
+                f"{_revision()}, {runs} run(s) per variant"
+                f"{f', partial: {capped}' if capped else ''}"
+            )
+            write_transcripts(target, collected, source)
+            typer.echo(
+                f"transcripts: {len(collected)} written to {target}, unlabelled; "
+                f"the owner labels at least {REQUIRED} (eval/judge/README.md)"
+            )
+        else:
+            typer.echo("transcripts: no conversation collected, nothing written")
     if capped:
         typer.echo(f"eval transcripts stopped: {capped}")
         raise typer.Exit(1)
 
 
+def _free_path(path: Path) -> Path:
+    """``path``, or its first free ``-<n>`` sibling: never overwrite."""
+    n = 1
+    found = path
+    while found.exists():
+        n += 1
+        found = path.with_name(f"{path.stem}-{n}{path.suffix}")
+    return found
+
+
 async def _transcripts(
-    settings: Settings, scenarios: list[Any], runs: int, prices: Any, cap: Any
-) -> tuple[list[Any], str | None]:
+    settings: Settings,
+    scenarios: list[Any],
+    runs: int,
+    prices: Any,
+    cap: Any,
+    collected: list[Any],
+) -> str | None:
     """The Tier 2 run with the transcript collector, which refuses before any
-    conversation unless the run's engine is the local eval database."""
+    conversation unless the run's engine is the local eval database. Each
+    conversation lands in ``collected`` as it ends, so a crash keeps them."""
     from fashioncs.eval.judge_tier2 import TranscriptCollector
 
-    made: list[TranscriptCollector] = []
-
     def collector(engine: Any) -> TranscriptCollector:
-        made.append(TranscriptCollector(engine))
-        return made[0]
+        return TranscriptCollector(engine, collected)
 
     _results, capped = await _run_tier2(
         settings, scenarios, runs, prices, cap, collector
     )
-    return made[0].collected, capped
+    return capped
 
 
 @eval_app.command("local")
@@ -1304,7 +1332,11 @@ async def _tier2(
 
     made = vn_date(datetime.now(UTC))
     judge_llm = AnthropicLLM(settings) if judge_on else None
-    hook = Tier2Judge(judge_llm, prices) if judge_llm is not None else None
+    hook = (
+        Tier2Judge(judge_llm, prices, _model_for(settings, JUDGE_TIER))
+        if judge_llm is not None
+        else None
+    )
     try:
         results, capped = await _run_tier2(
             settings,

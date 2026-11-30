@@ -166,6 +166,21 @@ def test_the_judge_reads_the_transcript_as_data_after_its_rubric() -> None:
     assert request.system == build_request(Transcript.model_validate(_t2())).system
 
 
+def test_a_long_transcript_loses_whole_middle_turns_only() -> None:
+    turns = [{"role": "customer", "text": "Chào shop, em hỏi chút"}]
+    turns += [{"role": "shop", "text": f"turn {i} " + "x" * 1100} for i in range(30)]
+    turns += [{"role": "customer", "text": "vậy em chốt đơn nha"}]
+    t = Transcript.model_validate({**_t2(), "turns": turns})
+
+    body = build_request(t).messages[0].content
+
+    assert len(body) <= judge_mod.MAX_TRANSCRIPT_CHARS + 100
+    assert "Chào shop, em hỏi chút" in body
+    assert "vậy em chốt đơn nha" in body
+    assert body.count("<turn ") == body.count("</turn>")
+    assert '<cut turns="' in body
+
+
 def _t2() -> dict[str, Any]:
     return {
         "id": "other",
@@ -237,7 +252,7 @@ async def test_calibration_reports_agreement_per_dimension_and_its_digest(
         FakeLLM(script=script), calibration, "fake-llm", load_prices()
     )
 
-    assert out["status"] == "ready"
+    assert out["status"] == "incomplete"  # one refused: not the full set
     assert out["scored"] == REQUIRED - 1
     assert out["excluded"] == {f"tone-{REQUIRED - 1:03d}": "refused"}
     assert out["agreement"]["warmth"]["exact"] == 1.0
@@ -316,6 +331,6 @@ def test_judge_calibrate_estimates_waits_then_writes_its_result(
     assert "estimate: about USD 0.36" in waited.output
     assert not out.exists() or ran.exit_code == 0
     assert ran.exit_code == 0
-    assert (
-        json.loads(out.read_text(encoding="utf-8"))["agreement"]["tone"]["exact"] == 1.0
-    )
+    written = json.loads(out.read_text(encoding="utf-8"))
+    assert written["agreement"]["tone"]["exact"] == 1.0
+    assert written["status"] == "ready"

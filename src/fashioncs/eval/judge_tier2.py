@@ -38,10 +38,11 @@ from fashioncs.eval.judge import (
     Turn,
     digest,
     judge,
+    spend,
 )
 from fashioncs.eval.simulator import SimResult
 from fashioncs.llm.port import LLMClient
-from fashioncs.llm.pricing import PriceTable, cost_usd
+from fashioncs.llm.pricing import PriceTable
 
 TARGET_AVERAGE = 4  # phase-07 targets table, reported only
 TARGET_FAMILY_FLOOR = 3
@@ -53,19 +54,22 @@ class ExportRefused(ValueError):
     """Transcripts leave only a ``*_eval_test`` database on this machine."""
 
 
-def transcript_of(result: SimResult) -> Transcript:
-    """What the customer sent and what the shop replied, turn by turn."""
+def transcript_of(result: SimResult) -> Transcript | None:
+    """What the customer sent and what the shop replied, turn by turn
+    (``None`` for a conversation with nothing in it)."""
     turns: list[Turn] = []
     for t in result.turns:
         if t.text:
             turns.append(Turn(role="customer", text=t.text))
         if t.reply:
             turns.append(Turn(role="shop", text=t.reply))
-    raw = f"{result.scenario.id}.r{result.run}".lower()
+    if not turns:
+        return None
+    suffix = f".r{result.run}"
+    base = _ID_UNSAFE.sub("-", result.scenario.id.lower()).strip("-._")
+    base = base[: 64 - len(suffix)].rstrip("-._") or "conversation"
     return Transcript(
-        id=_ID_UNSAFE.sub("-", raw).strip("-._")[:64] or "conversation",
-        family_id=result.scenario.family_id,
-        turns=tuple(turns),
+        id=f"{base}{suffix}", family_id=result.scenario.family_id, turns=tuple(turns)
     )
 
 
@@ -88,16 +92,16 @@ class Tier2Judge:
 
     llm: LLMClient
     prices: PriceTable
+    model: str
     judged: list[Judged] = field(default_factory=list)
 
     async def __call__(self, result: SimResult) -> Decimal:
-        if result.aborted is not None:
+        transcript = transcript_of(result)
+        if result.aborted is not None or transcript is None:
             return Decimal(0)
-        judged = await judge(self.llm, transcript_of(result))
+        judged = await judge(self.llm, transcript)
         self.judged.append(judged)
-        if judged.usage is None:
-            return Decimal(0)
-        return cost_usd(judged.usage, self.prices)
+        return spend(judged, self.prices, self.model)
 
 
 def require_exportable(engine: AsyncEngine) -> None:
@@ -122,8 +126,9 @@ class TranscriptCollector:
         require_exportable(self.engine)
 
     async def __call__(self, result: SimResult) -> Decimal:
-        if result.aborted is None:
-            self.collected.append(transcript_of(result))
+        transcript = transcript_of(result)
+        if result.aborted is None and transcript is not None:
+            self.collected.append(transcript)
         return Decimal(0)
 
 
