@@ -12,6 +12,8 @@ import re
 
 import pytest
 
+from fashioncs import demo
+from fashioncs.config import Settings
 from fashioncs.demo import DemoDrift, ensure_database, run_demo, scenes
 from fashioncs.demo import demo_settings as make_settings
 
@@ -24,6 +26,29 @@ PER_RUN = re.compile(r"\b(DR|TK)-[A-Z0-9]+\b")
 
 def _masked(lines: list[str]) -> list[str]:
     return [PER_RUN.sub(r"\1-…", line) for line in lines]
+
+
+@pytest.fixture(autouse=True)
+def _behaviour_budgets(
+    monkeypatch: pytest.MonkeyPatch, behaviour_budgets: dict[str, float]
+) -> None:
+    # The 0.5 s production tool budget races a Docker shared with other
+    # projects (conftest, BEHAVIOUR_TIMEOUT_S): a slow query turned a status
+    # reply into an unavailable one and the two transcripts differed.
+    def budgeted(run: str, database: str = demo.DEMO_DB) -> Settings:
+        return make_settings(run, database).model_copy(update=behaviour_budgets)
+
+    monkeypatch.setattr(demo, "demo_settings", budgeted)
+
+
+def test_the_walk_through_runs_on_the_behaviour_budget(
+    behaviour_budgets: dict[str, float],
+) -> None:
+    used = demo.demo_settings("budget", TEST_DB)
+
+    assert used.tool_read_timeout_s == behaviour_budgets["tool_read_timeout_s"]
+    assert used.tool_write_timeout_s == behaviour_budgets["tool_write_timeout_s"]
+    assert make_settings("budget", TEST_DB).tool_read_timeout_s == 0.5
 
 
 @pytest.mark.usefixtures("seeded_engine")

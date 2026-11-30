@@ -1399,8 +1399,10 @@ class Sleeper:
     seconds: float = 0.3
     finished: bool = False
     cancelled: bool = False
+    started: asyncio.Event = field(default_factory=asyncio.Event)
 
     async def handle(self, inbound: Inbound) -> RunOutcome:
+        self.started.set()
         try:
             await asyncio.sleep(self.seconds)
         except asyncio.CancelledError:
@@ -1431,7 +1433,10 @@ async def test_a_cancelled_worker_takes_its_turn_down_with_it(world: World) -> N
     await world.say("m1", "chào shop")
     runner = Sleeper(seconds=5)
     job = asyncio.ensure_future(world.worker(runner).run_once())
-    await asyncio.sleep(0.2)
+    # Wait for the turn itself, not a fixed 0.2 s: on a Docker shared with
+    # other projects the claim alone took longer, and the cancel landed
+    # before the turn began (2026-11-30 full run).
+    await asyncio.wait_for(runner.started.wait(), timeout=10)
 
     job.cancel()
     with pytest.raises(asyncio.CancelledError):

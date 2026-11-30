@@ -144,6 +144,17 @@ async def seeded_engine(
 # with other projects, so the 0.5 s production budget makes them flaky. Timeouts
 # are unit-tested (test_tool_base.py); latency is measured in Phase 7.
 BEHAVIOUR_TIMEOUT_S = 5.0
+BEHAVIOUR_BUDGETS = {
+    "tool_read_timeout_s": BEHAVIOUR_TIMEOUT_S,
+    "tool_write_timeout_s": BEHAVIOUR_TIMEOUT_S,
+}
+
+
+@pytest.fixture
+def behaviour_budgets() -> dict[str, float]:
+    """Settings updates giving a whole run (the walk-through, a Tier 1
+    scenario) the behaviour budget instead of the production one."""
+    return dict(BEHAVIOUR_BUDGETS)
 
 
 @pytest.fixture
@@ -203,4 +214,5 @@ def world(
     teencode = load_teencode(settings.knowledge_dir / "teencode.yaml")
     sessions = create_session_factory(seeded_engine)
     oracle = Oracle(dataset.tables, knowledge, settings.stock_low_max)
-    return EvalWorld(settings, sessions, knowledge, dataset, teencode, oracle)
+    budgeted = settings.model_copy(update=BEHAVIOUR_BUDGETS)
+    return EvalWorld(budgeted, sessions, knowledge, dataset, teencode, oracle)
