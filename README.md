@@ -91,6 +91,12 @@ A run that never reached any state its checks need is not a pass either: it leav
 Two situations are not built yet, a price dispute and repeated off-topic questions, and they fail on purpose until they are.
 Latency is measured on the real webhook path with `uv run fashioncs eval latency --yes`, under the frozen protocol in `eval/latency_protocol.yaml`; the send delay is simulated and the report says so.
 
+Tone is graded by an LLM judge, a secondary grader that only scores what code cannot: tone, warmth, address register, helpfulness, resolution and upsell, from 1 to 5.
+It never changes a code grader's verdict, a refused or broken answer is excluded rather than scored, and its scores go to their own file, never into a rate or the gate.
+It runs on Tier 2 only after a calibration against 30 transcripts the owner labelled, for the same rubric and model; the steps are in `eval/judge/README.md`.
+`uv run fashioncs eval transcripts --yes` writes a Tier 2 run's conversations, simulated customers on synthetic data, to a gitignored file with an empty label column, and it refuses any database but the local `*_eval_test` one.
+`uv run fashioncs eval cache-smoke --yes` calls each cached prompt twice and passes only if the second call reads the cache.
+
 The retrieval gate has one open known gap: typo kb MRR is 0.7449 against a threshold of 0.75.
 `eval ci` names it on every run and fails if it drops below 0.7449 or if any other cell fails.
 `eval retrieval` stays strict and fails on it.

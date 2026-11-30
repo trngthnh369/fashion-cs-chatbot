@@ -116,6 +116,7 @@ Every item of this file's Steps, Graders and Success criteria, assigned to a sli
 | The 150-200 scenario coverage set in families with style variants and the adversarial personas (Tier 1 scripts cover the journeys and the matrix rows reachable in process; the full set is for the simulator) | 7.5 |
 | `fashioncs eval local` (Tier 2): cost estimated before and printed after, refuses without a key; built and tested on fakes, never run | 7.5 |
 | HTTP-path latency runner and the frozen latency protocol file (turn-type weights, burst schedules, concurrency, cache states, the declared send profile) | 7.5 |
+| LLM judge (secondary grader) with its calibration harness, the transcripts export for the owner's tone labels, `eval local --judge`; the prompt-cache smoke test | 7.6 |
 | Everything that needs the model or the owner's judgement | Owner checklist below |
 
 ## Owner checklist (paid or owner-only; nothing here is run by the implementer)
@@ -125,9 +126,9 @@ Estimates, not measurements: bot cost per conversation is the plan's figure (abo
 | Item | Needs from the owner | Estimated cost |
 |---|---|---|
 | Tier 2 baseline (the coverage set: 39 families, 152 variants, x 3 runs) | Key in `.env`; `uv run fashioncs eval local --yes` (it prints this estimate first and stops without `--yes`); then copy `eval/reports/tier2-<date>.json` to `eval/baselines/baseline.json` and commit it with its explanation line | 456 conversations, at most 1,884 turns: bot 1,884 x 0.001 = USD 1.88, simulated customer 1,884 x (2,000 in x 0.10 + 200 out x 0.50) / 1e6 = USD 0.57; about USD 2.45 (7.5 estimate, every conversation at its maximum turns) |
-| LLM judge and its calibration (**not built yet**: planned as offline slice 7.6, fakes only, which starts on a new coordinator go) | Key; the 30 owner-labelled tone transcripts first | Calibration 30 x (4,000 in x 2.00 + 400 out x 10.00) / 1e6 = about USD 0.36; per baseline 456 x 0.012 = about USD 5.5 |
+| LLM judge and its calibration (built in 7.6 on fakes, never run; steps in `eval/judge/README.md`) | Key; `uv run fashioncs eval transcripts --yes` (one coverage-set run, 152 conversations, written to the gitignored `eval/judge/transcripts/labels.yaml`); label at least 30 of them; `uv run fashioncs eval judge-calibrate --yes`; read the agreement and decide (no threshold is pre-registered); then `eval local --yes --judge` | Export: one run of the coverage set, about USD 0.82 (a third of the Tier 2 estimate). Calibration 30 x (4,000 in x 2.00 + 400 out x 10.00) / 1e6 = about USD 0.36; per baseline 456 x 0.012 = about USD 5.5, added to the run's estimate and cap |
 | Latency runs (HTTP path, frozen protocol `eval/latency_protocol.yaml`) | Key; a quiet machine; `uv run fashioncs eval latency --yes [--burst two_quick] [--concurrency 4]`, then `eval local --yes --latency eval/reports/latency.json` so the Tier 2 report and the gate carry the blended p95; accept or change the targets with the measured numbers | 152 conversations x about 0.01 = about USD 1.5 per run |
-| Prompt-cache smoke test (`cache_read_input_tokens > 0` per cached node; **not built yet**: planned as offline slice 7.6, which starts on a new coordinator go) | Key | under USD 0.05 |
+| Prompt-cache smoke test (`cache_read_input_tokens > 0` per cached node; built in 7.6 on fakes, never run) | Key; `uv run fashioncs eval cache-smoke --yes` (writes `eval/reports/cache-smoke.json`, exits 1 unless every node reads the cache); a `not_cached` fallback node means its prompt is under the model's minimum cacheable length, an owner decision (pad the prompt or accept it uncached) | under USD 0.05 (the command prints its estimate) |
 | Effort and debounce decisions (Haiku thinking and effort per node, 800 ms debounce vs 300 ms speculative start, the full-context arm of `phase-03-rag.md` 3.10; **not built** as arms: the debounce trial values are in the latency protocol, the effort and full-context arms are **not built, owner decision** (s47: paid experiment arms, nothing to verify offline)) | Key; decide from the report | about 3 arms x 100 conversations x 0.01 = about USD 3 |
 | Hand labels (3 kinds) and tone labels | Audit a stratified 30 per label kind (90), label 30 tone transcripts, review the golden renders once, the disagreement queue capped at 30 | Owner time only, about 150 items per baseline |
 
@@ -411,3 +412,53 @@ The statistics rule above (Graders) says a group under 40 independent families i
 - **The weights rule** stays each journey's share of the coverage-set variants; the latency run's JSON carries the weights with their rule and source, and the Tier 2 report states the rule next to the number.
 - **Judge and prompt-cache smoke test:** offline slice 7.6 (fakes only, keyless, commands in the owner checklist), started only on a new coordinator go after the weekly usage reset. **Effort and full-context arms:** not built, owner decision.
 - Events such as `confirmed` stay the simulated customer's own claim, accepted only from the declared list: a recorded limitation (code review MEDIUM-3).
+
+## Slice 7.6 (2026-11-30, offline): the LLM judge, its calibration harness, the transcripts export, the prompt-cache smoke test
+
+Built and tested on fakes only: nothing calls a model, nothing is downloaded, and every paid command needs a key and `--yes` after printing its estimate.
+The real runs are owner checklist rows above.
+
+- **Prompt-cache smoke test** (`src/fashioncs/eval/cache_smoke.py`, `fashioncs eval cache-smoke`): five cached nodes (understanding, the fallback's tool step and its answer, the simulated customer, the judge), each built by the same request builder production uses, called twice in a row.
+  The second call's usage decides: `cached` (a cache read), `invalidated` (a second write: the prefix changed), `not_cached` (neither), or the error's class.
+  The run passes only if every node is `cached`; the JSON names each node's outcome.
+- **The judge** (`src/fashioncs/eval/judge.py`, rubric `src/fashioncs/llm/prompts/judge.md`): the strong tier scores tone, warmth, address_register, helpfulness, resolution and upsell, integers 1 to 5, no other key.
+  The rubric is the system prompt; the transcript follows as escaped data with roles written by code, and a long one loses whole middle turns, never the opening or the end.
+  It never grades facts and never changes a code grader's verdict; a refusal, an invalid answer or an error is excluded, never a score.
+- **Calibration** (`fashioncs eval judge-calibrate`): the judge scores the owner-labelled transcripts and the result gives, per dimension, exact agreement, agreement within one, mean distance and quadratic weighted kappa (none when undefined), stamped with a digest of the rubric, the score schema and the model.
+  No threshold is pre-registered: the owner reads the numbers.
+  The result is `ready` only when at least 30 transcripts were labelled and the judge scored at least 30 of them.
+  No label was drafted by the implementer: the status is labels missing, 0 of 30.
+- **The transcripts export** (`fashioncs eval transcripts`, coordinator decision on the s50 heads-up): one coverage-set run writes each conversation to `eval/judge/transcripts/labels.yaml` (gitignored, a test checks it) with an empty label column for the owner.
+  It refuses any database but the local `*_eval_test` one, read from the run's engine; it writes only under that folder and never overwrites (a file that appears during the run gets a `-2` sibling); what was collected is written however the run stops.
+  The loader reads that one file: an untouched entry is unlabelled, a partly labelled one, a label outside 1 to 5 or a label that is not an integer fails loudly.
+  The Tier 2 report stays text-free.
+- **`eval local --judge`** refuses unless a ready calibration exists for the current digest; the judge's estimate is added to the run's estimate and to its spend cap, and a judge call that returned no usage is charged at the estimate.
+  Its scores go to `tier2-<date>-judge.json` with the plan's target beside them (average at least 4, no family below 3), reported and never gated.
+
+### 7.6 end review (code-reviewer and security-reviewer, one pass)
+
+No CRITICAL. Fixed, each with a test that fails without the fix (mutation-checked):
+
+- HIGH: a calibration whose judge scored nothing still read `ready` and unlocked `--judge`; `ready` now needs 30 scored.
+- HIGH (both reviewers): a refused, invalid or truncated judge call counted as free, so the cap could leak; it is now charged at the per-transcript estimate.
+- MEDIUM: an empty conversation would have raised inside the run and lost it; it is now neither judged nor exported. A long scenario id could lose its run suffix and collide; the suffix is now kept.
+- MEDIUM (both): a crash lost a paid export, and a file appearing meanwhile would have been overwritten; conversations now land in the export as they end, and a free sibling name is used.
+- MEDIUM: a run with nothing collected wrote an empty file that blocked the next export; nothing is written now.
+- MEDIUM: the transcript was cut mid-tag from the left; whole middle turns are dropped instead.
+- LOW (security): `--out` could point at a tracked path; it must now be under the gitignored folder.
+
+Recorded, not fixed (LOW): the judge's input estimate (4,000 tokens) may run low on long Vietnamese transcripts, which stops a run at the cap early (safe, a partial run); a crash in `eval local --judge` loses the judge scores with the report, as before; the digest leaves out the effort, the token ceiling and the truncation limits; a same-day `-judge.json` rerun overwrites the earlier one (aggregates only); `cache_smoke.estimate` prices the cache write as input.
+
+### Risks and notes for the owner
+
+- `fallback.md` is 1,034 bytes, which may be under the minimum cacheable prompt length (the docs give 512 tokens for Haiku 5.5 and Sonnet 5.5): the smoke test would show its two fallback nodes as `not_cached`. Padding the prompt or accepting it uncached is an owner decision.
+- Gate flake investigation (2026-11-30): the walk-through determinism failure and `capture-change-size-before-yes` were tool TIMEOUTs on the production 0.5 s / 1.0 s budgets on a Docker shared with another project's busy container, not nondeterminism; those tests now run on the Phase 2 behaviour budget (`BEHAVIOUR_TIMEOUT_S`, 5 s). A cancel test waited a fixed 0.2 s for its turn; it now waits for the turn to start. `eval report` runs those same scenario tests, so it is on the behaviour budget too (an earlier note here said otherwise; it was wrong).
+- The 5 s budget did not end it: the two full gates rerun on 2026-11-30 under host memory pressure (0.6 GB free, a 1.4 GB Docker VM) took 62 and 58 minutes against 18 for the last green one, and failed only on timeouts.
+  Run 6: Postgres reset itself nine times in 25 minutes (a backend exiting with code 2 or signal 13, cause not established), giving 18 setup errors and 3 failures, plus one real miss, an integration test not updated for the judge's new `model` argument (fixed).
+  Run 7: no reset, but checkpoint fsyncs of up to 123 s (17 s at most on 2026-11-21); `capture-change-size-before-yes` timed out on a write even on the 5 s budget, a return-request boundary test got a data store TIMEOUT, the latency owner-family test (then on `demo_settings`, the production budgets) got a silent turn, and an in-memory scheduler test with no database overran its 1 s wall bound.
+  The four pass alone in 23 s and none imports the 7.6 code; the budget was not raised to hide them.
+  A green full gate needs a quiet machine or a larger Docker VM: an owner or coordinator decision.
+- The three latency-path tests now run on the behaviour budget as well (a test-config change, guarded by `test_the_latency_tests_run_on_the_behaviour_budget`); the latency runner and its frozen protocol are unchanged.
+- The nine resets of run 6 are not an OOM kill: `docker inspect` gives `OOMKilled=false` and no restart, there is no memory limit, `/dev/shm` was at 2%, and the VM kernel log, which covers the whole run, has no OOM kill and no segfault.
+  All thirteen resets since 2026-11-20 are a single backend ending on its own (twelve with exit code 2, one on SIGPIPE), several beside a client connection lost mid-send; what makes a backend exit like that is not established.
+- Run 8 (2026-11-30, the other projects' containers stopped, only this stack in the Docker VM): green, 1,876 passed in 12 minutes 41 seconds, `eval ci` passed, no Postgres reset; nothing was retried and no budget was raised beyond the behaviour budget above.
