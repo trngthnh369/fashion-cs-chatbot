@@ -23,3 +23,4 @@ plans/**/*.html
 node_modules/
 dist/
 eval/judge/transcripts/
+research-raw/
