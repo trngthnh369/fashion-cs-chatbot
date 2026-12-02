@@ -14,7 +14,9 @@ No lecture names a code repository or a license, so there is nothing whose licen
   The raw files sit in the gitignored `research-raw/` and were read as untrusted data.
 - Timestamps are 30-second buckets of auto-captions (`[h:mm:ss]` is the bucket start), so a cited moment is within about 30 s.
   English terms are often misheard in the captions ("teding 3" for text-embedding-3, "nef" for Neo4j); such terms are marked inferred.
-- Six long transcripts (2024-2025, together about 450 KB) were read by three sub-agents with a fixed extraction brief; the in-window videos were read in full by the author of this note.
+- Eleven transcripts (2024-2025, together about 545 KB) were read by three sub-agents with a fixed extraction brief.
+  Context Harness, AgentBook Usecase 2, the AgentBook launch, the law-table demo, the QA-script flow and the two short Agentic RAG and class-output clips were read in full by the author of this note.
+  Tool Harness, the agent overview, the class trailer, Graph Versioning and AgentBook Usecase 3 were only skimmed by keyword; their timestamps come from that skim.
   Four sub-agent timestamps behind ranked candidates were spot-checked against the transcripts and hold (TSQHqxV7Wrc 0:12:00-0:13:30, LqwvdPyZBhg 0:01:30 and 0:03:30-0:04:00, TYEnK__ROxs 0:05:00-0:07:30).
 - Window: the packet asks for roughly the last 6 to 9 months (March to December 2026); older videos are included where they are the channel's actual RAG lectures.
 
@@ -31,12 +33,12 @@ So nothing in the lectures targets the open gap `typo.kb_mrr` directly; the cand
 | Video | Date | Length | Status |
 |---|---|---|---|
 | Chi tiết Context Harness (`5O73mlH5PAA`) | 2026-12-01 | 6:52 | transcript, read |
-| Chi tiết Tool Harness (`A4-RPcXh73Y`) | 2026-12-02 | 5:24 | transcript, no retrieval content |
-| Tổng quan các khái niệm và thiết kế hệ thống Agent (`3vTL6Czrdcw`) | 2026-12-01 | 6:13 | transcript, agent concepts only |
-| Giới thiệu lớp học 7 Agent Harness (`r_4KdPzHElA`) | 2026-11-30 | 3:48 | transcript, class trailer |
+| Chi tiết Tool Harness (`A4-RPcXh73Y`) | 2026-12-02 | 5:24 | transcript, skimmed: no retrieval content found |
+| Tổng quan các khái niệm và thiết kế hệ thống Agent (`3vTL6Czrdcw`) | 2026-12-01 | 6:13 | transcript, skimmed: agent concepts only |
+| Giới thiệu lớp học 7 Agent Harness (`r_4KdPzHElA`) | 2026-11-30 | 3:48 | transcript, skimmed: class trailer |
 | Chi tiết Orchestration / Evaluation / Security Harness (`iysD6qZhCwk`, `r0J5OH8PTPM`, `ZUIAyutezt0`) | premiere pending | - | not yet published on 2026-12-02 ("Premieres in 11 hours / 35 hours / 2 days") |
-| [AgentBook] Graph Versioning (`dYHlnAjqqi4`) | 2026-06-12 | 10:50 | transcript, read |
-| [AgentBook] Usecase 3: knowledge graph (`0aqgUQ1iGOM`) | 2026-05-14 | 6:35 | transcript, read (demo) |
+| [AgentBook] Graph Versioning (`dYHlnAjqqi4`) | 2026-06-12 | 10:50 | transcript, skimmed |
+| [AgentBook] Usecase 3: knowledge graph (`0aqgUQ1iGOM`) | 2026-05-14 | 6:35 | transcript, skimmed (demo) |
 | [AgentBook] Usecase 2: exact keyword search (`eG61dP742L8`) | 2026-05-05 | 3:27 | transcript, read |
 | AgentBook launch (`3RYzz0aoSg8`) | 2026-04-03 | 6:48 | transcript, read (OCR and search demo) |
 | Chatbot on law data with complex tables (`TsQ7RPGpr2w`) | 2026-01-09 | 5:47 | transcript, read (demo) |
@@ -214,9 +216,10 @@ Each candidate is measured on dev; none takes a test look of its own.
 
 **C1. Cross-encoder rerank of the fused top 8 in the accented query mode.**
 Source: Context Harness [0:04:00]-[0:04:30]; LqwvdPyZBhg [0:01:30].
-What differs from the rejected arm: the 2026-11-21 bake-off judged rerankers on no_accent only; gte and bge stopped there and were never scored on accented, typo or teencode, where the dense candidate pool already holds the evidence (accented pool ceiling 1.000, `phase-03-rag.md` line 276).
+What differs from the rejected arm: the 2026-11-21 bake-off judged rerankers on no_accent only; gte and bge stopped there and were never scored on accented, typo or teencode.
+`rerank_top` only re-orders the fused top 8, so its ceiling is recall@8 of the fused list, which is not measured; the 1.000 accented ceiling in `phase-03-rag.md` line 276 is for the larger dense plus lexical top-20 pool.
 Arms: generation 1 and generation 2, each with bge and gte over the top 8 of `policy_faq` in the accented mode only (`search.rerank_top` exists).
-Generation 2 is the interesting base: its typo kb MRR is already 0.7542 and only typo recall@5 misses (0.8898, about 1.2 items), and a reranker over the top 8 can lift items from ranks 6-8 into the top 5.
+Generation 2 is the interesting base (scoring it needs no activation, but adopting it would need the coordinator's decision and a generation 2 embedding cache, `phase-03-rag.md` line 496): its typo kb MRR is already 0.7542 and only typo recall@5 misses (0.8898, about 1.2 items), and a reranker over the top 8 can lift items from ranks 6-8 into the top 5.
 Metric: typo, accented and teencode kb MRR and recall@5; every other cell as a regression check; top-8 rerank p95.
 Pre-registered expectation: the mean accented-mode kb MRR (accented, teencode, typo) rises by at least 0.010 over the matching base with no cell of any variant down by more than 0.005, and the added p95 is at most 200 ms on an idle host.
 Prior evidence against it: mMiniLM top 8 scored below the baseline on every variant, bge top 8 lowered no_accent MRR (0.417 against 0.424), and top-8 p95 was 8.5 s (gte) and 25.6 s (bge) on the paging 8 GB host (`phase-03-rag.md` lines 356-361).
