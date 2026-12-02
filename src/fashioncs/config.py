@@ -27,6 +27,7 @@ ANTHROPIC_API_HOST = "api.anthropic.com"
 # src layout, editable install: <repo>/src/fashioncs/config.py -> <repo>.
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 _LOOPBACK_HOSTS = frozenset({"127.0.0.1", "localhost", "::1"})
+_WORKSPACE_ID = re.compile(r"[A-Za-z0-9_-]{1,128}")
 
 
 MIN_TRACE_KEY_CHARS = 32
@@ -76,6 +77,10 @@ class Settings(BaseSettings):
     trace_hash_key: SecretStr | None = None
     # Explicit so an ambient ANTHROPIC_BASE_URL can never redirect traffic.
     anthropic_base_url: str = "https://api.anthropic.com"
+    # Not a secret. A key that is not scoped to one workspace needs it on every
+    # request (the API answers 400 without it); when set, the Anthropic client
+    # sends it as the `anthropic-workspace-id` default header.
+    anthropic_workspace_id: str | None = None
     llm_fast_model: str = "claude-haiku-5-5"
     llm_strong_model: str = "claude-sonnet-5-5"
     # SDK-level retries per call; the fallback client handles cross-call cooldown.
@@ -281,6 +286,19 @@ class Settings(BaseSettings):
         raise ValueError(
             "anthropic_base_url must be https (plain http only on loopback)"
         )
+
+    @field_validator("anthropic_workspace_id")
+    @classmethod
+    def _workspace_id_is_header_safe(cls, value: str | None) -> str | None:
+        """It becomes an HTTP header value: an id token only, never free text."""
+        if value is None:
+            return None
+        if not _WORKSPACE_ID.fullmatch(value):
+            raise ValueError(
+                "anthropic_workspace_id must be 1-128 characters"
+                " of A-Z, a-z, 0-9, _ or -"
+            )
+        return value
 
     @model_validator(mode="after")
     def _alert_before_refusal(self) -> Self:

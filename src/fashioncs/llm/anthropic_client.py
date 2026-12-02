@@ -24,6 +24,7 @@ Verified against the installed SDK (anthropic 2.10, httpx2 transport, API versio
 from __future__ import annotations
 
 import asyncio
+import os
 import time
 from collections.abc import Mapping
 from typing import Any, cast
@@ -69,6 +70,10 @@ from fashioncs.obs.logging import mask_phones
 log = structlog.get_logger(__name__)
 
 HTTP_REQUEST_TIMEOUT = 408
+WORKSPACE_HEADER = "anthropic-workspace-id"
+# The SDK merges this ambient variable into every request's headers, which could
+# send another workspace (or anything else); the adapter refuses to run with it.
+AMBIENT_HEADERS_ENV = "ANTHROPIC_CUSTOM_HEADERS"
 # Provider error text can echo request fragments (customer text): keep it short.
 MAX_ERROR_DETAIL_CHARS = 200
 # A reply ends cleanly only on these; anything else is not a complete answer.
@@ -79,6 +84,10 @@ TOOL_STOP_REASONS = COMPLETE_STOP_REASONS | {"tool_use"}
 
 class MissingApiKeyError(RuntimeError):
     """Raised when the adapter is built without an API key."""
+
+
+class AmbientHeadersError(RuntimeError):
+    """Raised when ``ANTHROPIC_CUSTOM_HEADERS`` is set in the environment."""
 
 
 class AnthropicLLM:
@@ -98,17 +107,29 @@ class AnthropicLLM:
             raise MissingApiKeyError(
                 "FASHIONCS_ANTHROPIC_API_KEY is not set; use FakeLLM for keyless runs"
             )
+        if os.environ.get(AMBIENT_HEADERS_ENV) is not None:
+            raise AmbientHeadersError(
+                f"{AMBIENT_HEADERS_ENV} is set; unset it (request headers come only"
+                " from Settings, e.g. FASHIONCS_ANTHROPIC_WORKSPACE_ID)"
+            )
         self._models = {
             Tier.FAST: settings.llm_fast_model,
             Tier.STRONG: settings.llm_strong_model,
         }
         # The key and base URL are passed explicitly so ambient ANTHROPIC_* variables
         # or CLI profiles can never change which account or endpoint is used.
+        # A key not scoped to one workspace needs the workspace header on every call.
+        headers = (
+            {WORKSPACE_HEADER: settings.anthropic_workspace_id}
+            if settings.anthropic_workspace_id is not None
+            else None
+        )
         self._client = anthropic.AsyncAnthropic(
             api_key=settings.anthropic_api_key.get_secret_value(),
             base_url=settings.anthropic_base_url,
             max_retries=settings.llm_max_retries,
             http_client=http_client,
+            default_headers=headers,
         )
 
     def model_for(self, tier: Tier) -> str:

@@ -144,6 +144,29 @@ def test_base_url_allows_plain_http_on_loopback() -> None:
     assert loaded.anthropic_base_url == "http://127.0.0.1:8080"
 
 
+def test_workspace_id_is_optional_and_read_from_env_file(tmp_path: Path) -> None:
+    env_file = tmp_path / ".env"
+    env_file.write_text("FASHIONCS_ANTHROPIC_WORKSPACE_ID=wrkspc_Test-01\n")
+
+    assert Settings(_env_file=None).anthropic_workspace_id is None
+    assert Settings(_env_file=env_file).anthropic_workspace_id == "wrkspc_Test-01"
+
+
+def test_empty_workspace_id_is_unset(tmp_path: Path) -> None:
+    env_file = tmp_path / ".env"
+    env_file.write_text("FASHIONCS_ANTHROPIC_WORKSPACE_ID=\n")
+
+    assert Settings(_env_file=env_file).anthropic_workspace_id is None
+
+
+@pytest.mark.parametrize(
+    "value", ["wrkspc 01", "wrkspc\r\nx-evil: 1", "wrkspc:01", "é", "w" * 129]
+)
+def test_workspace_id_must_be_header_safe(value: str) -> None:
+    with pytest.raises(ValidationError, match="anthropic_workspace_id"):
+        Settings(_env_file=None, anthropic_workspace_id=value)
+
+
 def test_staff_are_alerted_before_a_requester_is_refused() -> None:
     with pytest.raises(ValidationError, match="order_lookup_alert_failures"):
         Settings(

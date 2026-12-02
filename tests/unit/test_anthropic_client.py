@@ -13,7 +13,11 @@ import pytest
 from pydantic import BaseModel, SecretStr
 
 from fashioncs.config import Settings
-from fashioncs.llm.anthropic_client import AnthropicLLM, MissingApiKeyError
+from fashioncs.llm.anthropic_client import (
+    AmbientHeadersError,
+    AnthropicLLM,
+    MissingApiKeyError,
+)
 from fashioncs.llm.port import (
     LLMBadRequest,
     LLMError,
@@ -41,12 +45,13 @@ class Intent(BaseModel):
     note: str | None = None
 
 
-def _settings(max_retries: int = 0) -> Settings:
+def _settings(max_retries: int = 0, workspace_id: str | None = None) -> Settings:
     # max_retries=0 by default so error tests skip SDK backoff.
     return Settings(
         _env_file=None,
         anthropic_api_key=SecretStr(TEST_KEY),
         llm_max_retries=max_retries,
+        anthropic_workspace_id=workspace_id,
     )
 
 
@@ -118,10 +123,12 @@ async def _close_http_clients() -> AsyncIterator[None]:
         await HTTP_CLIENTS.pop().aclose()
 
 
-def _client(recorder: Recorder, *, max_retries: int = 0) -> AnthropicLLM:
+def _client(
+    recorder: Recorder, *, max_retries: int = 0, workspace_id: str | None = None
+) -> AnthropicLLM:
     http = httpx2.AsyncClient(transport=httpx2.MockTransport(recorder))
     HTTP_CLIENTS.append(http)
-    return AnthropicLLM(_settings(max_retries), http_client=http)
+    return AnthropicLLM(_settings(max_retries, workspace_id), http_client=http)
 
 
 def _json_response(status: int, body: dict[str, Any]) -> Recorder:
@@ -178,6 +185,37 @@ async def test_key_is_sent_only_in_the_auth_header() -> None:
     )
     assert TEST_KEY not in request.content.decode()
     assert request.url.host == "api.anthropic.com"
+
+
+async def test_workspace_id_is_sent_as_header_on_every_call_when_set() -> None:
+    recorder = _json_response(200, _message('{"intent": "other"}'))
+    llm = _client(recorder, workspace_id="wrkspc_test_01")
+
+    await llm.structured(_request(), Intent)
+    await llm.text(_request())
+
+    assert len(recorder.requests) == 2
+    for request in recorder.requests:
+        assert request.headers.get("anthropic-workspace-id") == "wrkspc_test_01"
+        assert "wrkspc_test_01" not in request.content.decode()
+
+
+async def test_workspace_header_is_absent_when_not_set() -> None:
+    recorder = _json_response(200, _message('{"intent": "other"}'))
+
+    await _client(recorder).structured(_request(), Intent)
+
+    assert "anthropic-workspace-id" not in recorder.requests[-1].headers
+
+
+def test_adapter_refuses_ambient_custom_headers(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # The SDK would merge these into every request, e.g. another workspace id.
+    monkeypatch.setenv("ANTHROPIC_CUSTOM_HEADERS", "anthropic-workspace-id: other")
+
+    with pytest.raises(AmbientHeadersError):
+        AnthropicLLM(_settings())
 
 
 async def test_strong_tier_uses_strong_model() -> None:
