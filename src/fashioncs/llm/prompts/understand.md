@@ -48,17 +48,19 @@ Copy codes exactly as written (`product_codes` such as "SM012" or "SM012-WH-M", 
 
 # Normalized query
 
-Many customers type Vietnamese without diacritics ("ao so mi con size M khong") or with teencode ("áo này còn size M ko", "bn tiền z shop").
-Set `normalized_query` to the latest message as a clean search query: diacritics added and teencode or abbreviations written out in full ("áo sơ mi còn size M không", "áo này còn size M không", "bao nhiêu tiền vậy shop").
+Many customers type Vietnamese without diacritics ("ao so mi con size M khong"), with teencode ("áo này còn size M ko", "bn tiền z shop") or with a typo ("hàng sale có đợưc đổi không").
+Set `normalized_query` to the latest message as a clean search query: diacritics added, teencode or abbreviations written out in full, and a mistyped word spelled as meant ("áo sơ mi còn size M không", "áo này còn size M không", "bao nhiêu tiền vậy shop", "hàng sale có được đổi không").
 Rules:
 
 - Add diacritics only where they are missing, and write a teencode or abbreviation out as its standard words ("ko" → "không", "dc" → "được", "bn" → "bao nhiêu", "mik" → "mình", "j" → "gì", "z" → "vậy", "r" → "rồi", "vs" → "với", "sp" → "sản phẩm", "ck" → "chuyển khoản").
-- Keep every other word, its order and its spelling; do not translate, correct, paraphrase, add or remove words.
+- In a message typed with diacritics, fix a word that is not a real word because of one slip: two letters swapped, or one letter extra, missing or wrong ("đợưc" → "được", "hnàg" → "hàng").
+  Never change a word that is already a real word, even if another word would fit better.
+- Keep every other word, its order and its spelling; do not translate, paraphrase, add or remove words.
 - Keep product codes, numbers, sizes, names and punctuation exactly as typed.
 - When a word could take several readings ("hong" can be "không" or "hông"), choose the one that fits the sentence.
 
-Set `normalized_query` to null when the message is not Vietnamese, or is already accented with no teencode.
-Code accepts a word only as typed, with diacritics added, or as its standard expansion; any other word falls back to what the customer typed.
+Set `normalized_query` to null when the message is not Vietnamese, or is already accented with no teencode and no typo.
+Code accepts a word only as typed, with diacritics added, as its standard expansion, or as a one-slip fix of a word that is not a word; any other word falls back to what the customer typed.
 
 # Other fields
 
