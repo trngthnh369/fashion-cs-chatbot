@@ -18,15 +18,17 @@ from fashioncs.tools.fields import SizeCode
 
 MAX_SEARCH_LIMIT = 10
 RESTORED_NOT_SAME_WORDS = (
-    "restored_query must be the query with accents added and teencode expanded only"
+    "restored_query must be the query with accents added, teencode expanded or a "
+    "typo repaired only"
 )
 
 
 class RestorableQuery(Schema):
     """A customer query plus, optionally, its normalized form.
 
-    ``restored_query`` is the typed words with diacritics added and teencode keys
-    replaced by their table expansion (Phase 4's understanding step,
+    ``restored_query`` is the typed words with diacritics added, teencode keys
+    replaced by their table expansion and, in accented text, a mistyped word
+    repaired by one edit (Phase 4's understanding step,
     ``knowledge.restore.normalize_query``); retrieval embeds it while lexical search
     keeps the typed words. Anything else is rejected here, so no caller, a
     model-driven tool loop included, can steer retrieval with a rewrite.

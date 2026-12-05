@@ -3,8 +3,9 @@
 Two rules live here. ``restore_accents`` and ``is_restoration`` accept diacritics
 only. ``normalize_query`` and ``is_normalization`` (the Phase 4 understanding
 step and the ports since 2026-11-22) also accept a teencode key replaced by its
-``knowledge/teencode.yaml`` expansion; see the section at the end. The rest of
-this docstring describes the accent rule both share.
+``knowledge/teencode.yaml`` expansion and, in an accented message, a mistyped
+word repaired by one edit (``knowledge.spelling``, 2026-12-05); see the section
+at the end. The rest of this docstring describes the accent rule both share.
 
 The understanding call proposes an accented rewrite of an unaccented message; code
 decides what of it survives. A proposed word is kept only when, in NFC, it has the
@@ -34,6 +35,7 @@ import unicodedata
 from functools import cache
 
 from fashioncs.knowledge.normalize import Teencode, has_accents, load_teencode, unaccent
+from fashioncs.knowledge.spelling import repairs_word
 
 _VOWELS = "aăâeêioôơuưy"
 _TONES = ("", "̀", "́", "̃", "̉", "̣")
@@ -106,6 +108,17 @@ def restore_accents(raw: str, candidate: str | None) -> str | None:
 # typed word. The model only chooses between the readings code allows: "hong" may
 # be "không" (the table) or "hông" (the hip, a restoration). Code never expands an
 # abbreviation on its own.
+#
+# Typo repair (2026-12-05): in an accented message, a typed word that is not a
+# Vietnamese syllable, a loanword or a teencode key may also be replaced by a
+# proposal one edit away that is one (``knowledge.spelling.repairs_word``). A
+# correct word never qualifies, so the model cannot replace it. Unlike the other
+# readings, a repair does not fold to the customer's own token: a repaired
+# "kohng" gains the negation "không" the raw text lacks, and the retriever then
+# sees the raw and normalized negations differ and asks to clarify
+# (``Retriever.retrieve``), which is the intended, conservative outcome. Repair
+# is off for unaccented messages: it would compose with accent restoration, and
+# no golden variant measures that.
 
 _EDGES = re.compile(r"^(\W*)(.*?)(\W*)$", re.DOTALL)
 _DIGITS = re.compile(r"\d+")
@@ -140,10 +153,12 @@ def align(
     """``(typed word, accepted text)`` pairs, or None when the words cannot pair.
 
     Fewest rejected words first; a rejected word keeps its typed form. An accepted
-    text is the typed word, its restoration, or its teencode expansion.
+    text is the typed word, its restoration, its teencode expansion, or (accented
+    text only) its one-edit typo repair.
     """
     words, proposed = _nfc(typed).split(), proposal.split()
     m, n = len(words), len(proposed)
+    keys = frozenset(teencode.entries) if has_accents(typed) else None
     if max(m, n) > MAX_ALIGN_WORDS:
         return None
     # "k" right after a number is a unit, not "không": "500 k" is a price.
@@ -170,7 +185,11 @@ def align(
         if j < n:
             p = proposed[j]
             cost, rest = best(i + 1, j + 1)
-            if p == word or restores_word(word, p):
+            if (
+                p == word
+                or restores_word(word, p)
+                or (keys is not None and repairs_word(word, p, keys))
+            ):
                 options.append((cost, ((word, _nfc(p)), *rest)))
             options.append((cost + 1, ((word, word), *rest)))
         if not options:

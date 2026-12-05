@@ -45,6 +45,7 @@ from fashioncs.knowledge.normalize import (
     tokens,
 )
 from fashioncs.knowledge.restore import normalize_query
+from fashioncs.knowledge.spelling import repairable
 from fashioncs.llm.port import (
     LLMClient,
     LLMError,
@@ -172,10 +173,13 @@ class Understanding:
     """The validated reading of one customer message.
 
     ``restored`` is the accepted normalization of the retrieval query: diacritics
-    added and teencode keys replaced by their table expansion, every other word as
-    typed (``knowledge.restore.normalize_query``). ``None`` when nothing changed,
-    for English, or for accented text without teencode; retrieval embeds it, and
-    ``text`` stays the customer's own words for the transcript.
+    added, teencode keys replaced by their table expansion and, in accented text,
+    a mistyped word repaired by one edit; every other word as typed
+    (``knowledge.restore.normalize_query``). ``None`` when nothing changed, for
+    English, or for accented text with neither teencode nor a word the syllable
+    check rejects (a typo, but also a brand or English word: such a message is
+    normalized under the same per-word rule); retrieval embeds it, and ``text``
+    stays the customer's own words for the transcript.
     """
 
     text: str
@@ -643,11 +647,13 @@ def _language(mode: QueryMode, restored: str | None, proposed: str) -> Language:
 
 
 def _normalizable(text: str, mode: QueryMode, teencode: Teencode) -> bool:
-    """Unaccented Vietnamese, or accented text that carries a teencode key."""
+    """Unaccented Vietnamese, or accented text that carries a teencode key or a
+    word that is not a word (a typo ``knowledge.spelling`` may repair)."""
     if mode == "unaccented":
         return True
+    keys = frozenset(teencode.entries)
     return mode == "accented" and any(
-        t in teencode.entries for w in text.split() for t in tokens(w)
+        any(t in keys for t in tokens(w)) or repairable(w, keys) for w in text.split()
     )
 
 
