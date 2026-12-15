@@ -2,8 +2,7 @@
 # suite with CI=1, scripted scenarios included, and the retrieval gate on the committed
 # embedding cache, under the owner's known-gaps ratchet in eval/known_gaps.yaml).
 # Tier 1 tests the controller under a scripted model, not the model's quality. No API
-# key is configured; tests use FakeLLM and a stubbed HTTP transport. Local file only:
-# no remote exists yet.
+# key is configured; tests use FakeLLM and a stubbed HTTP transport.
 name: ci
 
 on:
@@ -47,5 +46,7 @@ jobs:
       - run: uv run fashioncs typecheck
       - run: uv run fashioncs migrate
       - run: uv run fashioncs seed
-      - run: uv run fashioncs index --encoder cache
+      # The gate is enforced once, in `eval ci` below, under the known-gaps ratchet;
+      # `index` alone would also block on the owner-approved gap (typo.kb_mrr).
+      - run: uv run fashioncs index --encoder cache --skip-gate --reason "gate enforced by eval ci under eval/known_gaps.yaml"
       - run: uv run fashioncs eval ci
