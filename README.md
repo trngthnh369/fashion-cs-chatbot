@@ -4,6 +4,10 @@
 
 > **Portfolio & Synthetic Data Notice:** Every brand, store, product, customer, order, phone number, and address in this repository is synthetic. It has never been connected to a real Facebook Page or production sales system.
 
+**[Watch the demo replay](https://trngthnh369.github.io/fashion-cs-chatbot/)**: four customer journeys recorded from the real webhook, queue and outbox, with English glosses.
+
+[![Demo replay](docs/demo-replay.png)](https://trngthnh369.github.io/fashion-cs-chatbot/)
+
 ---
 
 ## Architecture at a Glance
