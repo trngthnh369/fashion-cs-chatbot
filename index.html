@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>fashion-cs-chatbot - demo replay</title>
+<meta name="description" content="Replay of the offline demo of a Vietnamese customer-care chatbot where code, not the model, states every price, stock level and policy.">
+<style>
+  :root {
+    --bg: #f6f7f9; --card: #ffffff; --ink: #1c2330; --muted: #5d6675; --line: #e3e6eb;
+    --accent: #16436e; --bot: #eef3f9; --cust: #16436e; --staff: #fff4e0; --ok: #1f7a4d;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #12161c; --card: #1a2029; --ink: #e8ecf1; --muted: #9aa4b2; --line: #2a323d;
+            --accent: #7fb0e0; --bot: #222b37; --cust: #2d5a86; --staff: #3a3020; --ok: #6fcf9a; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 16px/1.55 system-ui, "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--ink); }
+  main { max-width: 980px; margin: 0 auto; padding: 32px 20px 64px; }
+  h1 { font-size: 1.9rem; margin: 0 0 8px; line-height: 1.25; }
+  h2 { font-size: 1.25rem; margin: 40px 0 12px; }
+  p.lead { color: var(--muted); margin: 0 0 16px; max-width: 760px; }
+  a { color: var(--accent); }
+  .links { display: flex; flex-wrap: wrap; gap: 10px; margin: 16px 0 8px; }
+  .links a { border: 1px solid var(--line); background: var(--card); padding: 8px 14px; border-radius: 8px; text-decoration: none; font-weight: 600; }
+  .note { font-size: .9rem; color: var(--muted); border-left: 3px solid var(--line); padding-left: 12px; margin: 16px 0; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(420px, 1fr)); gap: 18px; }
+  @media (max-width: 520px) { .grid { grid-template-columns: 1fr; } }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 16px 16px 12px; }
+  .card h3 { font-size: 1rem; margin: 0 0 4px; }
+  .card .why { font-size: .88rem; color: var(--muted); margin: 0 0 12px; }
+  .msg { margin: 8px 0; display: flex; flex-direction: column; }
+  .bubble { padding: 8px 12px; border-radius: 12px; max-width: 88%; }
+  .gloss { font-size: .8rem; color: var(--muted); margin-top: 2px; max-width: 88%; }
+  .customer { align-items: flex-end; }
+  .customer .bubble { background: var(--cust); color: #fff; border-bottom-right-radius: 4px; }
+  .customer .gloss { text-align: right; }
+  .bot .bubble { background: var(--bot); border-bottom-left-radius: 4px; }
+  .staff .bubble { background: var(--staff); border-bottom-left-radius: 4px; }
+  .who { font-size: .72rem; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); margin-bottom: 2px; }
+  .event { font-size: .82rem; color: var(--muted); text-align: center; margin: 10px 0; font-style: italic; }
+  table { width: 100%; border-collapse: collapse; background: var(--card); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; font-size: .92rem; }
+  th, td { text-align: left; padding: 9px 12px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { background: var(--bot); font-weight: 600; }
+  td.num { font-variant-numeric: tabular-nums; white-space: nowrap; font-weight: 600; color: var(--ok); }
+  ol.flow { padding-left: 20px; }
+  ol.flow li { margin: 4px 0; }
+  code { font-size: .88em; background: var(--bot); padding: 1px 5px; border-radius: 4px; }
+  footer { margin-top: 48px; font-size: .85rem; color: var(--muted); }
+</style>
+</head>
+<body>
+<main>
+  <h1>A customer-care chatbot where code, not the model, states the facts</h1>
+  <p class="lead">Vietnamese-first Messenger bot for a fictional fashion brand. The model reads each message once to understand it; code then routes the turn, calls typed tools and renders every price, stock level, order status and policy clause. Below is a replay of the offline demo, recorded from the real webhook handler, queue worker and outbox.</p>
+  <div class="links">
+    <a href="https://github.com/trngthnh369/fashion-cs-chatbot">Source on GitHub</a>
+    <a href="https://github.com/trngthnh369/fashion-cs-chatbot/tree/main/eval/reports">Eval reports</a>
+    <a href="https://github.com/trngthnh369/fashion-cs-chatbot/blob/main/docs/rollout.md">Rollout runbook</a>
+  </div>
+  <p class="note">All data is synthetic (brand "Lanh Studio"). In this replay only the edges are stand-ins: a fake Graph API receives the replies and a scripted model answers the one understanding call per turn. Run it yourself with <code>uv run fashioncs up</code> then <code>uv run fashioncs demo</code>. English glosses are added for readers; the bot speaks Vietnamese.</p>
+
+  <h2>Four journeys</h2>
+  <div class="grid">
+    <section class="card">
+      <h3>1. Order status for a stranger</h3>
+      <p class="why">Order details go out only after the last 4 digits of the phone number match, with failure budgets per requester and per order.</p>
+      <div class="msg customer"><div class="who">customer</div><div class="bubble">Shop ơi đơn LS-90003 của mình tới đâu rồi?</div><div class="gloss">Where is my order LS-90003?</div></div>
+      <div class="msg bot"><div class="who">bot</div><div class="bubble">Dạ bạn cho mình xin 4 số cuối số điện thoại đặt hàng để mình xác minh đơn nha.</div><div class="gloss">Please send the last 4 digits of the order's phone number so I can verify it.</div></div>
+      <div class="msg customer"><div class="who">customer</div><div class="bubble">4 số cuối là 8670 nha</div><div class="gloss">The last 4 digits are 8670.</div></div>
+      <div class="msg bot"><div class="who">bot</div><div class="bubble">Dạ đơn LS-90003 đang được giao, dự kiến giao ngày 22/11/2026, đơn vị vận chuyển Partner Post, mã vận đơn PP7251310938 ạ.</div><div class="gloss">Order LS-90003 is out for delivery, expected 22/11/2026, carrier Partner Post, tracking PP7251310938. (Every field rendered by code from the order record.)</div></div>
+    </section>
+
+    <section class="card">
+      <h3>2. Order capture, confirmed with a plain "ok"</h3>
+      <p class="why">Price, discount, shipping fee and total come from the catalogue and pricing tools; the draft order goes to staff, never straight to fulfilment.</p>
+      <div class="msg customer"><div class="who">customer</div><div class="bubble">Đặt áo khoác chần bông size M</div><div class="gloss">I'd like the quilted jacket, size M.</div></div>
+      <div class="msg bot"><div class="who">bot</div><div class="bubble">Dạ bạn cho mình xin tên người nhận và số điện thoại để mình lên đơn nha.</div><div class="gloss">Please send the recipient's name and phone number.</div></div>
+      <div class="msg customer"><div class="who">customer</div><div class="bubble">Mình tên Minh, sđt 0900000000, địa chỉ 1 Đường Số 1, Phường Bến Thành, Hồ Chí Minh</div><div class="gloss">Name Minh, phone 0900000000, address 1 Street No. 1, Ben Thanh, Ho Chi Minh City.</div></div>
+      <div class="msg bot"><div class="who">bot</div><div class="bubble">Dạ đơn của bạn gồm 1 Áo khoác chần bông size M màu đen giá 791.000đ (giá gốc 989.000đ), giao tiêu chuẩn, miễn phí giao hàng, tổng cộng 791.000đ; người nhận Minh, [phone], 1 Đường Số 1, Phường Bến Thành, Hồ Chí Minh. Bạn trả lời "ok" để mình gửi đơn cho nhân viên, hoặc cho mình biết cần sửa gì nha.</div><div class="gloss">1 black quilted jacket, size M, 791,000 VND (was 989,000), standard shipping, free; total 791,000 VND. Reply "ok" to send it to staff. (The phone number is masked in the log.)</div></div>
+      <div class="msg customer"><div class="who">customer</div><div class="bubble">ok shop</div><div class="gloss">ok</div></div>
+      <div class="msg bot"><div class="who">bot</div><div class="bubble">Dạ mình đã gửi đơn nháp DR-D624C14AE55A cho nhân viên, nhân viên sẽ liên hệ xác nhận với bạn nha.</div><div class="gloss">Draft order DR-D624C14AE55A sent to staff; they will call to confirm.</div></div>
+    </section>
+
+    <section class="card">
+      <h3>3. A complaint: the bot steps back</h3>
+      <p class="why">Complaints open a high-priority ticket and alert staff; the bot does not try to resolve them itself.</p>
+      <div class="msg customer"><div class="who">customer</div><div class="bubble">Áo mình nhận về bị rách đường may, shop xử lý sao đây?</div><div class="gloss">The shirt I received has a torn seam. What will you do about it?</div></div>
+      <div class="msg bot"><div class="who">bot</div><div class="bubble">Dạ mình rất xin lỗi vì trải nghiệm chưa tốt của bạn, bạn gửi giúp mình mã đơn hàng để nhân viên kiểm tra nhanh hơn nha. Mình đã chuyển ngay cho nhân viên để ưu tiên xử lý, nhân viên sẽ liên hệ bạn sớm nhất.</div><div class="gloss">Sorry about that. Please send the order code so staff can check faster. I've passed this to staff as a priority; they will contact you soon.</div></div>
+    </section>
+
+    <section class="card">
+      <h3>4. Staff takeover and release</h3>
+      <p class="why">A staff reply from the Page Inbox is detected from Messenger echoes and silences the bot until staff release the chat.</p>
+      <div class="msg customer"><div class="who">customer</div><div class="bubble">Shop ơi</div><div class="gloss">Hello?</div></div>
+      <div class="msg bot"><div class="who">bot</div><div class="bubble">Dạ mình chào bạn ạ! Bạn cần mình hỗ trợ gì không ạ?</div><div class="gloss">Hi! How can I help?</div></div>
+      <div class="msg staff"><div class="who">staff (Page Inbox)</div><div class="bubble">Chào bạn, mình là nhân viên shop, mình hỗ trợ bạn nhé</div><div class="gloss">Hi, I'm from the shop team, I'll help you.</div></div>
+      <div class="msg customer"><div class="who">customer</div><div class="bubble">Dạ cảm ơn bạn</div><div class="gloss">Thank you.</div></div>
+      <div class="event">no bot reply: staff have the chat</div>
+      <div class="event">staff release the chat</div>
+      <div class="msg customer"><div class="who">customer</div><div class="bubble">Shop ơi cho mình hỏi thêm chút</div><div class="gloss">Can I ask one more thing?</div></div>
+      <div class="msg bot"><div class="who">bot</div><div class="bubble">Dạ mình chào bạn ạ! Bạn cần mình hỗ trợ gì không ạ?</div><div class="gloss">Hi! How can I help?</div></div>
+    </section>
+  </div>
+
+  <h2>What staff saw</h2>
+  <table>
+    <tr><th>Kind</th><th>Priority</th><th>Reason</th></tr>
+    <tr><td>alert</td><td>normal</td><td>handoff opened</td></tr>
+    <tr><td>alert</td><td>high</td><td>handoff opened</td></tr>
+    <tr><td>ticket</td><td>normal</td><td>draft order</td></tr>
+    <tr><td>ticket</td><td>high</td><td>complaint</td></tr>
+  </table>
+
+  <h2>Measured so far</h2>
+  <table>
+    <tr><th>Check</th><th>Result</th><th>Scope</th></tr>
+    <tr><td>Tier 1 scripted scenarios</td><td class="num">25 / 25</td><td>24 families; 0 correctness violations, 0 fact-bearing spans outside code-rendered claims, 0 wrong-SKU drafts (scripted model, tests the controller, tools and rendering)</td></tr>
+    <tr><td>Retrieval, accented queries</td><td class="num">Recall@5 0.92</td><td>Knowledge base, dev split; product Recall@5 0.96</td></tr>
+    <tr><td>Retrieval, teencode queries</td><td class="num">Recall@5 0.88</td><td>Knowledge base, dev split</td></tr>
+    <tr><td>Retrieval, typos</td><td class="num">MRR 0.745</td><td>Below the 0.75 gate; tracked as an open known gap</td></tr>
+    <tr><td>Policy applicability mutants</td><td class="num">0 / 49</td><td>False accepts (0 / 108 false rejects)</td></tr>
+    <tr><td>Test suite</td><td class="num">1,558 passed</td><td>Unit, property and contract tests; ruff and mypy --strict clean</td></tr>
+    <tr><td>Real-model end-to-end</td><td>not yet measured</td><td>Simulated customers on a live model, latency and prompt-cache checks are owner-triggered and paid</td></tr>
+  </table>
+
+  <h2>How a turn flows</h2>
+  <ol class="flow">
+    <li>Messenger webhook: verify the HMAC signature on the raw body, then a durable Postgres queue.</li>
+    <li>Debounce bursts, take a fenced lease, apply pre-guards (kill switch, takeover, abuse, 24-hour window, budget cap).</li>
+    <li>One structured model call: intents, entities, sentiment, and code-checked Vietnamese normalisation (accents, teencode, one-edit typos).</li>
+    <li>A deterministic LangGraph controller routes the turn and calls 15 typed tools: SQL facts plus hybrid pgvector and full-text retrieval.</li>
+    <li>Code renders typed claims into the reply; a post-check fails closed on any fact that did not come from a tool.</li>
+    <li>Transactional outbox: re-check at send time, reconcile echoes to detect staff takeover.</li>
+  </ol>
+
+  <footer>Built by <a href="https://github.com/trngthnh369">Nguyen Truong Thinh</a>. Synthetic data only; never connected to a real page.</footer>
+</main>
+</body>
+</html>
