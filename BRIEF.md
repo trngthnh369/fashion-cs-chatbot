@@ -34,7 +34,7 @@ Target roles: AI Engineer / Backend Engineer - LLM (Python, FastAPI, LangChain o
 - Observability, cost tracking, kill switch, and a short rollout section describing how it would go live (shadow, staff-assist, one page, wider) even though this repo stops before that.
 
 ## Hard rules
-- No employer code, data, names, internal docs or meeting content; nothing from `D:\Projects\work\` is copied in.
+- No employer code, data, names, internal docs or meeting content; nothing from any external or employer workspace is copied in.
 - No secrets in the repo; keys only in a local .env; never print key values.
 - Do not create a remote, push, or connect to any real Facebook page without asking the owner.
 - Process: /brainstorm with the owner first (batched questions), then /plan, then /plan-review if he asks; stop for approval before any /cook.

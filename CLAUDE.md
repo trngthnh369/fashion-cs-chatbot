@@ -1,6 +1,6 @@
 # Do not touch
 
-- Nothing under `D:\Projects\work\` is read or copied into this repo; no employer names, code, data or meeting content.
+- Nothing from any external or employer workspace is read or copied into this repo; no employer names, code, data or meeting content.
 - No secrets in the repo: keys live only in a local `.env` (gitignored); never print key values.
 - Do not create a git remote, push, or connect to any real Facebook page without asking the owner.
 - All data is synthetic: no real brands, customers, phone numbers or addresses.

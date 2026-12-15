@@ -217,7 +217,7 @@ Each stage has entry and exit criteria, a kill switch and a rollback path.
 ## Reference: GoClaw (ideas only)
 
 The owner runs a fork of GoClaw, an open-source Go agent platform licensed CC BY-NC 4.0, and asked that it be read as a reference.
-No code or text is copied into this repo; ideas are re-expressed and cited by path in `D:/Projects/personal/goclaw` (and its research report `D:/Projects/personal/tech-research/goclaw-deep-research.md`).
+No code or text is copied into this repo; ideas are re-expressed and cited by upstream file path from GoClaw.
 
 | Idea | GoClaw evidence | Decision | Why |
 |---|---|---|---|
