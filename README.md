@@ -51,12 +51,12 @@ flowchart LR
 |---|---|---|---|
 | **Lint & Format** | `uv run fashioncs lint` | **PASS** | `ruff check .` (0 issues); `ruff format --check .` (321 files formatted) |
 | **Static Typing** | `uv run fashioncs typecheck` | **PASS** | `mypy --strict src` (0 issues across 163 source files) |
-| **Unit & Contract Suite** | `uv run fashioncs test` | **1,558 passed, 430 skipped** | Keyless unit/property/contract suite; 430 integration tests skipped because Docker `fashioncs up` failed in this environment (`pgvector/pgvector:pg16` API 500) |
+| **Full Test Suite (Unit + Integration)** | `uv run fashioncs test -q` | **1,988 passed, 0 failed, 0 skipped** | Fresh run (`813.79s`, 2026-12-19) with live Docker Postgres 16 + `pgvector` and Redis 7 (`b-9a63cb490de2f86acc5c` index published in `dev` mode with `--skip-gate` for tracked `typo.kb_mrr` known gap) |
 | **Applicability Mutants** | `uv run fashioncs eval applicability` | **PASS** | `0/49` false-accept (95% upper bound `6.1%`), `0/108` false-reject (`0.0%`); 28 prose-only conditions in 14 clauses reported unchecked |
 
 ### Committed Evaluation Artifacts (Tier 1 & Retrieval Dev Gate)
 
-> *Note:* The metrics below come from the committed evaluation artifacts in [`eval/reports/`](eval/reports/) and were **not** freshly re-executed in this session because local Docker compose (`pgvector/pgvector:pg16`) could not start (`eval ci` requires Postgres + Redis).
+> *Note:* The Tier 1 scenario report below is the committed artifact in [`eval/reports/`](eval/reports/). The retrieval `dev` gate (cache) and applicability mutant check were freshly re-executed against the local Postgres + Redis stack on 2026-12-20 and matched these metrics (`kb recall@5 0.919`, `MRR 0.765`, `product recall@5 0.956`, `0/49` false-accept, `0/108` false-reject).
 
 - **Tier 1 Scripted Controller Evaluation** ([`eval/reports/tier1-2026-11-25.md`](eval/reports/tier1-2026-11-25.md), code/plan `d0d4c76`):
   - **25 / 25** scenarios passed (**100.0%**) across 24 families (`FakeLLM` scripted model, testing controller/tools/rendering).
@@ -67,7 +67,7 @@ flowchart LR
   - **Teencode:** KB Recall@5 `0.8814`, KB MRR `0.7343`, Product Recall@5 `0.9556`, Off-topic Wrong `0.0%`.
   - **Typo:** KB Recall@5 `0.9025`, KB MRR `0.7449` *(1 owner-approved open known gap below `0.75` threshold; tracked in [`eval/known_gaps.yaml`](eval/known_gaps.yaml))*, Product Recall@5 `0.9778`.
   - **No-Accent (deterministic floor):** KB Recall@5 `0.5975`, KB MRR `0.4237` (end-to-end restoration is gated by keyed `eval e2e --yes`).
-- **Owner-Keyed Tier 2 (Not Yet Measured):** Real-model end-to-end rates, HTTP-path p50/p95 latency (`eval latency --yes`), prompt-cache smoke (`eval cache-smoke --yes`), and calibrated LLM judge tone (`eval local --yes`) require an Anthropic API key and await an owner-triggered run.
+- **Owner-Keyed Tier 2 (Not Yet Measured):** Real-model end-to-end rates (`eval local --yes`, est. `$2.45` for 456 conversations, hard cap `$4.90`), HTTP-path p50/p95 latency (`eval latency --yes`), prompt-cache smoke (`eval cache-smoke --yes`), and calibrated LLM judge tone await Anthropic API credit top-up (`invalid_request_error: credit balance too low` on 2026-12-19).
 
 ---
 
