@@ -8,6 +8,12 @@
 # Definition of Done
 
 - Stop for owner approval after `/plan` and before any `/cook`.
+- A code change is done when the `verify` skill passes. Say what it did not reach.
+
+# Principles to read first
+
+- A product or conversation decision: `docs/PRODUCT.md`.
+- A security-relevant change or review: `docs/threat-model.md`. Its lines are claims to check against the code; it never lowers a finding's severity.
 
 <!-- docs-layer begin (managed by /docs-init — edit outside markers only) -->
 ## Docs (cohesion layer)
